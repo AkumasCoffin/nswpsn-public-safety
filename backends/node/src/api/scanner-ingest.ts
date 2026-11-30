@@ -14,7 +14,7 @@
  * one authenticates on X-Node-Token + X-Node-Install, neither of which rdio can
  * send. Hence the path shape: the operator enters
  *
- *     https://nswpsn.forcequit.xyz/api/scanner-ingest
+ *     https://ausaware.forcequit.xyz/api/scanner-ingest
  *
  * and rdio appends /api/call-upload itself.
  *

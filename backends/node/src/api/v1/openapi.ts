@@ -51,7 +51,7 @@ const METHODS = new Set(['get', 'put', 'post', 'delete', 'options', 'head', 'pat
 
 const DESCRIPTION = `Live and recent public-safety data for Australia — fire and emergency incidents, warnings and hazards — as AusAware relays it from the agencies' own public feeds.
 
-**Keys.** Every feed needs an API key (the reference and service endpoints are public), sent as \`X-API-Key: <key>\` or \`Authorization: Bearer <key>\`. Request one from your profile at nswpsn.forcequit.xyz (API keys); staff choose what it may read. Keys are for scripts and servers — a request carrying a browser \`Origin\` header is refused.
+**Keys.** Every feed needs an API key (the reference and service endpoints are public), sent as \`X-API-Key: <key>\` or \`Authorization: Bearer <key>\`. Request one from your profile at ausaware.forcequit.xyz (API keys); staff choose what it may read. Keys are for scripts and servers — a request carrying a browser \`Origin\` header is refused.
 
 **Scopes.** A key is granted feeds, each live, history or both — written \`fires:live\`, \`fires:history\`. Each operation lists the one it needs as \`x-scopes\`; stored history needs the history of at least one stored feed (\`*:history\`) and answers only for the feeds the key holds. This document shows the public endpoints and the ones your keys reach.
 

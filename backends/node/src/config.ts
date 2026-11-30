@@ -81,7 +81,7 @@ const Schema = z.object({
 
   // Root for user-uploaded files (incident photos). Must be inside the
   // Apache webroot: the repo IS the webroot, so the default resolves to
-  // <repo>/uploads and files land at nswpsn.forcequit.xyz/uploads/...
+  // <repo>/uploads and files land at ausaware.forcequit.xyz/uploads/...
   // (backend cwd is backends/node, hence the ../..).
   UPLOADS_DIR: z.string().default('../../uploads'),
 
@@ -567,7 +567,7 @@ const Schema = z.object({
   // and the agent fetches its components (per assets/node-versions.json) from
   // here too. Deploy builds the agent binaries into the matching webroot dir
   // (see scripts/deploy.sh); the big SDR-Trunk runtime is placed there once.
-  NODE_DOWNLOADS_BASE: z.string().default('https://nswpsn.forcequit.xyz/downloads'),
+  NODE_DOWNLOADS_BASE: z.string().default('https://ausaware.forcequit.xyz/downloads'),
 
   // Local filesystem path of that same downloads dir, so the update manifest
   // can compute each artifact's sha256 on the fly (no hand-hashing). Default

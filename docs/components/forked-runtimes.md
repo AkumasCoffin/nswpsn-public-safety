@@ -34,7 +34,7 @@ The two a node downloads are the two in the manifest: `sdrtrunk` and `rdio`.
 `pager-agent`, `adsb-agent`, `sdrtrunk`, `rdio` — each with a per-platform URL and
 a per-platform sha256. Everything is served as static files; the agent binaries
 come off the site webroot (`NODE_DOWNLOADS_BASE`, default
-`https://nswpsn.forcequit.xyz/downloads`), and the two big forked runtimes come
+`https://ausaware.forcequit.xyz/downloads`), and the two big forked runtimes come
 straight off their GitHub release assets.
 
 The agent (`feeder-nodes/radio-node/internal/update`) checks the manifest:

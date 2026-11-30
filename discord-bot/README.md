@@ -2,7 +2,7 @@
 
 A Discord bot that provides real-time alerts for NSW emergency services, BOM warnings, traffic incidents, power outages, and pager messages.
 
-**Website:** [nswpsn.forcequit.xyz](https://nswpsn.forcequit.xyz/)
+**Website:** [ausaware.forcequit.xyz](https://ausaware.forcequit.xyz/)
 
 ## Features
 

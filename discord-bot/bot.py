@@ -152,7 +152,7 @@ def _merge_select_values(selects, interaction):
             picked.extend(o.value for o in sel.options if o.default)
     return list(dict.fromkeys(picked))
 
-WEBSITE_URL = "https://nswpsn.forcequit.xyz/"
+WEBSITE_URL = "https://ausaware.forcequit.xyz/"
 
 
 # ============================================================================
@@ -1700,7 +1700,7 @@ class NSWPSNBot(commands.Bot):
     def _site_url(self) -> str:
         """The site's origin for links in Discord — the bot's PUBLIC_BASE_URL
         is where the site is served (see env.sample), unlike the backend's."""
-        return os.getenv('PUBLIC_BASE_URL', 'https://nswpsn.forcequit.xyz').rstrip('/')
+        return os.getenv('PUBLIC_BASE_URL', 'https://ausaware.forcequit.xyz').rstrip('/')
 
     async def _refresh_feedback_notices(self):
         """Edit each how-to in place when its wording has changed since it
@@ -3878,7 +3878,7 @@ async def status_command(interaction: discord.Interaction):
     
     embed.add_field(
         name="🌐 Website",
-        value=f"[nswpsn.forcequit.xyz]({WEBSITE_URL})",
+        value=f"[ausaware.forcequit.xyz]({WEBSITE_URL})",
         inline=False
     )
     
@@ -4093,7 +4093,7 @@ def _build_setup_home_embed(channel: discord.TextChannel, guild_id: int) -> disc
     embed.add_field(name="📢 Alerts", value=_format_alert_configs_for_channel(guild_id, channel.id), inline=False)
     embed.add_field(name="📻 Radio Summary", value=_format_radio_summary_state(guild_id, channel.id), inline=False)
     embed.add_field(name="📟 Pager", value=_format_pager_config_for_channel(guild_id, channel.id), inline=False)
-    embed.add_field(name="🌐 Website", value=f"[nswpsn.forcequit.xyz]({WEBSITE_URL})", inline=False)
+    embed.add_field(name="🌐 Website", value=f"[ausaware.forcequit.xyz]({WEBSITE_URL})", inline=False)
     return embed
 
 
@@ -4148,7 +4148,7 @@ class SetupHomeView(discord.ui.View):
         embed.add_field(name="Current", value=current, inline=False)
         embed.add_field(
             name="🌐 Website",
-            value=f"[nswpsn.forcequit.xyz]({WEBSITE_URL})",
+            value=f"[ausaware.forcequit.xyz]({WEBSITE_URL})",
             inline=False,
         )
 
@@ -4209,7 +4209,7 @@ class SetupHomeView(discord.ui.View):
         embed.add_field(name="Current", value=current, inline=False)
         embed.add_field(
             name="🌐 Website",
-            value=f"[nswpsn.forcequit.xyz]({WEBSITE_URL})",
+            value=f"[ausaware.forcequit.xyz]({WEBSITE_URL})",
             inline=False,
         )
         await _edit_or_send(
@@ -4945,7 +4945,7 @@ async def setup_command(
 @app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
 @app_commands.allowed_installs(guilds=True, users=True)
 async def dashboard_command(interaction: discord.Interaction):
-    base = os.environ.get('PUBLIC_BASE_URL', 'https://nswpsn.forcequit.xyz').rstrip('/')
+    base = os.environ.get('PUBLIC_BASE_URL', 'https://ausaware.forcequit.xyz').rstrip('/')
     url = f"{base}/dashboard"
     params = []
     if interaction.guild_id:
@@ -4991,7 +4991,7 @@ _HELP_CATEGORIES: Dict[str, Dict[str, Any]] = {
             "Jemena, SA Power Networks, Western Power, our radio scanner and "
             "AusAware's own reporting.",
             "",
-            f"🌐 Website: [nswpsn.forcequit.xyz]({WEBSITE_URL})",
+            f"🌐 Website: [ausaware.forcequit.xyz]({WEBSITE_URL})",
             "",
             "**Pick a category below to see commands.**",
         ],

@@ -13,17 +13,17 @@
   <meta name="author" content="Forcequit">
 
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://nswpsn.forcequit.xyz/map">
+  <meta property="og:url" content="https://ausaware.forcequit.xyz/map">
   <meta property="og:title" content="AusAware – Live Incident Map">
   <meta property="og:description" content="Interactive live map showing RFS fires, traffic incidents, power outages, pager hits, and more across NSW.">
-  <meta property="og:image" content="https://nswpsn.forcequit.xyz/assets/AusAware_filled_background.jpg">
+  <meta property="og:image" content="https://ausaware.forcequit.xyz/assets/AusAware_filled_background.jpg">
   <meta property="og:site_name" content="AusAware">
 
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:url" content="https://nswpsn.forcequit.xyz/map">
+  <meta name="twitter:url" content="https://ausaware.forcequit.xyz/map">
   <meta name="twitter:title" content="AusAware – Live Incident Map">
   <meta name="twitter:description" content="Interactive live map showing RFS fires, traffic incidents, power outages, pager hits, and more across NSW.">
-  <meta name="twitter:image" content="https://nswpsn.forcequit.xyz/assets/AusAware_filled_background.jpg">
+  <meta name="twitter:image" content="https://ausaware.forcequit.xyz/assets/AusAware_filled_background.jpg">
 
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -37,7 +37,7 @@
   <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js" integrity="sha384-948ahk4ZmxYVYOc+rxN1H2gM1EJ2Duhp7uHtZ4WSLkV4Vtx5MUqnV+l7u9B+jFv+" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
 
-  <link rel="canonical" href="https://nswpsn.forcequit.xyz/map">
+  <link rel="canonical" href="https://ausaware.forcequit.xyz/map">
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32x32.png">
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/ausaware-icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/ausaware-icon-180.png">
@@ -7361,7 +7361,7 @@ function initPagerHoursFromStorage() {
     // Files live on the webroot; Cloudflare Image Transformations resize
     // them per request. If transformations aren't enabled the <img>
     // onerror falls back to the original file, so photos always render.
-    const IMAGE_ORIGIN = 'https://nswpsn.forcequit.xyz';
+    const IMAGE_ORIGIN = 'https://ausaware.forcequit.xyz';
     function cfImageUrl(filePath, width) {
       return IMAGE_ORIGIN + '/cdn-cgi/image/width=' + width +
         ',quality=78,format=auto' + filePath;

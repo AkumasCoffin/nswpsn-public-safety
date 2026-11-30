@@ -150,7 +150,7 @@ export async function pacedFetch<T>(url: string, locations: number): Promise<T> 
     await reserveLocations(locations, undefined, publicUpstream);
     try {
       return await fetchJson<T>(url, {
-        headers: { 'User-Agent': 'AusAware/1.0 (+https://nswpsn.forcequit.xyz)' },
+        headers: { 'User-Agent': 'AusAware/1.0 (+https://ausaware.forcequit.xyz)' },
         // Far beyond the 15s default. A freshly started self-hosted instance
         // answers its first request for each variable by pulling model chunks
         // from S3, which takes well over 15s for a 250-location batch — the

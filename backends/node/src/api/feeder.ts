@@ -5,7 +5,7 @@
  * feeder token baked in (JWT-gated). That installer downloads the agent binary
  * — and, on first run, the agent downloads its components (SDR-Trunk runtime,
  * rdio) — from static files served off the site webroot
- * (NODE_DOWNLOADS_BASE, e.g. https://nswpsn.forcequit.xyz/downloads). The
+ * (NODE_DOWNLOADS_BASE, e.g. https://ausaware.forcequit.xyz/downloads). The
  * binaries aren't secret; the token that authorizes a node lives in the
  * generated agent.yaml, which is what's protected.
  *

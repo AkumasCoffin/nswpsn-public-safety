@@ -1,6 +1,6 @@
 # The public data API — `/api/v1/`
 
-**Base URL: `https://api.forcequit.xyz`. Reference: signed in at `https://nswpsn.forcequit.xyz/api-docs`.**
+**Base URL: `https://api.forcequit.xyz`. Reference: signed in at `https://ausaware.forcequit.xyz/api-docs`.**
 
 The data AusAware shows on its map — fire and emergency incidents, warnings,
 hazards — available to scripts and servers with an API key. It is the same data,
@@ -20,7 +20,7 @@ read [`../OPERATING-RULES.md`](../OPERATING-RULES.md) before changing anything.
 
 ## Getting a key
 
-1. Sign in at nswpsn.forcequit.xyz and open your profile → **API keys**.
+1. Sign in at ausaware.forcequit.xyz and open your profile → **API keys**.
    Request a key: a name, what it is for, and optionally which feeds you want,
    live, history or both.
 2. Staff review the request and choose what the key may read — its **feeds**
@@ -43,7 +43,7 @@ curl -H "Authorization: Bearer ak_…" https://api.forcequit.xyz/api/v1/fires
 **Keys are for scripts and servers, not web pages.** A request that carries a
 key and a browser's `Origin` or `Sec-Fetch-Site` header is refused
 (`403 api_key_browser_use`) — whichever site it comes from,
-nswpsn.forcequit.xyz included. A key in a web page
+ausaware.forcequit.xyz included. A key in a web page
 would be a key anyone could copy. Keys only read: GET (and HEAD), nothing else.
 
 ## Feeds and scopes
@@ -441,7 +441,7 @@ the public endpoints plus the ones its scopes reach. It is not wrapped in
 `data`, so tools can read it as it is, and it is never cached.
 
 The readable reference is a page on the site, linked to your account:
-`https://nswpsn.forcequit.xyz/api-docs`, and the **API docs** button on your
+`https://ausaware.forcequit.xyz/api-docs`, and the **API docs** button on your
 profile's API keys card. Sign in and it shows the description as far as your
 **active** keys reach — every endpoint at least one of them can read, plus the
 public ones; a revoked or expired key adds nothing. Owner and staff see the

@@ -22,7 +22,7 @@ import { mintBrowserToken } from '../../../src/services/auth/browserToken.js';
 import { _clearApiKeyCache, lookupPrefix } from '../../../src/services/auth/apiKeys.js';
 import { FEEDS, scoped } from '../../../src/services/auth/apiKeyScopes.js';
 
-const SITE = 'https://nswpsn.forcequit.xyz';
+const SITE = 'https://ausaware.forcequit.xyz';
 const UA = 'Mozilla/5.0 gate-test';
 const IP = '203.0.113.9';
 

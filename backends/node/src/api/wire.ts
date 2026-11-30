@@ -822,10 +822,10 @@ wireRouter.post('/api/wire/video-upload-url', requireRole(canFeedMedia), async (
 
 // Canonical public site origin (the static frontend behind Cloudflare). Used
 // to build the canonical share URL that the OG tags point back to.
-const SITE_BASE = 'https://nswpsn.forcequit.xyz';
+const SITE_BASE = 'https://ausaware.forcequit.xyz';
 
 // Public Open Graph metadata for link unfurls. The Cloudflare Worker on
-// nswpsn.forcequit.xyz/wire* calls this to inject per-post OG/Twitter tags for
+// ausaware.forcequit.xyz/wire* calls this to inject per-post OG/Twitter tags for
 // social crawlers (Discord, X, Facebook…), which don't run JS and so never see
 // the client-rendered detail. Only PUBLISHED, non-taken-down posts, and only
 // once the Wire itself is public — during soft launch everything stays private,

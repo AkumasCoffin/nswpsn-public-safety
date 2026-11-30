@@ -243,7 +243,7 @@ describe('notifyStaffAsync', () => {
     try {
       configureAll();
       await notifyStaffAsync(mainPool, { kind: 'signup_request', event: 'new', ref: 'x', title: 'T' });
-      expect(sentParams().url.startsWith('https://nswpsn.forcequit.xyz/staff?view=')).toBe(true);
+      expect(sentParams().url.startsWith('https://ausaware.forcequit.xyz/staff?view=')).toBe(true);
 
       vi.clearAllMocks();
       invalidateStaffNotifySettings();

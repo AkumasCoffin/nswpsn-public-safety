@@ -577,7 +577,7 @@ News and media posts, written in `wire-compose.html` and read at `wire.html`.
 - Deleted posts have a 5-day recovery window, then
   `src/services/wirePurge.ts` removes them.
 - `workers/wire-embed/worker.js` is a Cloudflare Worker on
-  `nswpsn.forcequit.xyz/wire*`. Real browsers pass through untouched; a social
+  `ausaware.forcequit.xyz/wire*`. Real browsers pass through untouched; a social
   crawler asking for a specific post gets the same origin HTML with its `<head>`
   rewritten from `/api/wire/og/...`, so shared links unfurl. It fails open.
 - `WIRE_PUBLIC` defaults to `false`, which restricts the read endpoints to the
@@ -660,7 +660,7 @@ anything else (`src/server.ts`).
 
 - One pm2 process, `api-node`, fronted by Cloudflare Tunnel on
   `api.forcequit.xyz`. The site is served by Apache straight out of the repo
-  root at `nswpsn.forcequit.xyz`.
+  root at `ausaware.forcequit.xyz`.
 - Deploy is `backends/node/scripts/deploy.sh`, run **by the owner**: discard
   lockfile drift, `git pull --ff-only`, re-exec if the script itself changed,
   `npm install`, reinstall the matching Chromium, build, cross-compile the three

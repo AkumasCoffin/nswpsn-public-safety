@@ -159,7 +159,7 @@ Incident photos are user-generated content, written by
 `../../uploads`, `backends/node/src/config.ts:65`) and streamed to disk by
 `src/api/incidents.ts` rather than buffered in memory. Because the repo root
 doubles as the Apache webroot, that directory is served directly, at
-`https://nswpsn.forcequit.xyz/uploads/incident-images/<id>/<img>.jpg`, resized
+`https://ausaware.forcequit.xyz/uploads/incident-images/<id>/<img>.jpg`, resized
 on demand by Cloudflare Image Transformations (`/cdn-cgi/image/...`).
 
 That means it needs its **own**, second `.htaccess` — the repo-root one above
@@ -335,7 +335,7 @@ heuristic once deleted real people.
 ## The Wire's link previews
 
 `workers/wire-embed/worker.js` is a Cloudflare Worker on
-`nswpsn.forcequit.xyz/wire*` (`wrangler.toml`). The site is static behind
+`ausaware.forcequit.xyz/wire*` (`wrangler.toml`). The site is static behind
 Cloudflare, so a social crawler fetching a shared post URL only ever sees the
 generic page — it does not run the JS that renders the post, so links never
 unfurl.

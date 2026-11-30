@@ -1,7 +1,7 @@
 /**
  * The Wire — link-unfurl / embed injector (Cloudflare Worker).
  *
- * Route: nswpsn.forcequit.xyz/wire*  (see wrangler.toml)
+ * Route: ausaware.forcequit.xyz/wire*  (see wrangler.toml)
  *
  * The frontend is a static page behind Cloudflare, so social crawlers
  * (Discord, X/Twitter, Facebook, Slack, …) that fetch a shared post URL only

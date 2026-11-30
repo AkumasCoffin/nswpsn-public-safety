@@ -105,7 +105,7 @@ describe('safeNoticeLink', () => {
   it('accepts a path on this site and an https address', () => {
     expect(safeNoticeLink('/feeder')).toBe('/feeder');
     expect(safeNoticeLink('  /contact?t=3  ')).toBe('/contact?t=3');
-    expect(safeNoticeLink('https://nswpsn.forcequit.xyz/wire')).toBe('https://nswpsn.forcequit.xyz/wire');
+    expect(safeNoticeLink('https://ausaware.forcequit.xyz/wire')).toBe('https://ausaware.forcequit.xyz/wire');
   });
 
   it('refuses every scheme that could run or mislead', () => {

@@ -225,7 +225,7 @@ cat > "$SERVICE_FILE" <<'UNIT'
 # NSW PSN radio feeder node - systemd service.
 [Unit]
 Description=NSW PSN radio feeder node agent
-Documentation=https://nswpsn.forcequit.xyz
+Documentation=https://ausaware.forcequit.xyz
 After=network-online.target
 Wants=network-online.target
 

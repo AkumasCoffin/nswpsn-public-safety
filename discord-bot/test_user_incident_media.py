@@ -124,7 +124,7 @@ def run():
     urls = [gi.media for gi in galleries[0].gallery_items]
     assert len(urls) == 4, f'expected 4 photos (cap + drop bad), got {len(urls)}: {urls}'
     for u in urls:
-        assert u.startswith('https://nswpsn.forcequit.xyz/cdn-cgi/image/width=1024,'), u
+        assert u.startswith('https://ausaware.forcequit.xyz/cdn-cgi/image/width=1024,'), u
         assert '/uploads/incident-images/' in u
     assert not any('/etc/passwd' in u for u in urls), 'traversal path leaked into a URL'
 
@@ -133,7 +133,7 @@ def run():
     assert embeds.build_incident_image_url('../../x.jpg') is None
     assert embeds.build_incident_image_url(
         '/uploads/incident-images/inc-1/a.jpg'
-    ) == 'https://nswpsn.forcequit.xyz/cdn-cgi/image/width=1024,quality=80,format=auto/uploads/incident-images/inc-1/a.jpg'
+    ) == 'https://ausaware.forcequit.xyz/cdn-cgi/image/width=1024,quality=80,format=auto/uploads/incident-images/inc-1/a.jpg'
 
     # 4. No units / no images → neither section rendered, no crash.
     bare = b.build_user_incident_container({'title': 'x', 'created_at': '2026-07-22T00:00:00Z'})

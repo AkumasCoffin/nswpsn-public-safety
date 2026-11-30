@@ -2,7 +2,7 @@
 
 This is for a contributor running their **own rdio-scanner** (from a desktop
 scanner or any other receiver) who wants their receptions counted on
-nswpsn.forcequit.xyz.
+ausaware.forcequit.xyz.
 
 There is **nothing to install**. rdio can already forward everything it receives
 to another server — that is what a *downstream* is — so the whole setup is one

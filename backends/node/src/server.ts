@@ -320,7 +320,7 @@ export function createApp() {
   // credentials:true is required because dashboard.html uses
   // `fetch(..., { credentials: 'include' })` to send the
   // nswpsn_dash_sess cookie cross-origin (frontend at
-  // nswpsn.forcequit.xyz, API at api.forcequit.xyz). Without
+  // ausaware.forcequit.xyz, API at api.forcequit.xyz). Without
   // `Access-Control-Allow-Credentials: true` in the response, the
   // browser drops the response and the dashboard can't sign in.
   // The `Access-Control-Allow-Origin: *` + credentials combination
@@ -336,7 +336,7 @@ export function createApp() {
   // pager.forcequit.xyz — third-party self-hosted apps) make credentialed
   // cross-origin reads of the dashboard API using a logged-in user's
   // cookie. Listing exact origins removes that pivot. The public
-  // map/live/logs pages are served from nswpsn.forcequit.xyz, which is
+  // map/live/logs pages are served from ausaware.forcequit.xyz, which is
   // included, so they keep working.
   //
   // The allowlist itself (the regex plus CORS_ALLOWED_ORIGINS) lives in
@@ -355,7 +355,7 @@ export function createApp() {
       // feeder.html fetches the installer as a blob and reads its filename
       // (which carries the node token for Windows) from Content-Disposition;
       // that header is only visible to cross-origin JS when explicitly
-      // exposed. Frontend is on nswpsn.forcequit.xyz, API on api.forcequit.xyz.
+      // exposed. Frontend is on ausaware.forcequit.xyz, API on api.forcequit.xyz.
       exposeHeaders: ['Content-Disposition'],
       maxAge: 600,
     }),

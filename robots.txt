@@ -90,4 +90,4 @@ Disallow: /backends/
 Disallow: /data/
 Disallow: /api/
 
-Sitemap: https://nswpsn.forcequit.xyz/sitemap.xml
+Sitemap: https://ausaware.forcequit.xyz/sitemap.xml

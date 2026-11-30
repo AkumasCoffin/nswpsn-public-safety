@@ -457,7 +457,7 @@ weatherRouter.get(
           params.set('models', config.OPEN_METEO_FORECAST_MODELS);
         }
         return fetchJson<unknown>(`${config.OPEN_METEO_FORECAST_URL}?${params.toString()}`, {
-          headers: { 'User-Agent': 'AusAware/1.0 (+https://nswpsn.forcequit.xyz)' },
+          headers: { 'User-Agent': 'AusAware/1.0 (+https://ausaware.forcequit.xyz)' },
         });
       }, POINT_SWR);
       c.header('Cache-Control', 'public, max-age=900');

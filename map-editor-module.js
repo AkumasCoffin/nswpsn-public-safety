@@ -266,7 +266,7 @@
     // Files are stored on the webroot and resized by Cloudflare on demand.
     const MAX_INCIDENT_IMAGES = 4;
     const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
-    const IMAGE_ORIGIN = 'https://nswpsn.forcequit.xyz';
+    const IMAGE_ORIGIN = 'https://ausaware.forcequit.xyz';
     let currentImages = [];
     let _photoBusy = false;
 

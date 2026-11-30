@@ -15,7 +15,7 @@
 #define AppName        "NSWPSN Node"
 #define AppVersion     "0.1.0"
 #define AppPublisher   "Forcequit"
-#define AppURL         "https://nswpsn.forcequit.xyz"
+#define AppURL         "https://ausaware.forcequit.xyz"
 #define DefaultServer  "https://api.forcequit.xyz"
 #define ZadigURL       "https://zadig.akeo.ie/"
 

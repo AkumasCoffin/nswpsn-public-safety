@@ -11,7 +11,7 @@
  * compromise there must not be a pivot into this API.
  */
 const FIRST_PARTY_ORIGIN_RE =
-  /^https?:\/\/(localhost(:\d+)?|127\.0\.0\.1(:\d+)?|nswpsn\.forcequit\.xyz|forcequit\.xyz|www\.forcequit\.xyz|nswpsn\.org|www\.nswpsn\.org)$/i;
+  /^https?:\/\/(localhost(:\d+)?|127\.0\.0\.1(:\d+)?|ausaware\.forcequit\.xyz|nswpsn\.forcequit\.xyz|forcequit\.xyz|www\.forcequit\.xyz|nswpsn\.org|www\.nswpsn\.org)$/i;
 
 // Operator-extensible without a code change: CORS_ALLOWED_ORIGINS is a
 // comma-separated list of EXACT origins (e.g. "https://foo.example") that are
@@ -40,7 +40,7 @@ function originOf(url: string | undefined): string | null {
 /**
  * A browser on one of our pages identifies itself two ways, and both are
  * read: `Origin` (always present on a cross-origin fetch, which every call
- * from nswpsn.forcequit.xyz to api.forcequit.xyz is) and, failing that, the
+ * from ausaware.forcequit.xyz to api.forcequit.xyz is) and, failing that, the
  * `Referer`'s origin. `Sec-Fetch-Site`, when the browser sends it, must not
  * say cross-site.
  *

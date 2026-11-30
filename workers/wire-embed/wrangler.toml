@@ -7,5 +7,5 @@ compatibility_date = "2024-11-01"
 # Worker passes everything through untouched except crawler requests that carry
 # a ?post=/?article= param, so over-matching costs nothing.
 routes = [
-  { pattern = "nswpsn.forcequit.xyz/wire*", zone_name = "forcequit.xyz" }
+  { pattern = "ausaware.forcequit.xyz/wire*", zone_name = "forcequit.xyz" }
 ]

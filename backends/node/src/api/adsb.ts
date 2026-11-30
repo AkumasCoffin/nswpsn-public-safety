@@ -586,7 +586,7 @@ const PLANESPOTTERS_BASE = 'https://api.planespotters.net/pub/photos';
 // Planespotters classifies undici's fetch as a browser request (it sends
 // sec-fetch-* headers) and then requires an Origin/Referer identifying
 // the embedding site — without this the API answers 403.
-const PLANESPOTTERS_HEADERS = { Referer: 'https://nswpsn.forcequit.xyz/' };
+const PLANESPOTTERS_HEADERS = { Referer: 'https://ausaware.forcequit.xyz/' };
 
 // Photos per airframe are effectively static; keep them a full day and
 // serve stale for a week rather than re-hitting the rate-limited API.

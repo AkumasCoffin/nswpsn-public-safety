@@ -29,7 +29,7 @@ process.env['DASHBOARD_FRONTEND_URL'] = 'http://dash.test';
 // The dashboard page's own origin. Non-GET /api/dashboard/* requires it: the
 // session cookie is SameSite=None, so the cookie alone doesn't say the request
 // came from our page (see the CSRF guard in api/dashboard.ts).
-const PAGE_ORIGIN = 'https://nswpsn.forcequit.xyz';
+const PAGE_ORIGIN = 'https://ausaware.forcequit.xyz';
 
 interface QueryCall { sql: string; params?: unknown[] }
 const queryCalls: QueryCall[] = [];

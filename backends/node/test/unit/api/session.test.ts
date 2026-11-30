@@ -29,7 +29,7 @@ describe('POST /api/session/token', () => {
   it('mints for a first-party page, bound to that client', async () => {
     const res = await makeApp().request('/api/session/token', {
       method: 'POST',
-      headers: { ...base, Origin: 'https://nswpsn.forcequit.xyz', 'Sec-Fetch-Site': 'same-site' },
+      headers: { ...base, Origin: 'https://ausaware.forcequit.xyz', 'Sec-Fetch-Site': 'same-site' },
     });
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('no-store');
@@ -42,7 +42,7 @@ describe('POST /api/session/token', () => {
   it('accepts a Referer when a browser sends no Origin', async () => {
     const res = await makeApp().request('/api/session/token', {
       method: 'POST',
-      headers: { ...base, Referer: 'https://nswpsn.forcequit.xyz/map' },
+      headers: { ...base, Referer: 'https://ausaware.forcequit.xyz/map' },
     });
     expect(res.status).toBe(200);
   });
@@ -58,21 +58,21 @@ describe('POST /api/session/token', () => {
     expect(res.status).toBe(403);
     res = await makeApp().request('/api/session/token', {
       method: 'POST',
-      headers: { ...base, Origin: 'https://nswpsn.forcequit.xyz', 'Sec-Fetch-Site': 'cross-site' },
+      headers: { ...base, Origin: 'https://ausaware.forcequit.xyz', 'Sec-Fetch-Site': 'cross-site' },
     });
     expect(res.status).toBe(403);
   });
 
   it('is POST only', async () => {
     const res = await makeApp().request('/api/session/token', {
-      headers: { ...base, Origin: 'https://nswpsn.forcequit.xyz' },
+      headers: { ...base, Origin: 'https://ausaware.forcequit.xyz' },
     });
     expect(res.status).toBe(404);
   });
 
   it('rate-limits an address past its mint budget', async () => {
     const app = makeApp();
-    const opts = { method: 'POST', headers: { ...base, Origin: 'https://nswpsn.forcequit.xyz' } };
+    const opts = { method: 'POST', headers: { ...base, Origin: 'https://ausaware.forcequit.xyz' } };
     for (let i = 0; i < config.SESSION_MINT_PER_10MIN; i++) {
       expect((await app.request('/api/session/token', opts)).status).toBe(200);
     }

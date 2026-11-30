@@ -13,7 +13,7 @@ from urllib.parse import quote
 import alert_catalog
 
 # Base URL for the map
-MAP_BASE_URL = "https://nswpsn.forcequit.xyz"
+MAP_BASE_URL = "https://ausaware.forcequit.xyz"
 
 # --- Staff moderation notifications ---------------------------------------
 # Label + accent per kind, and the accent a resolved item switches to.

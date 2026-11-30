@@ -60,7 +60,7 @@ const SOURCE_ID = 'adsb_lol';
 /** Abort the download when no bytes arrive for this long. */
 const STALL_MS = 2 * 60_000;
 
-const USER_AGENT = 'AusAware/1.0 (+https://nswpsn.forcequit.xyz)';
+const USER_AGENT = 'AusAware/1.0 (+https://ausaware.forcequit.xyz)';
 
 /** `./traces/3c/trace_full_7c6b3c.json` → `7c6b3c`; null for anything else. */
 export function traceFileHex(name: string): string | null {

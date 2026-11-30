@@ -105,7 +105,7 @@ export const FEEDBACK_CHANNEL_KEYS: Record<FeedbackKind, { intake: string; board
  * is DASHBOARD_FRONTEND_URL, as api/dashboard.ts resolves it.
  */
 function siteBase(): string {
-  return (process.env['DASHBOARD_FRONTEND_URL'] || 'https://nswpsn.forcequit.xyz').replace(/\/+$/, '');
+  return (process.env['DASHBOARD_FRONTEND_URL'] || 'https://ausaware.forcequit.xyz').replace(/\/+$/, '');
 }
 
 // ---------------------------------------------------------------------------

@@ -90,12 +90,12 @@ backends/node/state/
 
 # Editor-uploaded incident photos. The repo root doubles as the Apache
 # webroot, so these land in-tree at uploads/incident-images/<id>/ and are
-# served (and Cloudflare-resized) from nswpsn.forcequit.xyz. Machine-local
+# served (and Cloudflare-resized) from ausaware.forcequit.xyz. Machine-local
 # user data — only the hardening .htaccess is tracked.
 uploads/*
 !uploads/.htaccess
 
-# Node-agent binaries + feeder components served at nswpsn.forcequit.xyz/downloads/
+# Node-agent binaries + feeder components served at ausaware.forcequit.xyz/downloads/
 # (built by deploy.sh / placed by hand; never committed)
 /downloads/
 

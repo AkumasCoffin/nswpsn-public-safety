@@ -1,10 +1,10 @@
 /**
  * On-disk storage for incident photos.
  *
- * The repo root doubles as the Apache webroot for nswpsn.forcequit.xyz, so
+ * The repo root doubles as the Apache webroot for ausaware.forcequit.xyz, so
  * files written under <repo>/uploads/incident-images/<incidentId>/ are
  * publicly served at
- *   https://nswpsn.forcequit.xyz/uploads/incident-images/<id>/<img>.jpg
+ *   https://ausaware.forcequit.xyz/uploads/incident-images/<id>/<img>.jpg
  * and resized on demand by Cloudflare Image Transformations via
  *   /cdn-cgi/image/width=320,quality=78,format=auto/uploads/...
  *

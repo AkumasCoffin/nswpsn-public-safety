@@ -3,7 +3,7 @@
 A free, ad-free live view of what Australian emergency services are dealing with
 right now. Deepest in NSW.
 
-**Website:** https://nswpsn.forcequit.xyz
+**Website:** https://ausaware.forcequit.xyz
 
 AusAware merges public data feeds — fire, traffic, power, weather, beaches,
 aircraft, public transport — with publicly receivable, unencrypted radio and

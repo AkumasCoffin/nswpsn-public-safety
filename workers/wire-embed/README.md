@@ -1,6 +1,6 @@
 # wire-embed — The Wire link-unfurl Worker
 
-Makes shared Wire post links (`nswpsn.forcequit.xyz/wire?tab=media&post=…`)
+Makes shared Wire post links (`ausaware.forcequit.xyz/wire?tab=media&post=…`)
 unfurl with the post's real title / description / cover image on Discord, X,
 Facebook, Slack, etc. — without changing the URLs people share.
 
@@ -35,17 +35,17 @@ wrangler deploy         # publishes the Worker + attaches the /wire* route
 ```
 
 That's it — the route in `wrangler.toml` binds the Worker to
-`nswpsn.forcequit.xyz/wire*` on deploy. Redeploy with `wrangler deploy` after
+`ausaware.forcequit.xyz/wire*` on deploy. Redeploy with `wrangler deploy` after
 any edit to `worker.js`.
 
 ## Verify
 
 ```bash
 # Should return the post's OG tags in the <head>:
-curl -s -A "Discordbot/2.0" "https://nswpsn.forcequit.xyz/wire?tab=media&post=<ID>" | grep -i 'og:'
+curl -s -A "Discordbot/2.0" "https://ausaware.forcequit.xyz/wire?tab=media&post=<ID>" | grep -i 'og:'
 
 # A normal UA should get the untouched page (no injected og:title):
-curl -s -A "Mozilla/5.0" "https://nswpsn.forcequit.xyz/wire?tab=media&post=<ID>" | grep -ic 'og:title'
+curl -s -A "Mozilla/5.0" "https://ausaware.forcequit.xyz/wire?tab=media&post=<ID>" | grep -ic 'og:title'
 ```
 
 Or paste a post link into Discord / <https://cards-dev.twitter.com/validator> /
