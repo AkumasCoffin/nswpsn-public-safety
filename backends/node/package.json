@@ -30,7 +30,7 @@
     "dictionary-en-au": "^3.0.0",
     "fast-xml-parser": "^5.12.1",
     "ffmpeg-static": "^5.3.0",
-    "gtfs-realtime-bindings": "^2.2.0",
+    "gtfs-realtime-bindings": "^3.0.0",
     "hono": "^4.13.19",
     "hono-openapi": "^1.6.0",
     "jose": "^6.2.18",
