@@ -47,11 +47,15 @@ const (
 	// reading settles, which needs ppmStableWindow agreeing readings and so
 	// takes about thirty seconds on a healthy dongle.
 	//
-	// A minute, not the "few minutes" rtl_test itself suggests, because this
-	// holds the dongle and no reader can start until it lets go — and a node
-	// that is deaf for two minutes on every boot is worse off than one running
-	// a few ppm out.
-	PPMMeasureDur = time.Minute
+	// Three minutes, not one, because stock R820T2 dongles without a TCXO can
+	// drift 10–30 ppm during the first couple of minutes after power-on while
+	// the crystal warms up. A one-minute cap was tripping on cold-start dongles
+	// whose readings were still converging (e.g. -173..-65 ppm on one run and
+	// -40..-18 on the next): the trend was right but the 2 ppm stable window
+	// hadn't been reached yet. A cold dud dongle that can never stabilise now
+	// costs the node ~3 min of deafness on boot before it gives up — still
+	// cheaper than running at ppm=0 for the session.
+	PPMMeasureDur = 3 * time.Minute
 )
 
 // How a cumulative reading is believed. The aircraft agent's internal/sdrppm
