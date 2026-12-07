@@ -105,14 +105,17 @@ on crash.
 `pagersdr.MeasurePPM`. It runs `rtl_test -p` — which compares the RTL's actual
 sample rate against the host clock, so no antenna or signal is needed — and waits
 for the reading to **settle**: three consecutive cumulative readings agreeing to
-within 2 ppm. `PPMMeasureDur` is a **one-minute ceiling with an early exit**, not
-a fixed run; a healthy dongle settles in about thirty seconds and the run is
-interrupted (with SIGINT, so the USB device is released cleanly) the moment it
-does. Settling is the whole job: taking whatever the last line said after a fixed
-run is two or three readings still dominated by USB transfer jitter, and a bogus
-94 ppm at 148.5875 MHz is ~14 kHz of detune, which walks the POCSAG carrier out of
-`rtl_fm`'s passband at `-s 22050`. The reader then decodes nothing while the
-heartbeat still reports it running. A reading that never settles falls back to
+within 2 ppm. `PPMMeasureDur` is a **three-minute ceiling with an early exit**,
+not a fixed run; a healthy dongle settles in about thirty seconds and the run
+is interrupted (with SIGINT, so the USB device is released cleanly) the moment
+it does. Three minutes, not one, because stock R820T2 dongles without a TCXO
+can drift 10–30 ppm during the first couple of minutes after power-on while the
+crystal warms up — a one-minute cap was tripping on cold-start dongles whose
+readings were still converging. Settling is the whole job: taking whatever the
+last line said after a fixed run is two or three readings still dominated by USB
+transfer jitter, and a bogus 94 ppm at 148.5875 MHz is ~14 kHz of detune, which
+walks the POCSAG carrier out of `rtl_fm`'s passband at `-s 22050`. The reader
+then decodes nothing while the heartbeat still reports it running. A reading that never settles falls back to
 `ppm=0`, and so does one outside **±100 ppm** (`maxPlausiblePPM`): a clock that far
 out is faulty, and writing an absurd correction is worse than writing none. Zero
 is close enough for wide NBFM.
@@ -151,8 +154,8 @@ is normally **one reader on dongle 0**:
 
 Detection follows the same plan (`detectDevices`). Only the dongles that will
 carry a reader are measured for ppm, because each measurement holds its dongle
-for up to a minute with every reader waiting, so measuring an idle spare only
-lengthens the deaf spell on every boot. Serials are only made unique when two or
+for up to three minutes with every reader waiting, so measuring an idle spare
+only lengthens the deaf spell on every boot. Serials are only made unique when two or
 more dongles are in use (see below). A dongle that later picks up a reader
 without having been measured runs at `ppm=0`, and the agent says so, until the
 next "Recheck SDRs".

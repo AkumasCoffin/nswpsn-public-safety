@@ -22,7 +22,7 @@ backends/node/
   src/index.ts          entry point — preflight(), serve(), shutdown hooks
   src/server.ts         createApp() — the Hono instance, middleware, routes
   src/config.ts         zod-validated env. The ONLY process.env reader
-  src/api/*.ts          61 route modules, one per endpoint group
+  src/api/*.ts          63 route modules, one per endpoint group
   src/api/v1/           the versioned public API: mirror, response shapes,
                         zod schemas, the OpenAPI document
   src/sources/*.ts      one module per polled upstream
@@ -31,7 +31,7 @@ backends/node/
   src/store/archive.ts  ArchiveWriter — history, batched into PostgreSQL
   src/db/pool.ts        pg pool wrapper
   src/db/migrate.ts     migration runner
-  src/db/migrations/    137 numbered .sql files
+  src/db/migrations/    142 numbered .sql files
   src/lib/              logger, timezone, masks, relay-error formatting
   assets/               node-versions.json (agent manifest), rfs-zones.json
   openapi.json          the API description, generated — `npm run openapi`
@@ -147,10 +147,14 @@ Discord bot consumes continuously whether or not anyone has the site open.
 Failures increment a counter, get backoff (`src/sources/shared/backoff.ts`), and
 feed `src/services/sourceHealth.ts`.
 
-### The 39 registered sources
+### The registered sources
 
-39 sources are declared and all register by default, so a running backend
-holds **39**.
+39 sources are declared in the table below and all register by default. On top
+of those, `src/sources/weather{Air,Flood,Grid,Marine}Source.ts` each register
+their own `weather_air`, `weather_flood`, `weather_grid` and `weather_marine`
+entries against the same registry — so a running backend holds **43** when
+every feature flag is on. `source_registry` in `/api/status` is the
+authoritative live count.
 
 | Source | Family | Interval |
 |---|---|---|
@@ -192,8 +196,9 @@ drops the two snapshots LiveStore loaded from disk at startup, so the routes
 answer empty rather than with whatever was fetched before polling stopped.
 
 **The other states' distributors** are not in the table above: each joins the
-registry when its source file is added under `src/sources/outages/`. Their
-names are `ausnet`, `citipower`, `powercor`, `jemena` (VIC), `sapn` (SA),
+registry when its source file is added under `src/sources/outages/`.
+`citipower` and `powercor` share a single file (`cppc.ts`) and register
+side-by-side. Their names are `ausnet`, `citipower`, `powercor`, `jemena` (VIC), `sapn` (SA),
 `westernpower` and `horizon` (WA); the name is the LiveStore key, the `source` its history is archived under in `archive_power`,
 and the `distributor` in `/api/v1/outages`. Unlike the three NSW sources, which
 store each distributor's own records and are mapped by `api/outages.ts`, these
@@ -703,12 +708,18 @@ either; the backend substitutes them when it forwards.
 
 ## Database
 
-PostgreSQL, 137 numbered migrations in `src/db/migrations/`, applied by
+PostgreSQL, 142 numbered migrations in `src/db/migrations/`, applied by
 `src/db/migrate.ts` at boot and by `npm run migrate` before the restart on
 deploy. The runner is idempotent, so applying twice is a no-op. New schema is a
 new numbered file; never edit an applied one. The most recent are `130`–`136`,
-which moved `node_radio_events` to daily partitions (below), and `137`, which
-dropped the recorded flag's columns and `node_pending_recordings`.
+which moved `node_radio_events` to daily partitions (below); `137` dropped
+the recorded flag's columns and `node_pending_recordings`; `138` dropped
+`nre_tg_time_calls`; `139` added minute-chunked ADS-B history; `140` dropped
+`adsb_tracks` now that chunks cover history; `141` indexed site-decode by
+node; `142` added the ADS-B lightcone store (3D coverage with terrain LOS
+and antenna-height per-node — `nodes.antenna_height_m` was added for it;
+see `src/services/nodes/adsbLightcone.ts` + `adsbTerrain.ts` for the
+implementation; no API routes yet).
 
 A file whose **first line** is `-- noTransaction` runs outside a transaction,
 which is what `CREATE INDEX CONCURRENTLY` needs; the runner sends the whole file

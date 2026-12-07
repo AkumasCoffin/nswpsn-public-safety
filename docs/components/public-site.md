@@ -109,10 +109,10 @@ be served while blocking most other paths.
 ## The cache-busting rule
 
 **If `map-editor-module.js` changes, bump the `?v=` on its script tag in
-`map.html` in the same commit.** The tag is at `map.html:20689`:
+`map.html` in the same commit.** The tag is at `map.html:21289`:
 
 ```html
-<script src="map-editor-module.js?v=43"></script>
+<script src="map-editor-module.js?v=45"></script>
 ```
 
 `.htaccess` sets `no-cache, must-revalidate` on `.html`, `.css` and `.js`, which

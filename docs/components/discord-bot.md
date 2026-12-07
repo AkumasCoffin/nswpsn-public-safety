@@ -383,8 +383,8 @@ no bot command for it.** The 14 commands in the table above are the complete
 registered set and none of them does this; removing a stale guild config means
 editing the store directly.
 
-Three places still say otherwise, and all three are wrong: `bot.py:814` and
-`:819` tell the operator to run `/dev-cleanup`, and `discord-bot/env.sample:14`
+Three places still say otherwise, and all three are wrong: `bot.py:996` and
+`:1001` tell the operator to run `/dev-cleanup`, and `discord-bot/env.sample:14`
 describes gating `/dev clear-seen` and `/dev channel`. There is no `/dev`
 command group registered anywhere in `discord-bot/`.
 

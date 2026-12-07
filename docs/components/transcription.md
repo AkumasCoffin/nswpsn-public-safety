@@ -193,7 +193,8 @@ matters: unhealthy is a fault, draining is a plan.
 The watcher identifies itself with `X-Client-Type: whisper-node`, so the backend's
 request log tags it `[whisper-node]`. Without the header its
 `Invoke-RestMethod` user agent reads as a browser, and its status polls
-masqueraded as dashboard traffic (`src/server.ts:115`).
+masqueraded as dashboard traffic (`src/server.ts:128` — the classifier comment,
+with the `whisper-node` branch at `:145` and `:153`).
 
 ## Durable statistics
 
@@ -220,7 +221,7 @@ rdio-scanner's database — not by AusAware. The backend reads that database
 **read-only** (`RDIO_DATABASE_URL`, `src/services/rdio.ts`) for:
 
 - `/api/rdio/calls/:id` — one reception by id, with system, talkgroup and unit
-  labels resolved (`src/api/transcripts.ts:93`). **No page in this repo calls
+  labels resolved (`src/api/transcripts.ts:164`). **No page in this repo calls
   it.** It is not public-exempt — `requireApiKey` does gate it — but the gate is
   the shared site key, which the browser is handed by `/api/config` by design,
   so anyone who reads it out of page source can call this route with a numeric

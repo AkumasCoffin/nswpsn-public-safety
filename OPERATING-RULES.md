@@ -141,10 +141,10 @@ correct. Describing *our* ingested traffic as a "call" is not.
 
 ## 14. If `map-editor-module.js` changes, bump its `?v=` in `map.html`.
 
-Same commit. The tag is at `map.html:20689`:
+Same commit. The tag is at `map.html:21289`:
 
 ```html
-<script src="map-editor-module.js?v=43"></script>
+<script src="map-editor-module.js?v=45"></script>
 ```
 
 Increment the number. Miss it and phones pin the old build — `.htaccess` sets
@@ -223,3 +223,11 @@ If your change needs a deploy to take effect, finish at the commit and say so.
   full trace from a transmission in the air to where it surfaces.
 - [`docs/components/`](docs/components/) — one short doc per component, each
   naming the file execution starts from.
+
+## Agent skills
+
+### Issue tracker
+Issues and specs live as GitHub issues via the `gh` CLI (repo `AkumasCoffin/nswpsn-public-safety`). See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root, created lazily by `/domain-modeling`. See `docs/agents/domain.md`.
