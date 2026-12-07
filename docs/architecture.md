@@ -33,13 +33,13 @@ Before changing anything, read [`../OPERATING-RULES.md`](../OPERATING-RULES.md).
    │   src/services/       poller · node hub · whisper router · LLM      │
    │   src/store/live.ts   LiveStore — current state, in memory          │
    │   src/store/archive.ts ArchiveWriter — history, into Postgres       │
-   │   src/api/*.ts        61 route modules, composed by src/server.ts  │
+   │   src/api/*.ts        63 route modules, composed by src/server.ts  │
    └───────┬──────────────────────────┬─────────────────────┬───────────┘
            │                          │                     │
            ▼                          ▼                     ▼
    static site (repo root)      Discord bot            PostgreSQL
    Leaflet, no build step       discord-bot/bot.py     (canonical store)
-   map · live · logs · wire     presets · dispatch     129 migrations
+   map · live · logs · wire     presets · dispatch     142 migrations
 ```
 
 Three things are **outside** the backend and must not be confused with it:
@@ -147,14 +147,17 @@ Take NSW RFS incidents.
 
 ### Registry contents
 
-41 entries on a default boot. The two Ausgrid sources do not register when
-`AUSGRID_DISABLED` is set to `true`
-(`backends/node/src/sources/ausgrid.ts:353`), which leaves 39.
+About 43 entries on a default boot: the 39 catalogued in
+`backend.md`'s source table plus the four weather sub-sources
+(`weather_air`, `weather_flood`, `weather_grid`, `weather_marine`) that
+register from their own source files. The two Ausgrid sources do not
+register when `AUSGRID_DISABLED` is set to `true`
+(`backends/node/src/sources/ausgrid.ts:353`).
 The other states' electricity distributors (`ausnet`, `citipower`, `powercor`,
-`jemena`, `sapn`, `westernpower`, `horizon`) add one entry
-each, family `power`, as their source files under
-`backends/node/src/sources/outages/` are added; each has its own
-`<NAME>_DISABLED` switch.
+`jemena`, `sapn`, `westernpower`, `horizon`) add one entry each, family
+`power`, as their source files under `backends/node/src/sources/outages/`
+are added — `citipower` and `powercor` share `cppc.ts` — each with its own
+`<NAME>_DISABLED` switch. `/api/status` lists the authoritative live count.
 Cadences range from 8s (`adsb_aircraft`) to 30m (`weather_current`). The full
 list with each cadence is in the
 [backend component doc](components/backend.md#the-source-registry).

@@ -1,9 +1,9 @@
 # Changelog
 
-All notable changes to NSW PSN are recorded here. Newest first. Each entry
-groups what changed under the conventional headings (`Added`, `Changed`,
-`Fixed`, `Removed`, `Security`). Dates are ISO-8601 in the deployment's local
-calendar.
+All notable changes to AusAware (formerly NSW PSN) are recorded here. Newest
+first. Each entry groups what changed under the conventional headings
+(`Added`, `Changed`, `Fixed`, `Removed`, `Security`). Dates are ISO-8601 in
+the deployment's local calendar.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
@@ -12,9 +12,126 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 > the Python/Flask backend and the Waze ingest both appear here as live, and
 > neither exists now. That is what a changelog is for; it is not corrected in
 > hindsight. For how the system works **today**, read
-> [`docs/architecture.md`](docs/architecture.md), which is kept current against
-> the code. Where the two disagree, the architecture doc is the live answer and
-> this file is the history.
+> [`docs/architecture.md`](docs/architecture.md) and
+> [`docs/project-flow.md`](docs/project-flow.md), which are kept current
+> against the code. Where the two disagree, those docs are the live answer
+> and this file is the history.
+
+---
+
+## [2026-12-06] — Pager-node cold-crystal PPM fix
+
+### Changed
+- **pager-node:** `PPMMeasureDur` ceiling 1 min → 3 min
+  (`feeder-nodes/pager-node/internal/pagersdr/pagersdr.go`). Stock R820T2
+  dongles without a TCXO can drift 10–30 ppm during the first couple of
+  minutes after power-on; one-minute was tripping before cold-start readings
+  had settled to the 2-ppm stable window. Ceiling, not duration — healthy
+  dongles still return in ~30 s. Shipped as `pager-agent 0.1.25`.
+
+## [2026-11 → 2026-12] — API v1 feed-scoped keys, ADS-B lightcone, interstate roads, project rename
+
+Rolled-up grouping — individual entries elided for the catch-up but the
+feature set is here:
+
+### Added
+- **Project rename** NSW PSN → **AusAware**. Site host moved
+  `nswpsn.forcequit.xyz` → `ausaware.forcequit.xyz` (commit `aa45a2a5`);
+  both origins remain first-party while the CF 301 window runs. API host
+  unchanged (`api.forcequit.xyz`).
+- **API v1 feed-scoped keys.** Feed × window as the primary cache key
+  (`fires:live`). Merged `/api/v1/fires` + `/api/v1/outages`;
+  `/api/v1/history` for archive reads. Docs page at `/api-docs`. `read`
+  stays legacy.
+- **Interstate roads.** QLD/SA/ACT/VIC direct feeds, merged into
+  `traffic/{incidents,roadwork,flood,majorevent}` by kind. SA per-job
+  + road lines deployed 2026-11-02; VIC key works deployed 2026-11-05;
+  VIC work-hours-only closures (`6f30586`) + bot seen_alerts last_seen
+  fix (`a6946e0`) deployed + verified 2026-11-08.
+- **ADS-B review stages A–D** live 2026-11-13 (detail fields live-only,
+  `?detail`/`?hex`). Agent `0.1.17` bump + stage E (map perf) pushed,
+  need deploy.
+- **ADS-B lightcone** — 3D coverage view (`32777f8`): heard/missed cells,
+  terrain LOS, per-node antenna height. Migration 142; empty until data
+  accrues.
+- **ADS-B history in minute chunks** — chunks/139 live; `adsb_tracks`
+  dropped (140). Adaptive upstream share (`924f29f`) + daily
+  globe_history gap-fill (`5d958b3`) pending deploy.
+- **FlyItalyADSB upstream** — 5th gateway, key-gated, 1 req/12 s over
+  NSW quadrants, CC BY-SA credit on data-sources + map.
+- **adsbdb details public** — `/api/v1/adsb/info` airframe + route
+  public by owner decision; airport-data photo backup.
+- **Live dashboard rebuild** — thin shell + `live.css` + `live.js`
+  (bump `?v=`). National with state filter, per-state trends, colour =
+  warning level only. `f0eaa9d` + `2734e33` need deploy.
+- **The Wire phase 1** — media/articles feature + `media_feeder` role;
+  built on dev-beta. Video is phase 1.5 (R2).
+- **Pager feeder-node** — `pager` kind built as Pagermon relay; creds
+  server-only, separate `nodeagent-pager` Go module; testing mode
+  (hand-set freqs, drawer-only pages) `5962538` needs deploy.
+- **Unified talkgroup model** — one row per talkgroup drives both rdio
+  and SDR-Trunk. Live only after deploy + `merge-talkgroups.ts --apply`
+  clears `sdrtrunkConfig.aliases` (the data-level switch).
+- **Radio local listening** — agent allowlist proxy `:17380` →
+  rdio listener only (`97875de`); link owner-only on feeder.html,
+  staff keep IP; agent `0.2.42` (`914f04b`).
+- **Feeder node Nodes-tab model** — per-node tuners (no freq setter;
+  Auto by default, sdrtrunk allocates, per-channel SDR pin only for AM
+  traffic), channels CRUD; global sdrtrunk aliases + rdio systems /
+  talkgroups / units synced to all nodes.
+- **`node_radio_events` partitioning** — deploy 1 (`ede4d85`) deployed +
+  verified 2026-11-03; deploy 2 daily partitions with DROP retention
+  (`8838067`) deployed + verified 2026-11-03.
+- **Self-hosted Open-Meteo** — weather grid reads the operator's
+  container at `10.1.0.135:8081` (prod `.env` only). Models pinned; UV
+  only via CAMS; flood stays public and paced.
+- **Live call window** — Live holds ended calls ~5 s by design +
+  recovers sub-poll calls from vce events.
+- **vce decode metrics** — CC (control) vs VC (voice) are different
+  measurements; node ControlServer only exposes CC. Keep
+  `isStandardChannel()` gate.
+
+### Changed
+- `node-versions.json`: `agent 0.2.45`, `pager-agent 0.1.25`,
+  `adsb-agent 0.1.17`, `sdrtrunk 0.7.24`, `rdio 6.14.1-beta.7`.
+- Recorded flag removed (`bfb582a`); Ingested = programmed + not ENC;
+  column drops `f842bec` / 137 deployed + verified 2026-11-03.
+- Transport rendering — keep network fanned, don't lane-offset vehicles;
+  they ride their own GTFS shape centreline + drawn auto-track.
+- Pager parse refine — parse type/calltype/address + structured stop
+  (flag-only) + agency inference; FRINC to logs not map.
+- Pager feeder-node: `pager_filter` routing; see
+  `services/pagerFilter.ts`.
+- rdio direct-DB apply — agent writes `rdio-scanner.db` directly +
+  bounces rdio; NOT the flaky HTTP admin endpoint (kept EOF/timeout-ing).
+- `autoStart` JSON drop — auto-start-on-restart failed because Jackson
+  dropped `autoStart` on `/config/import`; fixed vce 0.7.9; existing
+  nodes must re-sync config to rewrite `auto_start=1`.
+- Media feeder / The Wire feature (phase 1) BUILT on dev-beta (needs
+  CF Images env + deploy to go live).
+- `nre_tg_time_calls` dropped (`988fe8f`, needs deploy).
+- Re-check `nre_node_tg_time` in December.
+
+### Fixed
+- Central Watch view token — fire-tower images need per-camera
+  `POST /view-token` → `x-wt-token` header + 15 s-aligned ts (upstream
+  anti-scraping; may break again).
+- Whisper failover — backend routes rdio to pc/vm whispers; WSL dies
+  without a held handle; quarantine for probe-passing-work-failing.
+
+### Removed
+- Legacy Python external_api_proxy.py backend (2026-06-12).
+- Energex, Ergon, Tasmania (power distributors) removed by owner. Do
+  not re-add.
+- Users-vs-members: orphan/incomplete-signup deletion removed
+  2026-09-26; never reintroduce.
+- `adsb_tracks` table (migration 140).
+
+### Security
+- Prod runs `NODE_ENV=dev` on purpose (pretty coloured pm2 logs); dev
+  behaviour IS prod behaviour.
+- Prod pm2 app is `api-node` running `dist/index.js` directly;
+  `backends/ecosystem.config.js` is NOT used.
 
 ---
 

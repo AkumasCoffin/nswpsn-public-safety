@@ -67,7 +67,7 @@ Read these before you read the feature list. They are not temporary.
 | Pager node | Go 1.26 | `feeder-nodes/pager-node` | `cmd/nodeagent/main.go` |
 | Aircraft node | Go 1.26 | `feeder-nodes/aircraft-node` | `cmd/nodeagent/main.go` |
 | Wire link-unfurl worker | Cloudflare Worker, vanilla JS | `workers/wire-embed` | `worker.js` |
-| Database | PostgreSQL, 119 numbered migrations | `backends/node/src/db/migrations` | run by `src/db/migrate.ts` |
+| Database | PostgreSQL, 142 numbered migrations | `backends/node/src/db/migrations` | run by `src/db/migrate.ts` |
 
 The repo root **is** the webroot. `.htaccess` serves it, gives clean URLs
 (`/live` for `/live.html`), and blocks `backends/`, `discord-bot/`, `workers/`,
@@ -97,11 +97,13 @@ wrong.
 
 ## What is ingested
 
-**36 polled sources** run on a default boot, out of 38 declared in a registry
-(`backends/node/src/services/sourceRegistry.ts`), each with its own poll cadence
-and its own archive family. Registration happens at boot
-(`src/sources/registerAll.ts`, `src/sources/registerPower.ts`) and
-`src/services/poller.ts` schedules each one.
+**~43 polled sources** register on a default boot (39 from the fires/power/
+traffic/weather-radar catalogue in `src/sources/registerAll.ts` and
+`registerPower.ts`, plus the four separately-registered weather sub-sources —
+`weather_air`, `weather_flood`, `weather_grid`, `weather_marine` — each in its
+own source file). Each has its own poll cadence and archive family;
+`src/services/poller.ts` schedules them, and `/api/status` lists the live
+source_registry. Feature flags (e.g. `AUSGRID_DISABLED`) can drop entries.
 
 | Provider | Data | Cadence |
 |---|---|---|
@@ -249,7 +251,7 @@ feeder-nodes/radio-node/docs/       SDR-Trunk + rdio config references
 │   │   ├── src/sources/        one module per polled upstream
 │   │   ├── src/services/       pollers, node hub, whisper router, LLM, …
 │   │   ├── src/store/          LiveStore (memory) + ArchiveWriter (Postgres)
-│   │   ├── src/db/migrations/  119 numbered SQL migrations
+│   │   ├── src/db/migrations/  142 numbered SQL migrations
 │   │   ├── assets/             node-versions.json — the agent/component manifest
 │   │   └── scripts/deploy.sh   the deploy. The owner runs this. You do not
 │   ├── env.sample              annotated environment template
