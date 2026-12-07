@@ -67,6 +67,10 @@ docs/*
 # The public data API's guide (/api/v1/): for the people using it as much as for
 # contributors, and the backend's code comments point at it.
 !docs/api.md
+# End-to-end narrative of every data flow (nodes → backend → frontend, bot,
+# deploy, auth). Ships because it's the connective tissue the component docs
+# rely on readers already having.
+!docs/project-flow.md
 !docs/components/
 !docs/components/*.md
 
