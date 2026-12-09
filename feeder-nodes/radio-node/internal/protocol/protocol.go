@@ -16,6 +16,12 @@ const (
 	TypeConfigApplied = "configApplied"
 	TypeConfigError   = "configError"
 	TypeCmdResult     = "cmdResult"
+	// TypeNodeDeleteAck acks a backend-initiated nodeDelete. The agent sends
+	// this after it has wiped its local token + install_id (so the operator
+	// re-run of the installer gets a clean slate). The backend performs the
+	// actual row delete only after seeing this ack — or after the sweeper
+	// timeout, when the agent wasn't around to respond.
+	TypeNodeDeleteAck = "nodeDeleteAck"
 )
 
 // Incoming message types (server -> agent).
@@ -30,6 +36,14 @@ const (
 	// view is actually live; while off it drops back to the heartbeat rate.
 	TypeLiveWatch = "liveWatch"
 	TypeDisabled  = "disabled"
+	// TypeNodeDelete tells the agent that staff asked for this node to be
+	// removed. The agent wipes its own credentials from agent.yaml, sends a
+	// nodeDeleteAck, then exits with status 66 (RestartPreventExitStatus in
+	// the installer-generated systemd unit stops Restart=always from bringing
+	// it back; on older units without that directive, the agent exits anyway
+	// and systemd restarts into an un-enroled state that fails fast at
+	// startup — still better than silent 401 backoff). Carries no data.
+	TypeNodeDelete = "nodeDelete"
 )
 
 // Envelope is the outer frame for every message.

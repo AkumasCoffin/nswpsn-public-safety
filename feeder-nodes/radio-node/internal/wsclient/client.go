@@ -809,9 +809,37 @@ func (c *Client) handle(conn *websocket.Conn, env *protocol.Envelope) {
 	case protocol.TypeDisabled:
 		log.Printf("wsclient: server reports node disabled; will let socket close and back off")
 
+	case protocol.TypeNodeDelete:
+		c.handleNodeDelete(conn)
+
 	default:
 		log.Printf("wsclient: ignoring unknown message type %q", env.T)
 	}
+}
+
+// handleNodeDelete is the agent side of the coordinated-delete protocol:
+// backend sends nodeDelete, agent wipes its credentials from agent.yaml, acks,
+// and exits with status 66. The installer-generated systemd unit has
+// RestartPreventExitStatus=66, so the unit stays dead until the operator
+// re-runs the installer. On an older unit without that directive, systemd
+// will restart the process — which boots into an un-enroled state and
+// exits fast again, still better than silent 401 backoff forever.
+//
+// Wipe BEFORE ack so a crash between ack-sent and wipe-done can't leave the
+// agent holding usable credentials for a row the backend thinks is gone.
+func (c *Client) handleNodeDelete(conn *websocket.Conn) {
+	log.Printf("wsclient: received nodeDelete from backend; wiping local credentials and exiting")
+	if err := c.cfg.WipeCredentials(); err != nil {
+		log.Printf("wsclient: WipeCredentials failed: %v (ack + exit anyway so backend finalises)", err)
+	} else {
+		log.Printf("wsclient: wiped node_token + install_id from %s", c.cfg.Path)
+	}
+	if err := c.sendMessage(protocol.TypeNodeDeleteAck, nil); err != nil {
+		log.Printf("wsclient: send nodeDeleteAck failed: %v (backend sweeper will finalise)", err)
+	}
+	time.Sleep(500 * time.Millisecond) // let the ack flush
+	log.Printf("wsclient: exiting with status 66 (RestartPreventExitStatus) — re-run installer to re-enrol")
+	os.Exit(66)
 }
 
 // handleSpectrumStart opens/reuses the SDR-Trunk spectrum WS and starts the

@@ -51,6 +51,11 @@ type Config struct {
 	JSONDir string `yaml:"json_dir"`
 	// Dump1090Bin is the decoder executable, resolved via PATH when bare.
 	Dump1090Bin string `yaml:"dump1090_bin"`
+
+	// Path is where this config was loaded from — tracked so handlers that
+	// need to persist back (nodeDelete wiping credentials, for example) can
+	// Save without threading a path through every call site. Not serialised.
+	Path string `yaml:"-"`
 }
 
 const (
@@ -72,6 +77,7 @@ func Load(path string) (*Config, error) {
 	if err := yaml.Unmarshal(b, &cfg); err != nil {
 		return nil, fmt.Errorf("parse config %q: %w", path, err)
 	}
+	cfg.Path = path
 
 	changed := cfg.applyDefaults()
 
@@ -232,6 +238,22 @@ func (c *Config) AppliedConfigVersionPath() string {
 // primary was chosen). Persisting the whole config keeps boot honest.
 func (c *Config) AppliedConfigPath() string {
 	return filepath.Join(c.DataDir, "applied-config.json")
+}
+
+// WipeCredentials clears the per-node credentials (node_token, install_id,
+// enrol_code) in-memory and persists to the file this config was loaded from.
+// Called when the backend tells this agent its node row has been deleted so
+// the next operator-run installer gets a clean slate (fresh install_id, fresh
+// enrol_code). Non-credential fields (server_url, data_dir, ...) are kept so
+// the operator can still inspect them.
+func (c *Config) WipeCredentials() error {
+	c.NodeToken = ""
+	c.InstallID = ""
+	c.EnrolCode = ""
+	if c.Path == "" {
+		return fmt.Errorf("no path tracked on config (Load() did not run?); cannot persist wipe")
+	}
+	return c.Save(c.Path)
 }
 
 // Save round-trips the config back to YAML at path.
