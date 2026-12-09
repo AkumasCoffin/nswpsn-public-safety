@@ -377,7 +377,7 @@ func (c *Client) handle(conn *websocket.Conn, env *protocol.Envelope) {
 		log.Printf("wsclient: server reports node disabled; will let socket close and back off")
 
 	case protocol.TypeNodeDelete:
-		c.handleNodeDelete(conn)
+		c.handleNodeDelete()
 
 	default:
 		log.Printf("wsclient: ignoring unknown message type %q", env.T)
@@ -396,7 +396,7 @@ func (c *Client) handle(conn *websocket.Conn, env *protocol.Envelope) {
 // finalises the delete after the pending-timeout anyway. We wipe BEFORE
 // acking so a crash between ack-sent and wipe-done can't leave the agent
 // still holding usable credentials for a row the backend thinks is gone.
-func (c *Client) handleNodeDelete(conn *websocket.Conn) {
+func (c *Client) handleNodeDelete() {
 	log.Printf("wsclient: received nodeDelete from backend; wiping local credentials and exiting")
 	if err := c.cfg.WipeCredentials(); err != nil {
 		log.Printf("wsclient: WipeCredentials failed: %v (ack + exit anyway so backend finalises)", err)

@@ -64,6 +64,28 @@ export async function finaliseNodeDelete(
 }
 
 /**
+ * Returns true iff this node is currently in the delete_pending state.
+ * Used by the WS nodeDeleteAck handler to reject unsolicited acks — an
+ * ack from an agent whose row was NEVER marked pending is either a
+ * buggy build or a tampered one, and acting on it would delete a row
+ * the operator never asked to remove.
+ *
+ * On DB unavailability we return false (ignore the ack) rather than true;
+ * dropping a legitimate ack just means the sweeper finalises after the
+ * timeout, which is fine. Treating it as true would mean acting on an
+ * untrusted frame during an outage.
+ */
+export async function isNodeDeletePending(id: string): Promise<boolean> {
+  const pool = await getPool();
+  if (!pool) return false;
+  const res = await pool.query<{ delete_pending: boolean }>(
+    `SELECT delete_pending FROM nodes WHERE id = $1`,
+    [id],
+  );
+  return res.rows[0]?.delete_pending === true;
+}
+
+/**
  * Marks a node as pending-delete without removing the row — used when the
  * agent is online and we've just sent it a nodeDelete. The row sticks
  * around (so the ack handler can still look up the id → kind → cleanup

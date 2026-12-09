@@ -18,7 +18,7 @@ import { resolveNodeToken } from '../services/auth/nodeToken.js';
 import { verifySupabaseToken } from '../services/auth/supabaseJwt.js';
 import { hasRole } from '../services/auth/roles.js';
 import { hub } from '../services/nodes/hub.js';
-import { finaliseNodeDelete } from '../services/nodes/nodeDelete.js';
+import { finaliseNodeDelete, isNodeDeletePending } from '../services/nodes/nodeDelete.js';
 import { markNodeSeen } from '../services/nodes/nodeUptime.js';
 import {
   refreshNodeOnHello,
@@ -581,6 +581,16 @@ async function handleAgentMessage(
       // and the row only goes away once the agent confirms it has stopped
       // using the credential. The sweeper is the backstop for agents that
       // never ack.
+      //
+      // Gate on delete_pending=true. An agent socket IS authenticated, but
+      // "authenticated" does not mean "allowed to delete its own row". A
+      // buggy or tampered agent sending a bare nodeDeleteAck during normal
+      // operation would otherwise cause an operator-unintended delete.
+      const pending = await isNodeDeletePending(ctx.nodeId).catch(() => false);
+      if (!pending) {
+        log.warn({ nodeId: ctx.nodeId }, 'ignoring unsolicited nodeDeleteAck (delete_pending is false)');
+        return;
+      }
       await finaliseNodeDelete(ctx.nodeId, 'ack').catch((err) => {
         log.error({ err, nodeId: ctx.nodeId }, 'finaliseNodeDelete on ack failed');
       });

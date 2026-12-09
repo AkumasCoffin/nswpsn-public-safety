@@ -126,10 +126,16 @@ export async function resolveNodeToken(token: string): Promise<ResolveResult> {
   //             was never minted). Return unknown_node + X-Node-Reason: unknown.
   let rowExists = false;
   const cached = resolveCache.get(prefix);
-  if (cached && Date.now() - cached.ts < RESOLVE_CACHE_TTL_MS) {
-    rowExists = true; // a cache hit proves the row existed at cache time
-    if (safeEqualHex(suppliedHash, cached.tokenHash)) entry = cached;
+  const cacheHit = cached && Date.now() - cached.ts < RESOLVE_CACHE_TTL_MS;
+  if (cacheHit && safeEqualHex(suppliedHash, cached.tokenHash)) {
+    // Fast path: cache hit AND hash matches → trust the cache.
+    rowExists = true;
+    entry = cached;
   } else {
+    // Either no cache entry, or the hash didn't match. Fall through to the
+    // DB so the row-deleted-but-cached-TTL-not-yet-expired case returns
+    // unknown_node instead of masquerading as invalid_token for the TTL
+    // window after a delete.
     const pool = await getPool();
     // No database: we cannot say whether this token is good. Saying "bad"
     // would make every agent in the fleet drop its queue over an outage the
@@ -163,6 +169,10 @@ export async function resolveNodeToken(token: string): Promise<ResolveResult> {
       };
       resolveCache.set(prefix, e);
       if (safeEqualHex(suppliedHash, row.token_hash)) entry = e;
+    } else {
+      // Row is gone (or never existed). Drop any stale cache entry so
+      // subsequent lookups don't re-trip the same disambiguation.
+      resolveCache.delete(prefix);
     }
   }
 

@@ -4783,23 +4783,25 @@
 
         <!-- Pager-only live waterfall. Pure-frontend: taps the existing
              pager audio stream (started by Listen) through a Web Audio
-             AnalyserNode and FFTs it. Shows the ±11 kHz baseband around
-             the tuned channel — enough to see whether there is a signal
-             at all (the user's long-standing question for their nodes),
-             without any new agent/backend protocol work. Idle, with a
-             prompt, until Listen is pressed on a reader. -->
+             AnalyserNode and FFTs it. Shows the POSITIVE-only baseband
+             of the FM-demodulated audio — rtl_fm at -s 22050 emits mono
+             real-valued audio, so the FFT spans 0..~11 kHz (Nyquist), not
+             ±11 kHz. A POCSAG burst still appears as a bright bar against
+             silence, which answers the long-standing "is there signal on
+             this channel?" question without any new protocol work. Idle,
+             with a prompt, until Listen is pressed on a reader. -->
         <div class="nd-panel nd-spectrum-band nd-pager-only">
           <div class="nd-panel-h">
-            <i class="fas fa-wave-square"></i> Channel waterfall
+            <i class="fas fa-wave-square"></i> Audio waterfall
             <span class="nd-wf-status" id="nd-paf-status" style="margin-left:0.6rem;">press Listen on a reader</span>
           </div>
           <div class="nd-wf-wrap">
             <canvas id="nd-paf-wf" width="512" height="200"></canvas>
           </div>
           <div class="nd-axis">
-            <span>−11 kHz</span>
-            <span id="nd-paf-mid">channel center</span>
-            <span>+11 kHz</span>
+            <span>DC</span>
+            <span id="nd-paf-mid">post-demod audio</span>
+            <span>~11 kHz</span>
           </div>
         </div>
 
@@ -12240,18 +12242,19 @@
       // Scroll everything down by one row, then draw this tick's row at y=0.
       // drawImage with the same canvas as source is the cheapest scroll.
       cx.drawImage(cx.canvas, 0, 1);
-      // Render only the first half of the FFT bins — the second half is the
-      // negative frequencies, mirror of the first.
-      const useBins = Math.min(bins.length, Math.floor(bins.length));
-      // Map each column of the canvas to a bin, taking the max in-range so a
-      // narrow burst never falls between pixels. Use magma-like colormap
-      // (dark → purple → orange → yellow) so a signal pops against background.
+      // AnalyserNode's frequencyBinCount is already fftSize/2 (the positive
+      // bins only — the FFT of real audio has no new info above Nyquist), so
+      // we render every bin bins[] gives us. Map each canvas column to a bin
+      // range and take the max so a narrow burst never falls between pixels.
+      // Palette: lerp dark navy → magenta → yellow so a signal pops against
+      // background.
       const img = cx.createImageData(w, 1);
+      const nb = bins.length;
       for (let x = 0; x < w; x++) {
-        const binLo = Math.floor((x * useBins) / w);
-        const binHi = Math.floor(((x + 1) * useBins) / w);
+        const binLo = Math.floor((x * nb) / w);
+        const binHi = Math.floor(((x + 1) * nb) / w);
         let v = 0;
-        for (let i = binLo; i <= binHi && i < useBins; i++) if (bins[i] > v) v = bins[i];
+        for (let i = binLo; i <= binHi && i < nb; i++) if (bins[i] > v) v = bins[i];
         const t = v / 255; // 0..1
         // Simple palette: lerp dark navy → magenta → yellow.
         const r = t < 0.5 ? Math.round(255 * (t * 2) * 0.6) : Math.round(255 * (0.6 + (t - 0.5) * 0.8));

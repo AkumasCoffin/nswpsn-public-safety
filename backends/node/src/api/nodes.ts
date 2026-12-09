@@ -1063,30 +1063,34 @@ nodesRouter.delete('/api/nodes/:id', requireRole(isOwner), async (c) => {
     // (silent 30s backoff on 401, never self-correcting). The sweeper is
     // the backstop for ignored/lost messages — see nodeDelete.ts.
     //
-    // If the agent is offline (sendToAgent returns false), there's nothing
-    // to coordinate with: fall through to today's immediate-delete path.
+    // Order matters: mark-pending FIRST (which is also the row-existence
+    // check) so a stale hub entry pointing at a row that's already gone
+    // never triggers a nodeDelete to the ghost agent. If marking fails,
+    // nothing has been sent and we 404 clean.
+    const marked = await markNodeDeletePending(id);
+    if (!marked) {
+      // Row does not exist. If the hub still thinks it has an agent for
+      // this id, that's a stale entry — clean it up defensively so the
+      // next request for this id starts from a clean slate.
+      hub.clearNode(id);
+      return c.json({ error: 'node not found' }, 404);
+    }
+    // Row exists and is now marked pending. If the agent is online, send
+    // nodeDelete and return 202 Accepted — the ack handler will finalise.
     const online = hub.sendToAgent(id, 'nodeDelete');
     if (online) {
-      const marked = await markNodeDeletePending(id);
-      if (!marked) {
-        // Agent socket existed but the row didn't — stale entry in the hub.
-        // Treat as offline: clear our side so the next DELETE for this id
-        // can proceed cleanly.
-        hub.clearNode(id);
-        return c.json({ error: 'node not found' }, 404);
-      }
       log.info({ id }, 'node delete sent to online agent; awaiting ack');
       return c.json(
         { ok: true, pending: true, reason: 'awaiting agent ack' },
         202,
       );
     }
-    // Offline path: finalise immediately. forceDisconnectAgent is a no-op
-    // when there is no socket, which the online branch above already
-    // short-circuited.
+    // Agent is offline — finalise now. The delete_pending flag we just set
+    // goes away with the row in finaliseNodeDelete → deleteNode. If this
+    // handler is interrupted between mark and finalise (process restart),
+    // the sweeper picks it up after PENDING_TIMEOUT_MS.
     hub.forceDisconnectAgent(id);
-    const removed = await finaliseNodeDelete(id, 'immediate');
-    if (!removed) return c.json({ error: 'node not found' }, 404);
+    await finaliseNodeDelete(id, 'immediate');
     return c.json({ ok: true });
   } catch (err) {
     log.error({ err, id }, 'Error deleting node');
