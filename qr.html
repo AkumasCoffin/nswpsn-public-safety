@@ -1,58 +1,117 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <!-- Unlinked by design: this page has no inbound link anywhere on the site.
-       It exists so the owner can bring up a shareable QR code on a phone or
-       tablet by typing /qr into the address bar. The URL below is the only
-       thing worth changing. -->
-  <title>ausaware.forcequit.xyz</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta charset="UTF-8" />
+  <!-- Unlinked by design: no page in the site navigates here. The owner types
+       /qr to bring it up for sharing. Keep it out of search too. -->
+  <title>AusAware — Scan to visit</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0f172a">
   <meta name="robots" content="noindex, nofollow">
+
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/ausaware-icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/ausaware-icon-180.png">
+  <link rel="manifest" href="./site.webmanifest">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
   <style>
-    :root { color-scheme: dark; }
-    html, body { margin: 0; padding: 0; height: 100%; background: #05070d; color: #e2e8f0;
-      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
-    .wrap { min-height: 100%; display: flex; flex-direction: column; align-items: center;
-      justify-content: center; gap: 1.6rem; padding: 2rem 1rem; box-sizing: border-box; }
-    .card { background: #fff; padding: 1.4rem; border-radius: 18px;
-      box-shadow: 0 10px 40px rgba(0,0,0,0.5); }
-    #qr { display: block; width: min(70vmin, 420px); height: min(70vmin, 420px); }
-    .url { font-size: 1.1rem; letter-spacing: 0.02em; color: #bae6fd; user-select: all;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-    .hint { font-size: 0.78rem; color: #94a3b8; text-align: center; max-width: 36rem; }
+    /* Full-page centred layout — no sidebar, no nav. This page is meant to be
+       held up for someone to scan, so the chrome stays out of the way while
+       the type/colour palette still reads as the rest of the site. */
+    body { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 2rem 1rem; }
+    .qr-wrap { display: flex; flex-direction: column; align-items: center; gap: 1.6rem; max-width: 36rem; width: 100%; }
+    .qr-brand { display: flex; align-items: center; gap: 0.7rem; }
+    .qr-brand img { width: 44px; height: 44px; border-radius: 10px; }
+    .qr-brand-text { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.01em; color: var(--text-main); }
+    .qr-brand-text span { color: var(--accent); }
+    .qr-byline { font-size: 0.78rem; color: var(--text-soft); margin-top: 0.1rem; letter-spacing: 0.03em; text-transform: uppercase; }
+
+    .qr-card {
+      background: #ffffff;
+      padding: 1.4rem;
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-soft);
+      border: 1px solid var(--border-subtle);
+    }
+    #qr { display: block; width: min(68vmin, 420px); height: min(68vmin, 420px); }
+
+    .qr-url {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 1.05rem; letter-spacing: 0.02em; color: var(--accent);
+      background: var(--accent-soft);
+      border: 1px solid rgba(249, 115, 22, 0.35);
+      border-radius: var(--radius-pill);
+      padding: 0.55rem 1.2rem; user-select: all;
+    }
+    .qr-hint { font-size: 0.82rem; color: var(--text-muted); text-align: center; max-width: 30rem; line-height: 1.5; }
+    .qr-fallback { font-size: 0.78rem; color: var(--text-soft); text-align: center; }
+    .qr-fallback a { color: var(--accent); }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div class="card"><div id="qr"></div></div>
-    <div class="url">ausaware.forcequit.xyz</div>
-    <div class="hint">Scan with a phone camera to open the site.</div>
+
+  <div class="qr-wrap">
+    <div style="text-align:center;">
+      <div class="qr-brand">
+        <img src="./assets/ausaware-icon-192.png" alt="">
+        <div>
+          <div class="qr-brand-text">Aus<span>Aware</span></div>
+          <div class="qr-byline">by Forcequit</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="qr-card" aria-label="QR code to ausaware.forcequit.xyz">
+      <div id="qr"></div>
+    </div>
+
+    <div class="qr-url">ausaware.forcequit.xyz</div>
+
+    <div class="qr-hint">
+      <i class="fas fa-mobile-screen"></i>&nbsp;
+      Point your phone's camera at the code to open AusAware — live incidents,
+      radio and public-safety data for Australia.
+    </div>
+
+    <div class="qr-fallback" id="qr-fallback" style="display:none;">
+      QR failed to render — tap the link above or type
+      <a href="https://ausaware.forcequit.xyz">ausaware.forcequit.xyz</a>.
+    </div>
   </div>
 
-  <!-- Pure-JS QR encoder (Kazuhiko Arase, MIT). Generates an inline SVG. -->
+  <!-- Pure-JS QR encoder (Kazuhiko Arase, MIT). Pinned version so the output
+       is reproducible across loads. -->
   <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
   <script>
     (function () {
-      var url = 'https://ausaware.forcequit.xyz';
-      // typeNumber 0 = auto; errorCorrectionLevel 'M' survives a 15% lens smudge
-      // while keeping the pattern readable at this size.
-      var qr = qrcode(0, 'M');
-      qr.addData(url);
-      qr.make();
-      // cellSize 10, margin 2 — passed through so unpkg caches a stable string.
-      document.getElementById('qr').innerHTML = qr.createSvgTag({
-        cellSize: 10,
-        margin: 2,
-        scalable: true,
-      });
-      // Make the inline SVG fill the container (createSvgTag emits width/height
-      // in px, which overrides our CSS without this).
-      var svg = document.querySelector('#qr svg');
-      if (svg) {
-        svg.removeAttribute('width');
-        svg.removeAttribute('height');
-        svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+      var target = document.getElementById('qr');
+      var fallback = document.getElementById('qr-fallback');
+      if (typeof qrcode !== 'function') {
+        if (fallback) fallback.style.display = 'block';
+        return;
+      }
+      try {
+        // typeNumber 0 = auto-pick for the URL length; ECL 'M' gives ~15% noise
+        // tolerance, enough for a screen scan from a phone across the room.
+        var qr = qrcode(0, 'M');
+        qr.addData('https://ausaware.forcequit.xyz');
+        qr.make();
+        target.innerHTML = qr.createSvgTag({ cellSize: 10, margin: 2, scalable: true });
+        // The lib bakes width/height in px on the SVG tag; strip them so CSS
+        // sizes the SVG to the card without upscaling a 410 px raster.
+        var svg = target.querySelector('svg');
+        if (svg) {
+          svg.removeAttribute('width');
+          svg.removeAttribute('height');
+          svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+          svg.style.width = '100%';
+          svg.style.height = '100%';
+          svg.style.display = 'block';
+        }
+      } catch (e) {
+        if (fallback) fallback.style.display = 'block';
       }
     })();
   </script>
