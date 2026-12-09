@@ -23,7 +23,6 @@ import (
 
 	"github.com/AkumasCoffin/nswpsn-node/pager-node/internal/agentcfg"
 	"github.com/AkumasCoffin/nswpsn-node/pager-node/internal/protocol"
-	"github.com/AkumasCoffin/nswpsn-node/pager-node/internal/selfdisable"
 	"github.com/AkumasCoffin/nswpsn-node/pager-node/internal/update"
 	"github.com/AkumasCoffin/nswpsn-node/pager-node/internal/version"
 )
@@ -210,18 +209,7 @@ func (c *Client) session(ctx context.Context) (connected bool, rejected bool, er
 			// Cloudflare) — treat those like a network drop so the node
 			// reconnects promptly instead of sitting out the slow cadence.
 			rejected := resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden
-			// Terminal reasons: the node row was deleted ('unknown') or the
-			// owner lost the contributor role ('role_lost'). Stop hammering
-			// the backend for days — self-disable and exit. The operator
-			// re-runs the installer to re-enrol. install_mismatch is NOT
-			// terminal: another machine claimed the token and re-running the
-			// installer here (which rewrites both install_id and token)
-			// fixes it.
-			reason := resp.Header.Get("X-Node-Reason")
-			if rejected && (reason == "unknown" || reason == "role_lost") {
-				selfdisable.Run(reason) // exits
-			}
-			log.Printf("wsclient: dial %s failed: status=%d reason=%q (rejected=%t)", url, resp.StatusCode, reason, rejected)
+			log.Printf("wsclient: dial %s failed: status=%d (rejected=%t)", url, resp.StatusCode, rejected)
 			return false, rejected, dialErr
 		}
 		return false, false, dialErr
