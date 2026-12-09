@@ -4781,6 +4781,28 @@
              _ndSetView()'s querySelector is harmless. -->
         <div class="nd-tabs" id="nd-tabs"></div>
 
+        <!-- Pager-only live waterfall. Pure-frontend: taps the existing
+             pager audio stream (started by Listen) through a Web Audio
+             AnalyserNode and FFTs it. Shows the ±11 kHz baseband around
+             the tuned channel — enough to see whether there is a signal
+             at all (the user's long-standing question for their nodes),
+             without any new agent/backend protocol work. Idle, with a
+             prompt, until Listen is pressed on a reader. -->
+        <div class="nd-panel nd-spectrum-band nd-pager-only">
+          <div class="nd-panel-h">
+            <i class="fas fa-wave-square"></i> Channel waterfall
+            <span class="nd-wf-status" id="nd-paf-status" style="margin-left:0.6rem;">press Listen on a reader</span>
+          </div>
+          <div class="nd-wf-wrap">
+            <canvas id="nd-paf-wf" width="512" height="200"></canvas>
+          </div>
+          <div class="nd-axis">
+            <span>−11 kHz</span>
+            <span id="nd-paf-mid">channel center</span>
+            <span>+11 kHz</span>
+          </div>
+        </div>
+
         <!-- FULL-WIDTH SPECTRUM BAND (spans the top of the drawer) -->
         <div class="nd-panel nd-spectrum-band nd-radio-only">
           <div class="nd-panel-h">
@@ -12128,6 +12150,11 @@
     // Pager monitor audio frame: u8 type(0x02) | u8 reserved | u32 rate LE |
     // u16 sampleCount LE | int16[] LE. Decode to float, schedule gap-free on the
     // Web Audio clock so the beeps/signal play continuously while tuning.
+    //
+    // Also tees each buffer into the shared AnalyserNode so the baseband
+    // waterfall under the pager drawer sees the same samples the speaker
+    // plays. Connecting the source both to destination and to the analyser
+    // is cheap (Web Audio is a graph) and keeps the two in lock-step.
     function _ndHandleAudio(buf) {
       if (_ndAudioLabel == null || !_ndAudioCtx) return; // not listening / no context
       const dv = new DataView(buf);
@@ -12143,12 +12170,114 @@
       const src = ctx.createBufferSource();
       src.buffer = frame;
       src.connect(ctx.destination);
+      if (_ndPaf && _ndPaf.analyser) {
+        try { src.connect(_ndPaf.analyser); } catch (e) { /* analyser was closed */ }
+      }
       // Keep a small lead so network jitter doesn't cause gaps; if we've fallen
       // behind (playhead in the past), resync to now + a short buffer.
       const now = ctx.currentTime;
       if (_ndAudioPlayhead < now + 0.05) _ndAudioPlayhead = now + 0.15;
       src.start(_ndAudioPlayhead);
       _ndAudioPlayhead += frame.duration;
+    }
+
+    // Pager audio-FFT waterfall. Pure frontend: the same samples the speaker
+    // plays also feed a Web Audio AnalyserNode; an rAF loop reads getByteFrequencyData
+    // and draws one row per tick into the top of the canvas, scrolling older
+    // rows down. Shows the ±11 kHz baseband around the tuned channel (rtl_fm
+    // -s 22050), which is where a POCSAG burst appears as a visible bar.
+    // Starts when staff press Listen on a reader and stops when they stop.
+    const _ndPaf = { analyser: null, canvas: null, ctx: null, raf: 0, bins: null, w: 0, h: 0 };
+
+    function _ndPafStart(label) {
+      // Idempotent — switching Listen from one reader to another calls this
+      // twice back-to-back, so stop first to avoid two rAF loops racing.
+      _ndPafStop();
+      const canvas = document.getElementById('nd-paf-wf');
+      const status = document.getElementById('nd-paf-status');
+      const mid = document.getElementById('nd-paf-mid');
+      if (!canvas || !_ndAudioCtx) return;
+      // Size the backing buffer to the CSS box * DPR once per Listen session —
+      // _ndResizeCanvases is radio-only. No need for a ResizeObserver here;
+      // the drawer is a fixed width while open.
+      const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+      const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
+      const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+      canvas.width = w; canvas.height = h;
+      const cx = canvas.getContext('2d');
+      cx.fillStyle = '#05070d';
+      cx.fillRect(0, 0, w, h);
+      // 2048-bin FFT → ~1024 real bins → ~10.8 Hz/bin at 22050 Hz, which
+      // easily resolves a POCSAG burst against silence. 0.5 smoothing so
+      // single-frame spikes don't flicker.
+      const an = _ndAudioCtx.createAnalyser();
+      an.fftSize = 2048;
+      an.smoothingTimeConstant = 0.5;
+      an.minDecibels = -100;
+      an.maxDecibels = -20;
+      _ndPaf.analyser = an;
+      _ndPaf.canvas = canvas;
+      _ndPaf.ctx = cx;
+      _ndPaf.w = w;
+      _ndPaf.h = h;
+      _ndPaf.bins = new Uint8Array(an.frequencyBinCount);
+      if (status) status.textContent = `listening (${label || 'reader'})`;
+      if (mid && label) mid.textContent = label;
+      const loop = () => {
+        if (!_ndPaf.analyser) return;
+        an.getByteFrequencyData(_ndPaf.bins);
+        _ndPafDraw();
+        _ndPaf.raf = requestAnimationFrame(loop);
+      };
+      _ndPaf.raf = requestAnimationFrame(loop);
+    }
+
+    function _ndPafDraw() {
+      const cx = _ndPaf.ctx;
+      const w = _ndPaf.w, h = _ndPaf.h;
+      const bins = _ndPaf.bins;
+      if (!cx || !bins || !bins.length) return;
+      // Scroll everything down by one row, then draw this tick's row at y=0.
+      // drawImage with the same canvas as source is the cheapest scroll.
+      cx.drawImage(cx.canvas, 0, 1);
+      // Render only the first half of the FFT bins — the second half is the
+      // negative frequencies, mirror of the first.
+      const useBins = Math.min(bins.length, Math.floor(bins.length));
+      // Map each column of the canvas to a bin, taking the max in-range so a
+      // narrow burst never falls between pixels. Use magma-like colormap
+      // (dark → purple → orange → yellow) so a signal pops against background.
+      const img = cx.createImageData(w, 1);
+      for (let x = 0; x < w; x++) {
+        const binLo = Math.floor((x * useBins) / w);
+        const binHi = Math.floor(((x + 1) * useBins) / w);
+        let v = 0;
+        for (let i = binLo; i <= binHi && i < useBins; i++) if (bins[i] > v) v = bins[i];
+        const t = v / 255; // 0..1
+        // Simple palette: lerp dark navy → magenta → yellow.
+        const r = t < 0.5 ? Math.round(255 * (t * 2) * 0.6) : Math.round(255 * (0.6 + (t - 0.5) * 0.8));
+        const g = t < 0.5 ? Math.round(10 + 40 * t) : Math.round(50 + 205 * ((t - 0.5) * 2));
+        const b = t < 0.5 ? Math.round(30 + 160 * (1 - t * 2)) : Math.round(80 * (1 - (t - 0.5) * 2));
+        const off = x * 4;
+        img.data[off] = r;
+        img.data[off + 1] = g;
+        img.data[off + 2] = b;
+        img.data[off + 3] = 255;
+      }
+      cx.putImageData(img, 0, 0);
+    }
+
+    function _ndPafStop() {
+      if (_ndPaf.raf) cancelAnimationFrame(_ndPaf.raf);
+      _ndPaf.raf = 0;
+      if (_ndPaf.analyser) {
+        try { _ndPaf.analyser.disconnect(); } catch (e) {}
+      }
+      _ndPaf.analyser = null;
+      _ndPaf.bins = null;
+      const status = document.getElementById('nd-paf-status');
+      if (status) status.textContent = 'press Listen on a reader';
+      const mid = document.getElementById('nd-paf-mid');
+      if (mid) mid.textContent = 'channel center';
     }
 
     function _ndHandleSpectrum(buf) {
@@ -13104,6 +13233,7 @@
       _ndAudioLabel = label;
       _ndAudioPlayhead = 0;
       _ndWsSend({ t: 'audioStart', data: { nodeId: _ndNodeId, label } });
+      _ndPafStart(label);
       showToast(`Listening to ${label}. The decoder restarts for about 2 seconds.`, 'success');
       _ndRenderReaders();
       _ndRenderAdsb();
@@ -13112,6 +13242,7 @@
     function _ndAudioStop() {
       if (_ndAudioLabel == null) return;
       try { _ndWsSend({ t: 'audioStop', data: { nodeId: _ndNodeId } }); } catch (e) {}
+      _ndPafStop();
       _ndAudioLabel = null;
       _ndAudioPlayhead = 0;
       try { if (_ndAudioCtx) _ndAudioCtx.close(); } catch (e) {}
