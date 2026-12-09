@@ -384,12 +384,14 @@ async function handleAgentUpgrade(
         : resolved.reason === 'no_role'
           ? 'role_lost'
           : undefined;
-    rejectUpgrade(
-      socket,
-      resolved.reason === 'no_role' ? 403 : resolved.reason === 'unavailable' ? 503 : 401,
-      resolved.reason === 'unavailable' ? 'Registry Unavailable' : 'Unauthorized',
-      reasonHeader,
-    );
+    // RFC-correct reason-phrase per status: 403 was being written as
+    // "403 Unauthorized" which is misleading in a curl -v / log line
+    // (role-revoked looks like a bad token).
+    const status =
+      resolved.reason === 'no_role' ? 403 : resolved.reason === 'unavailable' ? 503 : 401;
+    const phrase =
+      status === 403 ? 'Forbidden' : status === 503 ? 'Service Unavailable' : 'Unauthorized';
+    rejectUpgrade(socket, status, phrase, reasonHeader);
     return;
   }
   // TOFU: bind this machine to the node on first connect; reject a DIFFERENT

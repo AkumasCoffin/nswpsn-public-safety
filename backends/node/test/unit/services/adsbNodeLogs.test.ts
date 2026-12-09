@@ -109,16 +109,16 @@ describe('auth failures', () => {
   afterEach(() => vi.useRealTimers());
 
   it('records the install id and never the token', () => {
-    recordAdsbAuthFailure('7f3a90c1-2b44-4e10-9a77-0d5c1e2f3b48', 'bad_token');
+    recordAdsbAuthFailure('7f3a90c1-2b44-4e10-9a77-0d5c1e2f3b48', 'invalid_token');
     const [f] = adsbAuthFailures();
     expect(f!.install).toBe('7f3a90c1');
     expect(JSON.stringify(f)).not.toContain('token=');
-    expect(f!.reason).toBe('bad_token');
+    expect(f!.reason).toBe('invalid_token');
   });
 
   it('separates two machines, and coalesces one machine retrying', () => {
     for (let i = 0; i < 20; i += 1) {
-      recordAdsbAuthFailure('aaaaaaaa-1111', 'bad_token');
+      recordAdsbAuthFailure('aaaaaaaa-1111', 'unknown_node');
       vi.advanceTimersByTime(1_000);
     }
     recordAdsbAuthFailure('bbbbbbbb-2222', 'no_role');
@@ -132,10 +132,10 @@ describe('auth failures', () => {
     for (let i = 0; i < 40; i += 1) {
       // Distinct in the first 8 characters, because that is all the ring keeps
       // — `install-0` and `install-1` are the same machine as far as it knows.
-      recordAdsbAuthFailure(`${String(i).padStart(8, '0')}-rest`, 'bad_token');
+      recordAdsbAuthFailure(`${String(i).padStart(8, '0')}-rest`, 'invalid_token');
     }
     expect(adsbAuthFailures()).toHaveLength(25);
-    recordAdsbAuthFailure(null, 'bad_token');
+    recordAdsbAuthFailure(null, 'invalid_token');
     expect(adsbAuthFailures()[0]!.install).toBe('unknown');
   });
 });

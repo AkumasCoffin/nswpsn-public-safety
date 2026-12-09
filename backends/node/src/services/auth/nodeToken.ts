@@ -117,8 +117,17 @@ export async function resolveNodeToken(token: string): Promise<ResolveResult> {
   const suppliedHash = sha256hex(token);
 
   let entry: CacheEntry | null = null;
+  // rowExists tracks the distinction unknown_node vs invalid_token wants:
+  //   - true  → a node row exists for this prefix, but the hash didn't match
+  //             (a typo or corrupted config, NOT a deleted node). Return
+  //             invalid_token (no X-Node-Reason: unknown — agents must not
+  //             self-disable on a one-character typo).
+  //   - false → no row for this prefix at all (deleted node, or a token that
+  //             was never minted). Return unknown_node + X-Node-Reason: unknown.
+  let rowExists = false;
   const cached = resolveCache.get(prefix);
   if (cached && Date.now() - cached.ts < RESOLVE_CACHE_TTL_MS) {
+    rowExists = true; // a cache hit proves the row existed at cache time
     if (safeEqualHex(suppliedHash, cached.tokenHash)) entry = cached;
   } else {
     const pool = await getPool();
@@ -141,6 +150,7 @@ export async function resolveNodeToken(token: string): Promise<ResolveResult> {
     );
     const row = res.rows[0];
     if (row && row.token_hash) {
+      rowExists = true;
       const e: CacheEntry = {
         ts: Date.now(),
         nodeId: row.id,
@@ -156,7 +166,12 @@ export async function resolveNodeToken(token: string): Promise<ResolveResult> {
     }
   }
 
-  if (!entry) return { ok: false, reason: 'unknown_node' };
+  if (!entry) {
+    // rowExists narrows this: if the DB (or cache) had a row for the prefix,
+    // the token just didn't match — that's an invalid token, not a vanished
+    // node. Only the no-row case becomes unknown_node → terminal reason.
+    return { ok: false, reason: rowExists ? 'invalid_token' : 'unknown_node' };
+  }
   // Ongoing role gate, matched to the node's KIND (roleForKind is the single
   // definition — see registry.ts). Losing the relevant role stops that user's
   // nodes of that kind.
