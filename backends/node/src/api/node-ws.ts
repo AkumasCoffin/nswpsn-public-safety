@@ -140,10 +140,19 @@ interface StaffSession {
 }
 const staffSessions = new Set<StaffSession>();
 
-function rejectUpgrade(socket: Socket, code: number, msg: string): void {
+// reason is an optional, machine-readable classifier sent as X-Node-Reason so
+// the agent can tell a terminal condition (node row deleted, role revoked)
+// apart from transient / recoverable ones. Values: 'unknown' (no matching
+// node row), 'role_lost' (owner lost radio_contributor), 'install_mismatch'
+// (another machine already claimed this token). Agents that see 'unknown' or
+// 'role_lost' self-disable the systemd unit; everything else stays on the
+// existing 30s backoff loop. Not setting a reason is a safe default — older
+// agents ignore unknown headers.
+function rejectUpgrade(socket: Socket, code: number, msg: string, reason?: string): void {
   try {
     if (!socket.destroyed) {
-      socket.write(`HTTP/1.1 ${code} ${msg}\r\nConnection: close\r\n\r\n`);
+      const reasonHeader = reason ? `X-Node-Reason: ${reason}\r\n` : '';
+      socket.write(`HTTP/1.1 ${code} ${msg}\r\n${reasonHeader}Connection: close\r\n\r\n`);
     }
   } catch {
     // best effort — the socket may already be gone
@@ -362,10 +371,24 @@ async function handleAgentUpgrade(
     );
     // 503 for 'unavailable' so the agent backs off and retries instead of
     // treating the socket as permanently refused.
+    //
+    // X-Node-Reason tells the agent which permanent condition it is, so the
+    // agent can self-disable instead of silent retry when its node row is
+    // gone ('unknown') or the owner's role was revoked ('role_lost'). An
+    // invalid_token response carries no reason — an agent sending a garbage
+    // token has nothing actionable to do about it, and we don't want to leak
+    // "there is no node with this prefix" to an attacker probing tokens.
+    const reasonHeader =
+      resolved.reason === 'unknown_node'
+        ? 'unknown'
+        : resolved.reason === 'no_role'
+          ? 'role_lost'
+          : undefined;
     rejectUpgrade(
       socket,
       resolved.reason === 'no_role' ? 403 : resolved.reason === 'unavailable' ? 503 : 401,
       resolved.reason === 'unavailable' ? 'Registry Unavailable' : 'Unauthorized',
+      reasonHeader,
     );
     return;
   }
@@ -377,7 +400,7 @@ async function handleAgentUpgrade(
       { tokenPrefix, installId, nodeId: resolved.nodeId },
       'agent WS reject: install id does not match the node this token is bound to',
     );
-    rejectUpgrade(socket, 401, 'Install Mismatch');
+    rejectUpgrade(socket, 401, 'Install Mismatch', 'install_mismatch');
     return;
   }
   // enabled is NOT a connection gate anymore — a disabled node stays connected

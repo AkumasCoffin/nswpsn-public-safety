@@ -166,6 +166,12 @@ nodeUpdatesRouter.get('/api/node-updates/manifest', async (c) => {
   if (!token) return c.json({ error: 'missing node token' }, 401);
   const r = await resolveNodeToken(token);
   if (!r.ok) {
+    // X-Node-Reason mirrors the ingest + WS paths: 'unknown' on a deleted node
+    // row, 'role_lost' when the contributor role was pulled. An agent that
+    // recognises these headers self-disables instead of silent 30s backoff.
+    const header =
+      r.reason === 'unknown_node' ? 'unknown' : r.reason === 'no_role' ? 'role_lost' : undefined;
+    if (header) c.header('X-Node-Reason', header);
     if (r.reason === 'no_role') return c.json({ error: 'contributor role removed' }, 403);
     if (r.reason === 'unavailable') return c.json({ error: 'node registry unavailable' }, 503);
     return c.json({ error: 'unauthorized' }, 401);

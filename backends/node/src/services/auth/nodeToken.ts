@@ -90,7 +90,19 @@ export type ResolveResult =
   // 'unavailable' is NOT an auth failure: the token could not be checked at
   // all (no database). Callers must answer 5xx for it, never 401 — agents
   // treat 401 as permanent and discard queued data on it.
-  | { ok: false; reason: 'bad_token' | 'no_role' | 'unavailable' };
+  //
+  // 'invalid_token' vs 'unknown_node' — both answer 401 to the HTTP peer, but
+  // they are different situations for the agent to recover from:
+  //   invalid_token = malformed or wrong-prefix string. The caller is talking
+  //                   nonsense (or probing). Not actionable.
+  //   unknown_node  = structurally valid token that does not match any node
+  //                   row (hash miss OR the row was deleted). This is the
+  //                   delete-and-recreate case: the agent is alive and asking
+  //                   for a node that no longer exists, and the operator has
+  //                   to re-run the installer. The WS reject path surfaces
+  //                   this via X-Node-Reason so the agent can self-disable
+  //                   instead of sitting in a silent backoff loop forever.
+  | { ok: false; reason: 'invalid_token' | 'unknown_node' | 'no_role' | 'unavailable' };
 
 /**
  * Verify a presented per-node token → the node it belongs to, gated on the
@@ -99,7 +111,7 @@ export type ResolveResult =
  */
 export async function resolveNodeToken(token: string): Promise<ResolveResult> {
   if (!token || !token.startsWith(TOKEN_PREFIX)) {
-    return { ok: false, reason: 'bad_token' };
+    return { ok: false, reason: 'invalid_token' };
   }
   const prefix = lookupPrefix(token);
   const suppliedHash = sha256hex(token);
@@ -144,7 +156,7 @@ export async function resolveNodeToken(token: string): Promise<ResolveResult> {
     }
   }
 
-  if (!entry) return { ok: false, reason: 'bad_token' };
+  if (!entry) return { ok: false, reason: 'unknown_node' };
   // Ongoing role gate, matched to the node's KIND (roleForKind is the single
   // definition — see registry.ts). Losing the relevant role stops that user's
   // nodes of that kind.

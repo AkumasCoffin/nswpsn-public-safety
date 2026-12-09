@@ -153,6 +153,34 @@ function formFirstString(form: BodyData<{ all: true }>, name: string): string | 
   return typeof first === 'string' ? first : null;
 }
 
+// Shared auth-failure response. Centralises the status + X-Node-Reason header
+// mapping so every ingest endpoint reports the same reason the WS handshake
+// does. Agents that recognise the header self-disable on terminal reasons
+// ('unknown' / 'role_lost'); others just see the status as before.
+type ResolveFailReason = 'invalid_token' | 'unknown_node' | 'no_role' | 'unavailable';
+function authFailureResponse(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  c: any,
+  reason: ResolveFailReason,
+): Response {
+  const status =
+    reason === 'no_role' ? 403 : reason === 'unavailable' ? 503 : 401;
+  const body =
+    reason === 'no_role'
+      ? { error: 'contributor role removed' }
+      : reason === 'unavailable'
+        ? { error: 'node registry unavailable' }
+        : { error: 'unauthorized' };
+  const header =
+    reason === 'unknown_node' ? 'unknown' : reason === 'no_role' ? 'role_lost' : undefined;
+  if (header) c.header('X-Node-Reason', header);
+  return c.json(body, status);
+}
+function installMismatchResponse(c: any): Response { // eslint-disable-line @typescript-eslint/no-explicit-any
+  c.header('X-Node-Reason', 'install_mismatch');
+  return c.json({ error: 'install mismatch' }, 401);
+}
+
 // ---------------------------------------------------------------------------
 // POST /api/node-ingest/call-upload
 // ---------------------------------------------------------------------------
@@ -174,20 +202,10 @@ nodeIngestRouter.post('/api/node-ingest/call-upload', async (c) => {
 
   // 3. Resolve the per-node token → the node it belongs to (role gated).
   const r = await resolveNodeToken(token);
-  if (!r.ok) {
-    if (r.reason === 'no_role') {
-      return c.json({ error: 'contributor role removed' }, 403);
-    }
-    // 503, not 401: the token could not be checked, so the agent must keep
-    // its queue and retry rather than discarding it as permanently refused.
-    if (r.reason === 'unavailable') {
-      return c.json({ error: 'node registry unavailable' }, 503);
-    }
-    return c.json({ error: 'unauthorized' }, 401);
-  }
+  if (!r.ok) return authFailureResponse(c, r.reason);
   // TOFU: the token is bound to one machine; a different install is rejected.
   if (r.installId && r.installId !== installId) {
-    return c.json({ error: 'install mismatch' }, 401);
+    return installMismatchResponse(c);
   }
   const node = { id: r.nodeId, feed_enabled: r.feedEnabled };
   // NOTE: `enabled` (capture on/off) is NOT gated here — with capture off the
@@ -425,19 +443,9 @@ nodeIngestRouter.post('/api/node-ingest/activity', async (c) => {
     return c.json({ error: 'missing node credentials' }, 401);
   }
   const r = await resolveNodeToken(token);
-  if (!r.ok) {
-    if (r.reason === 'no_role') {
-      return c.json({ error: 'contributor role removed' }, 403);
-    }
-    // 503, not 401: the token could not be checked, so the agent must keep
-    // its queue and retry rather than discarding it as permanently refused.
-    if (r.reason === 'unavailable') {
-      return c.json({ error: 'node registry unavailable' }, 503);
-    }
-    return c.json({ error: 'unauthorized' }, 401);
-  }
+  if (!r.ok) return authFailureResponse(c, r.reason);
   if (r.installId && r.installId !== installId) {
-    return c.json({ error: 'install mismatch' }, 401);
+    return installMismatchResponse(c);
   }
   // Only radio-kind nodes decode P25 activity. Hard-reject the rest.
   if (r.kind !== 'radio') {
@@ -608,13 +616,9 @@ nodeIngestRouter.post('/api/node-ingest/raw-log', async (c) => {
     return c.json({ error: 'missing node credentials' }, 401);
   }
   const r = await resolveNodeToken(token);
-  if (!r.ok) {
-    if (r.reason === 'no_role') return c.json({ error: 'contributor role removed' }, 403);
-    if (r.reason === 'unavailable') return c.json({ error: 'node registry unavailable' }, 503);
-    return c.json({ error: 'unauthorized' }, 401);
-  }
+  if (!r.ok) return authFailureResponse(c, r.reason);
   if (r.installId && r.installId !== installId) {
-    return c.json({ error: 'install mismatch' }, 401);
+    return installMismatchResponse(c);
   }
   if (r.kind !== 'radio') {
     return c.json({ error: 'not a radio node' }, 403);
@@ -694,15 +698,9 @@ nodeIngestRouter.post('/api/node-ingest/site-survey', async (c) => {
     return c.json({ error: 'missing node credentials' }, 401);
   }
   const r = await resolveNodeToken(token);
-  if (!r.ok) {
-    if (r.reason === 'no_role') return c.json({ error: 'contributor role removed' }, 403);
-    // 503, not 401: the token could not be CHECKED — the agent must retry,
-    // not discard the result as permanently refused.
-    if (r.reason === 'unavailable') return c.json({ error: 'node registry unavailable' }, 503);
-    return c.json({ error: 'unauthorized' }, 401);
-  }
+  if (!r.ok) return authFailureResponse(c, r.reason);
   if (r.installId && r.installId !== installId) {
-    return c.json({ error: 'install mismatch' }, 401);
+    return installMismatchResponse(c);
   }
   if (r.kind !== 'radio') {
     return c.json({ error: 'not a radio node' }, 403);
@@ -754,19 +752,9 @@ nodeIngestRouter.post('/api/node-ingest/site-snapshots', async (c) => {
     return c.json({ error: 'missing node credentials' }, 401);
   }
   const r = await resolveNodeToken(token);
-  if (!r.ok) {
-    if (r.reason === 'no_role') {
-      return c.json({ error: 'contributor role removed' }, 403);
-    }
-    // 503, not 401: the token could not be checked, so the agent must keep
-    // its queue and retry rather than discarding it as permanently refused.
-    if (r.reason === 'unavailable') {
-      return c.json({ error: 'node registry unavailable' }, 503);
-    }
-    return c.json({ error: 'unauthorized' }, 401);
-  }
+  if (!r.ok) return authFailureResponse(c, r.reason);
   if (r.installId && r.installId !== installId) {
-    return c.json({ error: 'install mismatch' }, 401);
+    return installMismatchResponse(c);
   }
   // Only radio-kind nodes decode P25 sites. Hard-reject the rest.
   if (r.kind !== 'radio') {
@@ -1069,19 +1057,9 @@ nodeIngestRouter.post('/api/node-ingest/pager-upload', async (c) => {
     return c.json({ error: 'missing node credentials' }, 401);
   }
   const r = await resolveNodeToken(token);
-  if (!r.ok) {
-    if (r.reason === 'no_role') {
-      return c.json({ error: 'contributor role removed' }, 403);
-    }
-    // 503, not 401: the token could not be checked, so the agent must keep
-    // its queue and retry rather than discarding it as permanently refused.
-    if (r.reason === 'unavailable') {
-      return c.json({ error: 'node registry unavailable' }, 503);
-    }
-    return c.json({ error: 'unauthorized' }, 401);
-  }
+  if (!r.ok) return authFailureResponse(c, r.reason);
   if (r.installId && r.installId !== installId) {
-    return c.json({ error: 'install mismatch' }, 401);
+    return installMismatchResponse(c);
   }
   // Only pager-kind nodes may use this route — a radio node has no reason to,
   // and its agent never posts here. Hard-reject rather than warn.
@@ -1377,18 +1355,10 @@ nodeIngestRouter.post('/api/node-ingest/adsb-upload', async (c) => {
     // Not attributed to a node — the token did not resolve, so there is no node
     // to attribute it to. Goes to the fleet-wide ring instead.
     if (r.reason !== 'unavailable') recordAdsbAuthFailure(installId, r.reason);
-    if (r.reason === 'no_role') {
-      return c.json({ error: 'contributor role removed' }, 403);
-    }
-    // 503, not 401: the token could not be checked, so the agent must keep
-    // its queue and retry rather than discarding it as permanently refused.
-    if (r.reason === 'unavailable') {
-      return c.json({ error: 'node registry unavailable' }, 503);
-    }
-    return c.json({ error: 'unauthorized' }, 401);
+    return authFailureResponse(c, r.reason);
   }
   if (r.installId && r.installId !== installId) {
-    return c.json({ error: 'install mismatch' }, 401);
+    return installMismatchResponse(c);
   }
   // Only adsb-kind nodes may use this route.
   if (r.kind !== 'adsb') {
