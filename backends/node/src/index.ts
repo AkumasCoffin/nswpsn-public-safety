@@ -93,6 +93,7 @@ import {
 } from './services/videoProcessor.js';
 import { startWirePurge } from './services/wirePurge.js';
 import { startMemoryWatch, stopMemoryWatch } from './services/memoryWatch.js';
+import { startNodeDeleteSweeper } from './services/nodes/nodeDelete.js';
 import {
   startAdsbDailyFlush,
   stopAdsbDailyFlush,
@@ -165,6 +166,7 @@ async function preflight(): Promise<void> {
   startVideoProcessor(); // ffmpeg pass over newly uploaded Wire videos
   startWirePurge(); // purges deleted Wire posts past their 5-day recovery window
   startMemoryWatch(); // heap gauge — see services/memoryWatch.ts (post-OOM telemetry)
+  startNodeDeleteSweeper(); // 60s sweep for coordinated-delete timeouts (migration 143)
 
   // Prewarm: fire every source's first poll in parallel and await with
   // a bounded timeout. Mirrors python's `prewarm_loop` initial pass —

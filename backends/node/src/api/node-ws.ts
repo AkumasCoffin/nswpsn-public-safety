@@ -18,6 +18,7 @@ import { resolveNodeToken } from '../services/auth/nodeToken.js';
 import { verifySupabaseToken } from '../services/auth/supabaseJwt.js';
 import { hasRole } from '../services/auth/roles.js';
 import { hub } from '../services/nodes/hub.js';
+import { finaliseNodeDelete } from '../services/nodes/nodeDelete.js';
 import { markNodeSeen } from '../services/nodes/nodeUptime.js';
 import {
   refreshNodeOnHello,
@@ -569,6 +570,20 @@ async function handleAgentMessage(
       if (id) {
         hub.resolveCmd(id, (data ?? { ok: false }) as { ok: boolean; message?: string });
       }
+      return;
+    }
+    case 'nodeDeleteAck': {
+      // Agent side of the coordinated-delete protocol: the agent has wiped
+      // its credentials and is about to exit. Finalise the row delete + all
+      // the per-node state the synchronous DELETE path would have cleared.
+      // Doing it here, not back in the DELETE handler, is what makes the
+      // protocol work — the DELETE returns 202 as soon as the agent is told,
+      // and the row only goes away once the agent confirms it has stopped
+      // using the credential. The sweeper is the backstop for agents that
+      // never ack.
+      await finaliseNodeDelete(ctx.nodeId, 'ack').catch((err) => {
+        log.error({ err, nodeId: ctx.nodeId }, 'finaliseNodeDelete on ack failed');
+      });
       return;
     }
     default:

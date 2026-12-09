@@ -92,6 +92,7 @@ import {
 import { clearAdsbNodeState } from '../services/nodes/adsbNodeStore.js';
 import { _resetNodeClock } from '../sources/adsb.js';
 import { mintNodeToken, _clearNodeTokenCache } from '../services/auth/nodeToken.js';
+import { finaliseNodeDelete, markNodeDeletePending } from '../services/nodes/nodeDelete.js';
 
 export const nodesRouter = new Hono();
 
@@ -1056,17 +1057,36 @@ nodesRouter.post('/api/nodes/:id/rotate-token', requireRole(canManageNodes), asy
 nodesRouter.delete('/api/nodes/:id', requireRole(isOwner), async (c) => {
   const id = c.req.param('id');
   try {
+    // Coordinated-delete: if the agent is online, tell it to wipe its own
+    // credentials + exit, then wait for the ack before removing the row.
+    // Avoids the deleted-but-still-polling zombie agents we used to see
+    // (silent 30s backoff on 401, never self-correcting). The sweeper is
+    // the backstop for ignored/lost messages — see nodeDelete.ts.
+    //
+    // If the agent is offline (sendToAgent returns false), there's nothing
+    // to coordinate with: fall through to today's immediate-delete path.
+    const online = hub.sendToAgent(id, 'nodeDelete');
+    if (online) {
+      const marked = await markNodeDeletePending(id);
+      if (!marked) {
+        // Agent socket existed but the row didn't — stale entry in the hub.
+        // Treat as offline: clear our side so the next DELETE for this id
+        // can proceed cleanly.
+        hub.clearNode(id);
+        return c.json({ error: 'node not found' }, 404);
+      }
+      log.info({ id }, 'node delete sent to online agent; awaiting ack');
+      return c.json(
+        { ok: true, pending: true, reason: 'awaiting agent ack' },
+        202,
+      );
+    }
+    // Offline path: finalise immediately. forceDisconnectAgent is a no-op
+    // when there is no socket, which the online branch above already
+    // short-circuited.
     hub.forceDisconnectAgent(id);
-    hub.clearNode(id);
-    liveCallWindow.dropNode(id);
-    // Live snapshot, 8 hours of traces, issue log. Without this a deleted
-    // receiver stays on the map for up to two minutes and keeps its coverage
-    // picture for the rest of the window.
-    clearAdsbNodeState(id);
-    _resetNodeClock(id);
-    const ok = await deleteNode(id);
-    if (!ok) return c.json({ error: 'node not found' }, 404);
-    _clearNodeTokenCache();
+    const removed = await finaliseNodeDelete(id, 'immediate');
+    if (!removed) return c.json({ error: 'node not found' }, 404);
     return c.json({ ok: true });
   } catch (err) {
     log.error({ err, id }, 'Error deleting node');
