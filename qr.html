@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- Unlinked by design: this page has no inbound link anywhere on the site.
+       It exists so the owner can bring up a shareable QR code on a phone or
+       tablet by typing /qr into the address bar. The URL below is the only
+       thing worth changing. -->
+  <title>ausaware.forcequit.xyz</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <style>
+    :root { color-scheme: dark; }
+    html, body { margin: 0; padding: 0; height: 100%; background: #05070d; color: #e2e8f0;
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+    .wrap { min-height: 100%; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 1.6rem; padding: 2rem 1rem; box-sizing: border-box; }
+    .card { background: #fff; padding: 1.4rem; border-radius: 18px;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.5); }
+    #qr { display: block; width: min(70vmin, 420px); height: min(70vmin, 420px); }
+    .url { font-size: 1.1rem; letter-spacing: 0.02em; color: #bae6fd; user-select: all;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .hint { font-size: 0.78rem; color: #94a3b8; text-align: center; max-width: 36rem; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card"><div id="qr"></div></div>
+    <div class="url">ausaware.forcequit.xyz</div>
+    <div class="hint">Scan with a phone camera to open the site.</div>
+  </div>
+
+  <!-- Pure-JS QR encoder (Kazuhiko Arase, MIT). Generates an inline SVG. -->
+  <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
+  <script>
+    (function () {
+      var url = 'https://ausaware.forcequit.xyz';
+      // typeNumber 0 = auto; errorCorrectionLevel 'M' survives a 15% lens smudge
+      // while keeping the pattern readable at this size.
+      var qr = qrcode(0, 'M');
+      qr.addData(url);
+      qr.make();
+      // cellSize 10, margin 2 — passed through so unpkg caches a stable string.
+      document.getElementById('qr').innerHTML = qr.createSvgTag({
+        cellSize: 10,
+        margin: 2,
+        scalable: true,
+      });
+      // Make the inline SVG fill the container (createSvgTag emits width/height
+      // in px, which overrides our CSS without this).
+      var svg = document.querySelector('#qr svg');
+      if (svg) {
+        svg.removeAttribute('width');
+        svg.removeAttribute('height');
+        svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+      }
+    })();
+  </script>
+</body>
+</html>
