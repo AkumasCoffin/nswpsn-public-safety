@@ -185,6 +185,7 @@ authoritative live count.
 | `beachwatch`, `beachsafe` | misc | 10m |
 | `firms_hotspots` | misc | 15m |
 | `weather_current` | misc | 30m |
+| `data_breaches` | misc | 30m |
 
 **Ausgrid can be switched off.** It polls by default, from Ausgrid's
 `/api/outages-map/outages/` endpoints: today's list every poll, and the
@@ -302,11 +303,17 @@ report on day eight. The map asks for `?hours=168` explicitly.
   switches: `MARINETRAFFIC_DISABLED`, `CENTRALWATCH_DISABLED`. A host without
   Chromium still boots and serves last-good JSON.
 - **News RSS** — `src/sources/news.ts`.
+- **Data breaches** — `src/sources/breaches.ts` polls the IronSights Australian
+  Data Breach Tracker RSS every 30 minutes (registry source `data_breaches`,
+  not archived) and `/api/breaches` serves it to the live page, grouped there
+  by status (confirmed, investigating, claimed). A site route like the news:
+  not on `/api/v1/`, no scope. Kill switch: `BREACHES_DISABLED=true` serves
+  an empty snapshot.
 - **What3Words** (`src/api/w3w.ts`), **boundaries**, **agency reference data**.
 
 ## Routes
 
-63 modules in `src/api/` (plus the `v1/` helpers), composed by `createApp()` in `src/server.ts`. Each
+64 modules in `src/api/` (plus the `v1/` helpers), composed by `createApp()` in `src/server.ts`. Each
 defines its own `/api/...` paths and is mounted at `/`, so handler URLs are
 exactly the paths they declare.
 
@@ -332,7 +339,7 @@ Roughly grouped:
 | Group | Modules |
 |---|---|
 | Core | `health`, `config`, `status`, `heartbeat`, `system`, `stats`, `session` (mints browser session tokens) |
-| Sources | `rfs`, `bom`, `traffic`, `beach`, `weather`, `pager`, `firms`, `adsb`, `act-ambulance`, `qld-fire`, `qld-cameras`, `nt-fire`, `vic-emergency`, `wa-emergency`, `sa-fire`, `aviation`, `news`, `centralwatch`, `marinetraffic`, `transport`, `boundaries`, `agency`, `dorsal` (shark reports) |
+| Sources | `rfs`, `bom`, `traffic`, `beach`, `weather`, `pager`, `firms`, `adsb`, `act-ambulance`, `qld-fire`, `qld-cameras`, `nt-fire`, `vic-emergency`, `wa-emergency`, `sa-fire`, `aviation`, `news`, `centralwatch`, `marinetraffic`, `transport`, `boundaries`, `agency`, `dorsal` (shark reports), `breaches` (IronSights data breach tracker) |
 | Merged feeds (v1 only) | `fires` (every fire service in one shape), `outages` (every distributor in one shape) |
 | Power | `endeavour`, `ausgrid`, `essential` |
 | API keys | `apiKeys` (request, review, claim, revoke named keys) |
@@ -558,7 +565,7 @@ collection internals, and node status (`/api/adsb/receivers`,
 (the council names too), the radio site list and reception transcripts — and
 other people's pictures and words: the camera routes (`/api/traffic/cameras`,
 `/api/qld/…`, `/api/aviation/…`, `/api/centralwatch/…`) and the news outlets'
-feeds (`/api/news/…`), which the map and the live page read and which are off
+feeds (`/api/news/…`) and IronSights' breach tracker (`/api/breaches`), which the map and the live page read and which are off
 `/api/v1/`; `/api/traffic/all-feeds` drops Live Traffic's camera records
 (`liveCams`). The fire-tower image route stays public for the map's
 `<img src>`; the camera list it is reached from needs a credential. The

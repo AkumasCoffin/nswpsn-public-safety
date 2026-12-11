@@ -64,6 +64,9 @@ const SKIP_ARCHIVE = new Set<string>([
   // Australia-wide bbox would have taken that past half a million rows a
   // day. The live layer reads the snapshot, not the archive.
   'firms_hotspots',
+  // IronSights' data breach list: no positions, no logs-page provider, and
+  // the feed already keeps its own six weeks of history.
+  'data_breaches',
 ]);
 
 /** How many polls per source the health counts look back over. */

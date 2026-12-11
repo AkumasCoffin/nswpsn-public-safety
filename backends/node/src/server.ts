@@ -60,6 +60,7 @@ import { firesRouter } from './api/fires.js';
 import { agencyRouter } from './api/agency.js';
 import { marinetrafficRouter } from './api/marinetraffic.js';
 import { newsRouter } from './api/news.js';
+import { breachesRouter } from './api/breaches.js';
 import { summariesRouter } from './api/summaries.js';
 import { transcriptsRouter } from './api/transcripts.js';
 import { whisperRouter } from './api/whisper.js';
@@ -267,6 +268,7 @@ export function createApp() {
     '/api/data/history/stats',
     '/api/news/rss',
     '/api/news/sources',
+    '/api/breaches',
     '/api/stats/summary',
     '/api/stats/history',
     '/api/radio/monitored-sites',
@@ -483,6 +485,8 @@ export function createApp() {
   // Not /api/marinetraffic/vessel-image/:id: nothing uses it, and it goes when old paths are retired.
   mirror(app, marinetrafficRouter, ['/api/marinetraffic/vessels', '/api/marinetraffic/vessel/:id']);
   app.route('/', newsRouter);
+  // Not on /api/v1/ either: IronSights' write-ups are theirs, like the news.
+  app.route('/', breachesRouter);
   app.route('/', summariesRouter);
   // Not /api/summaries/trigger: owner tooling.
   mirror(app, summariesRouter, ['/api/summaries/latest', '/api/summaries']);
@@ -564,6 +568,7 @@ export function createApp() {
           '/api/aviation/cameras',
           '/api/centralwatch/cameras',
           '/api/news/rss',
+          '/api/breaches',
           '/api/pager/hits',
         ],
         history: [

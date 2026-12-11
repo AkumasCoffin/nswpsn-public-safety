@@ -38,7 +38,7 @@ Consequences you have to work with:
 |---|---|---|
 | `/` | `index.html` | Home |
 | `/map` | `map.html` | The incident map. Every live layer |
-| `/live` | `live.html` | Live dashboard — per-source counts, hourly radio summaries, news |
+| `/live` | `live.html` | Live dashboard — per-source counts, hourly radio summaries, data breaches, news |
 | `/logs` | `logs.html` | Searchable historical log, read from the archive |
 | `/wire` | `wire.html` | The Wire — news and media posts |
 | `/wire-compose` | `wire-compose.html` | Compose a Wire post |
@@ -248,7 +248,8 @@ map.html  ──►  /api/rfs/incidents        (RFS fires)
 live.html ──►  per-source counts, /api/rfs/incidents, /api/v1/bom/warnings
                (weather), /api/v1/traffic/*, /api/{endeavour,essential}/*,
                /api/ausgrid/stats, /api/v1/{beachwatch,beachsafe},
-               /api/v1/summaries/latest, /api/news/rss (site route), /api/stats/history,
+               /api/v1/summaries/latest, /api/news/rss and /api/breaches (site routes),
+               /api/stats/history,
                /api/heartbeat
 
 logs.html ──►  /api/v1/history, /api/v1/history/filters,

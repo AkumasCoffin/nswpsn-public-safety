@@ -85,7 +85,7 @@ wrong.
 | Page | What it is |
 |---|---|
 | `/map` | The incident map. Fire, traffic, power, weather, pager pins, aircraft, public transport, receiver-monitored P25 repeater sites |
-| `/live` | Live dashboard — per-source counts, hourly radio summaries, news |
+| `/live` | Live dashboard — per-source counts, hourly radio summaries, data breaches, news |
 | `/logs` | Searchable historical log, read from the archive tables |
 | `/wire` | The Wire — news and media posts |
 | `/feeds` | Direct Feeds — listen-live radio and pager streams |
@@ -128,6 +128,7 @@ source_registry. Feature flags (e.g. `AUSGRID_DISABLED`) can drop entries.
 | Public ADS-B aggregators (adsb.lol, adsb.fi, airplanes.live, adsb.one; FlyItalyADSB when keyed) | Aircraft positions | 8s |
 | Interstate road traffic (QLD, VIC, SA, ACT) | Road incidents and roadwork | 2–5m |
 | Dorsal Watch | Shark sighting reports | 5m |
+| IronSights Australian Data Breach Tracker | Data breaches, ransomware and extortion cases (RSS) | 30m |
 | Community editors | Manually added incidents | 60s |
 
 Plus layers that are not registry sources: AnyTrip and official TfNSW

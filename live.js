@@ -144,6 +144,7 @@
     beachwatch: { label: 'Beach water quality (NSW)', url: '/api/v1/beachwatch', every: 900 },
     beachsafe: { label: 'Beach patrols (NSW)', url: '/api/v1/beachsafe', every: 900 },
     news: { label: 'News', url: '/api/news/rss?limit=10', every: 300 },
+    breaches: { label: 'Data breaches (IronSights)', url: '/api/breaches', every: 900 },
     act: { label: 'ACT Ambulance', url: '/api/v1/act-ambulance/incidents', every: 300, optIn: true },
     history: { label: 'Trends', url: null, every: 300 },
   };
@@ -154,7 +155,7 @@
   const ui = {
     state: 'ALL',
     open: {},          // list id -> expanded
-    tab: { fires: 'fires', news: 'all' },
+    tab: { fires: 'fires', news: 'all', breaches: '' },
     trend: { metric: 'fires', period: '6h' },
     actOn: false,
     sourcesOpen: false,
@@ -701,6 +702,45 @@
     set('news', ['news'], html);
   }
 
+  // IronSights gives each breach a status; the card is grouped by it. Any
+  // status the feed adds later gets its own tab after these, as written.
+  const BREACH_STATUS = {
+    confirmed: { label: 'Confirmed', note: 'The organisation has confirmed it.' },
+    investigating: { label: 'Investigating', note: 'The organisation is looking into it and has not confirmed a breach.' },
+    claimed: { label: 'Claimed', note: 'A threat actor claims it; the organisation has not confirmed it.' },
+  };
+  // The feed dates each breach at midnight UTC with no time of day, so show the date as given.
+  const fmtUtcDay = new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+  function renderBreaches() {
+    const pr = problem(['breaches'], 'the data breach tracker');
+    if (pr.block) return set('breaches', ['breaches'], pr.html);
+    const all = ((store.breaches.data && store.breaches.data.items) || []).map((b) => ({
+      org: plain(b.organisation) || 'Unnamed organisation', status: String(b.status || 'unknown').toLowerCase(),
+      sector: plain(b.sector), actor: plain(b.threat_actor), type: plain(b.type), affected: plain(b.affected),
+      sources: plain(b.sources), summary: plain(b.summary), link: httpUrl(b.link), time: toMs(b.published),
+    }));
+    const order = Object.keys(BREACH_STATUS);
+    const statuses = [...new Set(all.map((b) => b.status))]
+      .sort((a, b) => ((order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99)) || a.localeCompare(b));
+    if (!statuses.length) return set('breaches', ['breaches'], pr.html + '<p class="lv-empty">The tracker lists no breaches right now.</p>');
+    const n = (st) => all.filter((b) => b.status === st).length;
+    const label = (st) => (BREACH_STATUS[st] ? BREACH_STATUS[st].label : tidy(st));
+    const cur = statuses.includes(ui.tab.breaches) ? ui.tab.breaches : statuses[0];
+    const html = pr.html
+      + figs(statuses.map((st) => [n(st), label(st).toLowerCase()]))
+      + tabs('breaches', statuses.map((st) => [st, label(st), n(st)]))
+      + (BREACH_STATUS[cur] ? `<p class="lv-note" style="margin-top:0">${esc(BREACH_STATUS[cur].note)}</p>` : '')
+      + list(`breaches-${cur}`, all.filter((b) => b.status === cur), (b) => row({
+        title: b.org, href: b.link,
+        side: [pill(b.sector)],
+        meta: [esc(b.type), b.actor && !/^unknown$/i.test(b.actor) ? `Threat actor: ${esc(b.actor)}` : '',
+          b.affected ? `Affected: ${esc(b.affected)}` : '', b.time == null ? '' : timeTag(b.time, `Listed ${fmtUtcDay.format(new Date(b.time))}`)],
+        text: b.summary,
+      }), { first: 5, cap: 100, noun: 'breach', more: 'The rest are on the <a href="https://ironsights.com.au/australian-data-breach-tracker" target="_blank" rel="noopener noreferrer">tracker</a>.', empty: 'None with this status right now.' })
+      + '<p class="lv-note">From the <a href="https://ironsights.com.au/australian-data-breach-tracker" target="_blank" rel="noopener noreferrer">IronSights Australian Data Breach Tracker</a>, which reviews each entry before it is published. AusAware is not affiliated with IronSights. Covers about the last six weeks.</p>';
+    set('breaches', ['breaches'], html);
+  }
+
   // ----------------------------------------------------------------- trends
 
   /**
@@ -845,6 +885,7 @@
     transport: { keys: ['transport'], render: renderTransport, states: ['NSW'] },
     act: { keys: ['act'], render: renderAct, states: ['ACT'] },
     beaches: { keys: ['beachwatch', 'beachsafe'], render: renderBeaches, states: ['NSW'] },
+    breaches: { keys: ['breaches'], render: renderBreaches, states: null },
     news: { keys: ['news'], render: renderNews, states: null },
     trends: { keys: ['history'], render: renderTrends, states: null },
   };

@@ -400,6 +400,14 @@ const Schema = z.object({
     .default('false')
     .transform((s) => s === 'true'),
 
+  // Kill switch for IronSights' data breach tracker feed (sources/breaches.ts).
+  // When true the source still registers but serves an empty snapshot, so
+  // /api/breaches and the live page's card go quiet without a redeploy.
+  BREACHES_DISABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((s) => s === 'true'),
+
   // Kill switch for the AnyTrip public-transport proxy. When true both
   // /api/transport/* endpoints return empty snapshots and never hit
   // upstream. Escape hatch if AnyTrip blocks us or the (unofficial)

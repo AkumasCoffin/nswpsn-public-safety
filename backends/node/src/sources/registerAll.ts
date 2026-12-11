@@ -26,6 +26,7 @@ import registerVicEmergency from './vicEmergency.js';
 import registerWaEmergency from './waEmergency.js';
 import registerSaFire from './saFire.js';
 import registerDorsal from './dorsal.js';
+import registerBreaches from './breaches.js';
 
 export function registerAllSources(): void {
   registerRfs();
@@ -51,4 +52,5 @@ export function registerAllSources(): void {
   registerWaEmergency();
   registerSaFire();
   registerDorsal();
+  registerBreaches();
 }

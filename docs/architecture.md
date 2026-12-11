@@ -179,6 +179,8 @@ list with each cadence is in the
   (`MARINETRAFFIC_DISABLED`, `CENTRALWATCH_DISABLED`) so a host without Chromium
   still boots and serves last-good JSON.
 - **News RSS** — `src/sources/news.ts`, `/api/news/rss`.
+- **Data breaches** — `src/sources/breaches.ts` (registry source `data_breaches`,
+  30m, not archived), `/api/breaches`; the live page's Data breaches card.
 - **What3Words** proxy, **boundaries**, **agency reference data**.
 
 ## Path 2 — a radio transmission reaches the public site

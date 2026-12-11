@@ -111,6 +111,7 @@ const NOT_ON_V1 = [
   '/api/v1/centralwatch/image/cam-1',
   '/api/v1/news/rss',
   '/api/v1/news/sources',
+  '/api/v1/breaches',
 ];
 
 /** Camera images and news outlets' feeds on /api/: the site's, read by no key. */
@@ -124,6 +125,7 @@ const CAMERAS_AND_NEWS = [
   '/api/centralwatch/sites',
   '/api/news/rss',
   '/api/news/sources',
+  '/api/breaches',
 ];
 
 let app: Hono;

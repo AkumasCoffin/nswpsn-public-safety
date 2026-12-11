@@ -135,7 +135,8 @@ read — keys read them merged, at `/api/v1/fires` and `/api/v1/outages` —
 boundaries (`/api/boundaries/…`, the council names included),
 the radio site list, reception transcripts, and the camera and news routes
 (`/api/traffic/cameras`, `/api/qld/…`, `/api/aviation/…`,
-`/api/centralwatch/…`, `/api/news/…`), which no key reads at all.
+`/api/centralwatch/…`, `/api/news/…`) and IronSights' data breach tracker
+(`/api/breaches`), which no key reads at all.
 
 `/api/beachsafe/details` has no `/api/v1/` twin: it is always empty (use
 `/beachsafe/beach/{slug}`), and it goes when the old paths are retired.
