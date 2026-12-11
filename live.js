@@ -144,7 +144,7 @@
     beachwatch: { label: 'Beach water quality (NSW)', url: '/api/v1/beachwatch', every: 900 },
     beachsafe: { label: 'Beach patrols (NSW)', url: '/api/v1/beachsafe', every: 900 },
     news: { label: 'News', url: '/api/news/rss?limit=10', every: 300 },
-    breaches: { label: 'Data breaches (IronSights)', url: '/api/breaches', every: 900 },
+    breaches: { label: 'Data breaches (IronSights)', url: '/api/breaches?hours=48', every: 900 },
     act: { label: 'ACT Ambulance', url: '/api/v1/act-ambulance/incidents', every: 300, optIn: true },
     history: { label: 'Trends', url: null, every: 300 },
   };
@@ -722,7 +722,7 @@
     const order = Object.keys(BREACH_STATUS);
     const statuses = [...new Set(all.map((b) => b.status))]
       .sort((a, b) => ((order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99)) || a.localeCompare(b));
-    if (!statuses.length) return set('breaches', ['breaches'], pr.html + '<p class="lv-empty">The tracker lists no breaches right now.</p>');
+    if (!statuses.length) return set('breaches', ['breaches'], pr.html + '<p class="lv-empty">No breaches listed in the last 48 hours.</p><p class="lv-note">Earlier ones are in the <a href="logs">logs</a>.</p>');
     const n = (st) => all.filter((b) => b.status === st).length;
     const label = (st) => (BREACH_STATUS[st] ? BREACH_STATUS[st].label : tidy(st));
     const cur = statuses.includes(ui.tab.breaches) ? ui.tab.breaches : statuses[0];
@@ -736,8 +736,8 @@
         meta: [esc(b.type), b.actor && !/^unknown$/i.test(b.actor) ? `Threat actor: ${esc(b.actor)}` : '',
           b.affected ? `Affected: ${esc(b.affected)}` : '', b.time == null ? '' : timeTag(b.time, `Listed ${fmtUtcDay.format(new Date(b.time))}`)],
         text: b.summary,
-      }), { first: 5, cap: 100, noun: 'breach', more: 'The rest are on the <a href="https://ironsights.com.au/australian-data-breach-tracker" target="_blank" rel="noopener noreferrer">tracker</a>.', empty: 'None with this status right now.' })
-      + '<p class="lv-note">From the <a href="https://ironsights.com.au/australian-data-breach-tracker" target="_blank" rel="noopener noreferrer">IronSights Australian Data Breach Tracker</a>, which reviews each entry before it is published. AusAware is not affiliated with IronSights. Covers about the last six weeks.</p>';
+      }), { first: 5, cap: 100, noun: 'breach', more: 'The rest are in the <a href="logs">logs</a>.', empty: 'None with this status in the last 48 hours.' })
+      + '<p class="lv-note">From the <a href="https://ironsights.com.au/australian-data-breach-tracker" target="_blank" rel="noopener noreferrer">IronSights Australian Data Breach Tracker</a>, which reviews each entry before it is published. AusAware is not affiliated with IronSights. Shows breaches listed in the last 48 hours; every listing, and each change to it, is kept in the <a href="logs">logs</a>.</p>';
     set('breaches', ['breaches'], html);
   }
 

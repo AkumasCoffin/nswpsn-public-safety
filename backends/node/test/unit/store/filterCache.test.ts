@@ -38,16 +38,17 @@ describe('filterCache', () => {
 
   it('returns the full provider list when LiveStore is empty', () => {
     const facets = getFilterFacetsLive();
-    // 24 providers: the seven fire agencies (rfs, nt_fire, qfd, vic,
+    // 25 providers: the seven fire agencies (rfs, nt_fire, qfd, vic,
     // dfes, sacfs, samfs) plus bom, livetraffic, the ten electricity
     // distributors (endeavour, ausgrid, essential, then ausnet, citipower,
     // powercor, jemena, sapn, westernpower, horizon), pager, user, rdio,
-    // actas, dorsal.
-    expect(facets.providers).toHaveLength(24);
+    // actas, dorsal, ironsights.
+    expect(facets.providers).toHaveLength(25);
     // Pin the newest one by key as well as by count — a provider missing
     // from PROVIDER_ORDER is silently dropped from the list rather than
     // erroring, which is exactly the failure this count is here to catch.
     expect(facets.providers.map((p) => p.key)).toContain('dorsal');
+    expect(facets.providers.map((p) => p.key)).toContain('ironsights');
     for (const p of facets.providers) {
       expect(p.count).toBe(0);
     }

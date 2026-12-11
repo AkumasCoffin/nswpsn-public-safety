@@ -64,6 +64,7 @@ const RAW_SOURCE_TO_ALERT_TYPE: Record<string, string> = {
   essential: 'essential_current',
   pager: 'pager',
   dorsal: 'dorsal',
+  breach: 'breach',
   // LiveStore keys (the Node poller's source name) → alert_type. Without
   // these, the filter facet computation walks liveStore.keys() and
   // returns 0 for RFS, BoM, traffic_incidents because their LiveStore
@@ -73,6 +74,7 @@ const RAW_SOURCE_TO_ALERT_TYPE: Record<string, string> = {
   bom_warnings: 'bom_land',
   traffic_incidents: 'traffic_incident',
   dorsal_reports: 'dorsal',
+  data_breaches: 'breach',
 };
 
 const ALERT_TYPE_PROVIDER: Record<string, [string, string]> = {
@@ -129,6 +131,7 @@ const ALERT_TYPE_PROVIDER: Record<string, [string, string]> = {
   // sends a type's key back as ?source=, and no archive row says
   // 'shark_report' (that is the Discord alert type's name).
   dorsal: ['dorsal', 'Shark Reports'],
+  breach: ['ironsights', 'Data Breaches'],
 };
 
 const PROVIDER_DISPLAY: Record<string, { name: string; icon: string; color: string }> = {
@@ -168,6 +171,7 @@ const PROVIDER_DISPLAY: Record<string, { name: string; icon: string; color: stri
   actas: { name: 'ACT Ambulance Service', icon: 'truck-medical', color: '#ec4899' },
   // Cyan matches the beaches layer this feed is shown on.
   dorsal: { name: 'Dorsal Watch', icon: 'fish-fins', color: '#06b6d4' },
+  ironsights: { name: 'IronSights', icon: 'user-shield', color: '#a78bfa' },
 };
 
 const PROVIDER_ORDER = [
@@ -195,6 +199,7 @@ const PROVIDER_ORDER = [
   'rdio',
   'actas',
   'dorsal',
+  'ironsights',
 ];
 
 const PROVIDER_TYPE_ORDER: Record<string, string[]> = {

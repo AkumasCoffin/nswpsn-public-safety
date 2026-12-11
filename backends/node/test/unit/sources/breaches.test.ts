@@ -12,7 +12,10 @@ vi.mock('../../../src/sources/shared/http.js', () => ({
   HttpError: class HttpError extends Error {},
 }));
 
-import { fetchBreaches, parseDescription, parseFeed } from '../../../src/sources/breaches.js';
+import { Hono } from 'hono';
+import { breachArchiveItems, fetchBreaches, parseDescription, parseFeed } from '../../../src/sources/breaches.js';
+import { breachesRouter } from '../../../src/api/breaches.js';
+import { liveStore } from '../../../src/store/live.js';
 
 const FEED = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
@@ -97,5 +100,45 @@ describe('breaches.fetchBreaches', () => {
     const snap = await fetchBreaches();
     expect(fetchText).toHaveBeenCalledWith('https://ironsights.com.au/australian-data-breach-tracker/feed.xml', expect.anything());
     expect(snap.count).toBe(3);
+  });
+});
+
+describe('breaches.breachArchiveItems', () => {
+  it('writes one row per breach, keyed by its id, titled by the organisation', () => {
+    const rows = breachArchiveItems(parseFeed(FEED), 1_800_000_000, 'breach');
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toMatchObject({
+      source: 'breach',
+      source_id: '11111111-1111-1111-1111-111111111111',
+      fetched_at: 1_800_000_000,
+      category: 'confirmed',
+      subcategory: 'Retail & consumer',
+      lat: null,
+      lng: null,
+      data: { title: 'Example Retail', status: 'confirmed', affected: 'About 10,000 customers' },
+    });
+    expect(rows[0]?.source_timestamp_unix).toBe(Date.UTC(2026, 11, 11) / 1000);
+  });
+});
+
+describe('GET /api/breaches', () => {
+  it('?hours= keeps only recent listings and counts statuses within the window', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
+    try {
+      liveStore.set('data_breaches', parseFeed(FEED));
+      const app = new Hono().route('/', breachesRouter);
+      const all = await (await app.request('/api/breaches')).json();
+      expect(all.count).toBe(3);
+      const recent = await (await app.request('/api/breaches?hours=48')).json();
+      // Cutoff 8 Dec 12:00 UTC: 11 Dec and 9 Dec are in, 7 Dec is not.
+      expect(recent.items.map((b: { organisation: string }) => b.organisation)).toEqual(['Example Retail', 'Example Grocer']);
+      expect(recent.status_counts).toEqual({ confirmed: 1, investigating: 1 });
+      const claimed = await (await app.request('/api/breaches?status=claimed')).json();
+      expect(claimed.count).toBe(1);
+    } finally {
+      liveStore.delete('data_breaches');
+      vi.useRealTimers();
+    }
   });
 });

@@ -2,7 +2,8 @@
  * GET /api/breaches — IronSights' Australian Data Breach Tracker.
  *
  * Served out of the LiveStore snapshot sources/breaches.ts keeps (polled
- * every 30 minutes). The live page reads it.
+ * every 30 minutes). The live page reads it with ?hours=48. Every listing,
+ * and each edit to it, is also archived as source `breach` for /logs.
  *
  * This site's route, like /api/news/rss: not on /api/v1/ and no scope, so no
  * API key reaches it. The summaries are IronSights' own writing.
@@ -46,14 +47,26 @@ const DataBreaches = z
       )
       .describe('Newest first'),
     count: z.number().int(),
-    status_counts: z.record(z.string(), z.number().int()).describe('Items per status, before the status filter'),
+    status_counts: z
+      .record(z.string(), z.number().int())
+      .describe('Items per status, within `hours` but before the status filter'),
     feed_updated: z.string().describe("The feed's own last build time, ISO 8601; empty when it has none"),
     fetched_at: z.string().describe('When the feed was last read, ISO 8601 (the epoch before the first read)'),
   })
   .meta({ id: 'DataBreaches' });
 assertShape<SameShape<z.infer<typeof DataBreaches>, BreachesSnapshot>>();
 
+/** The feed holds about six weeks; there is nothing to serve past that. */
+const MAX_HOURS = 24 * 60;
+
 const DataBreachesQuery = z.object({
+  hours: z.coerce
+    .number()
+    .optional()
+    .catch(undefined)
+    .describe(
+      `Only breaches listed in the last this many hours, at most ${MAX_HOURS}. IronSights dates a listing by day (midnight UTC), so this compares that date. Absent, or not a positive number: everything the feed holds.`,
+    ),
   status: z
     .string()
     .optional()
@@ -74,14 +87,22 @@ breachesRouter.get(
   queryValidator(DataBreachesQuery),
   (c) => {
     const snap = breachesSnapshot();
+    const params = new URL(c.req.url).searchParams;
+    const hours = Number(params.get('hours'));
     const wanted = new Set(
-      (new URL(c.req.url).searchParams.get('status') ?? '')
+      (params.get('status') ?? '')
         .split(',')
         .map((s) => s.trim().toLowerCase())
         .filter(Boolean),
     );
-    if (!wanted.size) return ok(c, snap);
-    const items = snap.items.filter((b) => wanted.has(b.status));
-    return ok(c, { ...snap, items, count: items.length } satisfies z.infer<typeof DataBreaches>);
+    let inWindow = snap.items;
+    if (Number.isFinite(hours) && hours > 0) {
+      const cutoff = Math.floor(Date.now() / 1000) - Math.min(hours, MAX_HOURS) * 3600;
+      inWindow = inWindow.filter((b) => b.published_unix >= cutoff);
+    }
+    const status_counts: Record<string, number> = {};
+    for (const b of inWindow) status_counts[b.status] = (status_counts[b.status] ?? 0) + 1;
+    const items = wanted.size ? inWindow.filter((b) => wanted.has(b.status)) : inWindow;
+    return ok(c, { ...snap, items, count: items.length, status_counts } satisfies z.infer<typeof DataBreaches>);
   },
 );

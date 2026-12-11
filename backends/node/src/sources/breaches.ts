@@ -26,8 +26,13 @@
  * the live page groups by status rather than mixing them. An unknown status
  * passes through as written; it is never dropped.
  *
- * Not archived (poller SKIP_ARCHIVE): the feed is its own history, the items
- * have no position, and there is no logs-page provider for them.
+ * Archived as source `breach` (archive_misc), one row per breach keyed by its
+ * uuid. The poll hands every item to the archive writer, which only inserts a
+ * row when the item's data hash differs from the stored one, so a breach is
+ * written when it first appears and again each time IronSights edits it (a
+ * claim confirmed, the affected count revised, the summary rewritten). The
+ * logs page lists the latest of each and shows the earlier versions as its
+ * "Previous Updates". The rows have no position, so no state.
  */
 import { fetchText } from './shared/http.js';
 import { parseXml, asArray, textOf, textValue, type XmlNode } from './shared/xml.js';
@@ -35,12 +40,15 @@ import { config } from '../config.js';
 import { registerSource } from '../services/sourceRegistry.js';
 import { liveStore } from '../store/live.js';
 import { parseRssDate } from './news.js';
+import type { ArchiveRow } from '../store/archive.js';
 
 export const BREACHES_FEED_URL = 'https://ironsights.com.au/australian-data-breach-tracker/feed.xml';
 export const BREACHES_TRACKER_URL = 'https://ironsights.com.au/australian-data-breach-tracker';
 
 /** LiveStore key. */
 export const BREACHES_SOURCE = 'data_breaches';
+/** Canonical archive `source` value — see filterCache and dataHistoryQuery. */
+export const BREACHES_ARCHIVE_SOURCE = 'breach';
 
 export interface Breach {
   /** The uuid out of the feed's `breach:<uuid>` guid. */
@@ -184,13 +192,36 @@ export async function fetchBreaches(): Promise<BreachesSnapshot> {
   return parseFeed(xml);
 }
 
+/**
+ * One archive row per breach. `data` holds nothing that moves between polls,
+ * so the writer's hash dedup turns this into "write on first sight and on
+ * each edit". `title` is what the logs page shows as the row's title.
+ */
+export function breachArchiveItems(data: unknown, fetched_at: number, source: string): ArchiveRow[] {
+  const snap = data as BreachesSnapshot | null;
+  if (!snap || !Array.isArray(snap.items)) return [];
+  return snap.items.map((b) => ({
+    source,
+    source_id: b.id,
+    fetched_at,
+    source_timestamp_unix: b.published_unix || null,
+    lat: null,
+    lng: null,
+    category: b.status,
+    subcategory: b.sector || null,
+    data: { ...b, title: b.organisation },
+  }));
+}
+
 export default function register(): void {
   registerSource<BreachesSnapshot>({
     name: BREACHES_SOURCE,
+    archiveSource: BREACHES_ARCHIVE_SOURCE,
     family: 'misc',
     // The feed changes a few times a day; 30 minutes is plenty.
     intervalMs: 30 * 60_000,
     fetch: fetchBreaches,
+    archiveItems: breachArchiveItems,
   });
 }
 

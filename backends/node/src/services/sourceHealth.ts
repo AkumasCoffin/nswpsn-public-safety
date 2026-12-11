@@ -74,6 +74,8 @@ const SOURCE_THRESHOLDS: Record<string, ThresholdEntry> = {
   // ~24 reports a day nationally, polled every 5 min — a quiet stretch is
   // normal, so the thresholds are about staleness of the feed, not of events.
   dorsal_reports:    { soft: 900,  hard: 2700, label: 'Dorsal Watch shark reports' },
+  // Polled every 30 min; the feed itself changes a few times a day.
+  data_breaches:     { soft: 3600, hard: 7200, label: 'IronSights data breach tracker' },
   // The rest of the registry, mostly for a readable label. Thresholds are
   // floored by the poll interval, so a slow source needs no entry of its own.
   rfs_incidents:         { soft: 600,  hard: 1800, label: 'RFS incidents' },

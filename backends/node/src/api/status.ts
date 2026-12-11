@@ -363,6 +363,7 @@ const SOURCE_LABELS: Record<string, string> = {
   adsb_aircraft: 'ADS-B aircraft',
   user_incidents: 'User reports',
   dorsal_reports: 'Dorsal Watch shark reports',
+  data_breaches: 'IronSights data breach tracker',
 };
 
 function sourceLabel(name: string): string {

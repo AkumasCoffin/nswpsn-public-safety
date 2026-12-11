@@ -1155,14 +1155,28 @@
 
       <article class="card card-wide">
         <div class="card-header">
-          <div class="card-title"><i class="fa-solid fa-user-shield"></i> Australian Data Breach Tracker</div>
-          <div class="card-tag">News</div>
+          <div class="card-title"><i class="fa-solid fa-user-shield"></i> IronSights Data Breach Tracker</div>
+          <div class="card-tag">Cyber</div>
         </div>
         <div class="card-body">
-          <p style="margin-bottom:0.6rem;">Data breaches, ransomware and extortion cases affecting Australian organisations, from the IronSights tracker. IronSights reviews each entry before it is published. The live dashboard groups them by status: confirmed by the organisation, under investigation, or claimed by a threat actor and not confirmed. AusAware is not affiliated with IronSights.</p>
-          <p><strong>Data:</strong> Organisation, status, sector, threat actor, type of breach, who was affected, IronSights' summary and the sources it cites</p>
-          <p><strong>Update Frequency:</strong> Every 30 minutes; the feed holds about the last six weeks</p>
-          <p style="margin-top:0.8rem;"><strong>Source:</strong> <a href="https://ironsights.com.au/australian-data-breach-tracker" target="_blank" rel="noopener noreferrer">IronSights Australian Data Breach Tracker</a> (public RSS feed)</p>
+          <p style="margin-bottom:0.6rem;">Data breaches, ransomware and extortion cases affecting Australian organisations. IronSights reviews each entry before publishing it. The live dashboard shows those listed in the last 48 hours, grouped by status; every listing, and each change IronSights makes to it, is kept in the incident logs.</p>
+          <p><strong>Data:</strong> Organisation, status, sector, threat actor, type of breach, who was affected, summary, cited sources</p>
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap:0.7rem; margin-top:1rem;">
+            <div style="background:rgba(255,255,255,0.03); border-radius:6px; padding:0.6rem 0.8rem;">
+              <strong style="color:#ef4444;">Confirmed</strong><br>
+              <span style="font-size:0.8rem; color:#94a3b8;">Confirmed by the organisation</span>
+            </div>
+            <div style="background:rgba(255,255,255,0.03); border-radius:6px; padding:0.6rem 0.8rem;">
+              <strong style="color:#f59e0b;">Investigating</strong><br>
+              <span style="font-size:0.8rem; color:#94a3b8;">Being looked into, not yet confirmed</span>
+            </div>
+            <div style="background:rgba(255,255,255,0.03); border-radius:6px; padding:0.6rem 0.8rem;">
+              <strong style="color:#a78bfa;">Claimed</strong><br>
+              <span style="font-size:0.8rem; color:#94a3b8;">Claimed by a threat actor, unverified</span>
+            </div>
+          </div>
+          <p style="margin-top:0.8rem; font-size:0.85rem; color:#94a3b8;">Not affiliated with IronSights. Read every 30 minutes; the feed holds about the last six weeks.</p>
+          <p style="margin-top:0.8rem;"><strong>Source:</strong> <a href="https://ironsights.com.au/australian-data-breach-tracker" target="_blank">ironsights.com.au</a></p>
         </div>
       </article>
 
@@ -1448,7 +1462,7 @@
               </ul>
             </div>
             <div>
-              <h4 style="font-size:0.85rem; color:#22c55e; margin-bottom:0.5rem;"><i class="fa-solid fa-circle" style="color:#22c55e;"></i> Periodic (~5-10 minutes)</h4>
+              <h4 style="font-size:0.85rem; color:#22c55e; margin-bottom:0.5rem;"><i class="fa-solid fa-circle" style="color:#22c55e;"></i> Periodic (~5-30 minutes)</h4>
               <ul style="margin-left:1rem; line-height:1.7; font-size:0.88rem;">
                 <li>News RSS Feeds (ABC, 9News, SMH, etc.)</li>
                 <li>Weather Conditions (Open-Meteo)</li>
@@ -1456,7 +1470,7 @@
                 <li>Beachwatch Water Quality</li>
                 <li>BeachSafe Patrol Status (SLSA)</li>
                 <li>Shark Reports (Dorsal Watch)</li>
-                <li>Data Breaches (IronSights, every 30 minutes)</li>
+                <li>Data Breaches (IronSights)</li>
               </ul>
             </div>
           </div>

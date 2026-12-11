@@ -1967,7 +1967,9 @@
         // in category, and it's the kind of report the icon should show.
         const icon = getSourceIcon(
           item.source,
-          item.source === 'dorsal' ? (data.category || item.category) : (data.fireType || item.subcategory),
+          item.source === 'dorsal' ? (data.category || item.category)
+            : item.source === 'breach' ? (data.status || item.category)
+            : (data.fireType || item.subcategory),
         );
         const sourceName = formatSourceName(item.source);
         // Title fallback chain. The backend's formatted `title` only
@@ -2129,6 +2131,15 @@
           let details = [];
           if (suburb) details.push(`<span class="lg-tint" style="--c:#f9a8d4"><i class="fas fa-location-dot"></i> ${escapeHtml(suburb)}</span>`);
           if (called) details.push(`<span class="lg-dim"><i class="fas fa-phone"></i> ${escapeHtml(called)}</span>`);
+          if (details.length) extraDetails = details.join(' · ');
+        } else if (item.source === 'breach') {
+          const [stLabel, stColor] = breachStatus(data.status || item.category);
+          extraInfo += `<span class="lg-badge" style="--badge:${stColor}">${escapeHtml(stLabel)}</span>`;
+          if (data.sector) extraInfo += `<span class="lg-badge-o" style="--badge:#c4b5fd">${escapeHtml(data.sector)}</span>`;
+          let details = [];
+          if (data.type) details.push(`<span class="lg-dim"><i class="fas fa-bug"></i> ${escapeHtml(data.type)}</span>`);
+          if (data.threat_actor && !/^unknown$/i.test(data.threat_actor)) details.push(`<span class="lg-dim"><i class="fas fa-user-secret"></i> ${escapeHtml(data.threat_actor)}</span>`);
+          if (data.affected) details.push(`<span class="lg-dim"><i class="fas fa-users"></i> ${escapeHtml(data.affected)}</span>`);
           if (details.length) extraDetails = details.join(' · ');
         } else if (item.source === 'dorsal') {
           const SHARK_CAT_LABELS = {
@@ -2390,14 +2401,35 @@
       // Show map if it has coordinates (Ausgrid's records carry them now).
       if (item.latitude && item.longitude) {
         showMapPanel(item);
+      } else if (DETAIL_ONLY_SOURCES.has(item.source)) {
+        showDetailPanel(item);
       } else {
         closeMapPanel();
       }
+    }
+
+    // The details panel without its map, for records that have no position.
+    async function showDetailPanel(item) {
+      const panel = document.getElementById('map-panel');
+      const overlay = document.getElementById('map-overlay');
+      panel.classList.add('visible');
+      if (overlay) overlay.classList.add('visible');
+      updateMapPanelHeight();
+      document.getElementById('map-container').style.display = 'none';
+      const title = panel.querySelector('.map-panel-title');
+      if (title) title.innerHTML = '<i class="fas fa-circle-info"></i> Details';
+      let detailsHtml = buildIncidentDetails(item);
+      detailsHtml += '<div id="incident-history-section" class="lg-mt16"><div style="color:#a1a5b6; font-size:11px;">Loading history...</div></div>';
+      document.getElementById('map-details').innerHTML = detailsHtml;
+      await loadIncidentHistory(item, item.source_id);
     }
     
     async function showMapPanel(item) {
       const panel = document.getElementById('map-panel');
       const overlay = document.getElementById('map-overlay');
+      document.getElementById('map-container').style.display = '';
+      const title = panel.querySelector('.map-panel-title');
+      if (title) title.innerHTML = '<i class="fas fa-map-marker-alt"></i> Incident Location';
       panel.classList.add('visible');
       if (overlay) overlay.classList.add('visible');
       
@@ -2470,7 +2502,7 @@
       // Resource Allocation Pending -> Units On Route -> On Scene; user
       // incidents get edited. Everything else (traffic, pager, outages) is
       // point-in-time and a history would just repeat one row.
-      const HISTORY_SOURCES = new Set(['rfs', 'user_incident', 'act_ambulance', 'nt_fire', 'qld_fire', 'qld_warning', 'vic_emergency', 'wa_incident', 'wa_warning', 'sa_cfs', 'sa_mfs']);
+      const HISTORY_SOURCES = new Set(['rfs', 'user_incident', 'act_ambulance', 'breach', 'nt_fire', 'qld_fire', 'qld_warning', 'vic_emergency', 'wa_incident', 'wa_warning', 'sa_cfs', 'sa_mfs']);
       if (!HISTORY_SOURCES.has(item.source)) {
         historySection.innerHTML = '';
         return;
@@ -2553,6 +2585,9 @@
           sa_cfs: (d, r) => [d.status ?? r.status, d.alertLevel ?? r.category, d.resources, d.aircraft].join('|'),
           sa_mfs: (d, r) => [d.status ?? r.status, d.alertLevel ?? r.category].join('|'),
           user_incident: (d, r) => [d.status ?? r.status, d.category ?? r.category, d.description, d.title].join('|'),
+          // A breach is written only when IronSights edits it, so every
+          // field it lists counts.
+          breach: (d) => BREACH_FIELDS.map(([k]) => d[k] ?? '').join('|'),
         };
         const signature = TRACKED[item.source] || ((d, r) => JSON.stringify(d ?? r));
         const changes = [];
@@ -2641,6 +2676,23 @@
               html += `<div style="color:#94a3b8; font-size:10px; margin-top:4px;"><i class="fas fa-sync-alt" style="margin-right:3px;"></i>${escapeHtml(who)} updated: ${escapeHtml(updated)}</div>`;
             }
             
+            html += `</div>`;
+          } else if (item.source === 'breach') {
+            // What this version said, and which fields the next one changed.
+            const newer = changes[idx] && changes[idx].data ? changes[idx].data : {};
+            const changed = BREACH_FIELDS.filter(([k]) => (snapData[k] ?? '') !== (newer[k] ?? '')).map(([, label]) => label);
+            const [stLabel, stColor] = breachStatus(snapData.status || snapshot.category);
+            html += `<div class="lg-update" style="--c:${stColor}">
+              <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+                <span class="lg-meta-10"><i class="far fa-clock" style="margin-right:3px;"></i>${escapeHtml(lgUpdateTime(snapshot, timeStr))}</span>
+              </div>
+              <div class="lg-chips spaced">
+                <span style="background:${stColor}; color:#fff; font-size:9px; padding:2px 6px; border-radius:3px; font-weight:600;">${escapeHtml(stLabel)}</span>`;
+            if (snapData.type) html += `<span style="background:rgba(167,139,250,0.2); color:#c4b5fd; font-size:9px; padding:2px 6px; border-radius:3px;">${escapeHtml(snapData.type)}</span>`;
+            html += `</div>`;
+            if (snapData.affected) html += `<div style="color:#94a3b8; font-size:10px; margin-top:4px;"><i class="fas fa-users" style="margin-right:3px;"></i>${escapeHtml(snapData.affected)}</div>`;
+            if (snapData.summary) html += `<div class="lg-t10" style="margin-top:4px; line-height:1.45; color:#cbd5e1;">${escapeHtml(snapData.summary)}</div>`;
+            if (changed.length) html += `<div style="color:#94a3b8; font-size:10px; margin-top:4px;"><i class="fas fa-pen" style="margin-right:3px;"></i>Changed after this: ${escapeHtml(changed.join(', '))}</div>`;
             html += `</div>`;
           } else if (item.source === 'act_ambulance') {
             // The whole point of an ambulance timeline is the response
@@ -3330,7 +3382,8 @@
         'traffic_alpine': 'Alpine',
         'traffic_lga': 'Council Roads',
         'traffic_works': 'Roadwork & Works',
-        'dorsal': 'Shark Reports'
+        'dorsal': 'Shark Reports',
+        'breach': 'Data Breaches'
       };
       return names[source] || source;
     }
@@ -3413,7 +3466,8 @@
         'traffic_alpine': { primary: '#7dd3fc', secondary: '#bae6fd' },
         'traffic_lga': { primary: '#a3e635', secondary: '#bef264' },
         'traffic_works': { primary: '#fb923c', secondary: '#fdba74' },
-        'dorsal': { primary: '#2dd4bf', secondary: '#5eead4' }
+        'dorsal': { primary: '#2dd4bf', secondary: '#5eead4' },
+        'breach': { primary: '#a78bfa', secondary: '#c4b5fd' }
       };
       return colors[source] || { primary: '#64748b', secondary: '#94a3b8' };
     }
@@ -3591,6 +3645,11 @@
           catLabel = 'Warning Type';
           typeLabel = 'Severity';
           typeValue = item.severity || '';
+        } else if (source === 'breach') {
+          catLabel = 'Status';
+          catValue = breachStatus(data.status || item.category)[0];
+          typeLabel = 'Sector';
+          typeValue = data.sector || item.subcategory || '';
         }
         
         if (catValue || typeValue) {
@@ -3660,7 +3719,31 @@
       }
       
       // Source-specific extra details
-      if (source === 'rfs') {
+      if (source === 'breach') {
+        const fields = [];
+        if (data.type) fields.push(['Type', data.type]);
+        if (data.threat_actor) fields.push(['Threat actor', data.threat_actor]);
+        if (data.affected) fields.push(['Affected', data.affected]);
+        if (data.published) fields.push(['Listed', new Date(data.published).toLocaleDateString([], { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' })]);
+        if (data.sources) fields.push(['Sources', data.sources]);
+        if (fields.length) {
+          html += `<div class="lg-mb8">
+            <div style="color:#a78bfa; font-weight:600; font-size:9px; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:4px;"><i class="fas fa-info-circle"></i>Details</div>
+            <div class="lg-grid2">`;
+          fields.forEach(([label, value]) => {
+            html += `<div class="lg-meta">${escapeHtml(label)}:</div><div class="lg-t10">${escapeHtml(value)}</div>`;
+          });
+          html += `</div></div>`;
+        }
+        if (data.summary) {
+          html += `<div class="lg-mb8">
+            <div class="lg-kv-k" style="--c:#a78bfa"><i class="fas fa-align-left" style="margin-right:4px;"></i>Summary</div>
+            <div class="lg-t11" style="line-height:1.5;">${escapeHtml(data.summary)}</div>
+          </div>`;
+        }
+        const link = /^https:\/\//.test(data.link || '') ? data.link : 'https://ironsights.com.au/australian-data-breach-tracker';
+        html += `<div class="lg-mb8 lg-t10"><a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" style="color:#c4b5fd;">IronSights <i class="fas fa-arrow-up-right-from-square"></i></a> <span class="lg-dim">· AusAware is not affiliated with IronSights.</span></div>`;
+      } else if (source === 'rfs') {
         // RFS extra details
         const extraFields = [];
         if (data.COUNCIL_AREA) extraFields.push(['Council', data.COUNCIL_AREA]);
@@ -3847,6 +3930,27 @@
       return html;
     }
     
+    // IronSights data breaches (source `breach`). The status is IronSights':
+    // confirmed by the organisation, being investigated, or only claimed by a
+    // threat actor. A status the feed adds later shows as written, in grey.
+    const BREACH_STATUS = {
+      confirmed: ['Confirmed', '#ef4444'],
+      investigating: ['Investigating', '#f59e0b'],
+      claimed: ['Claimed', '#a78bfa'],
+    };
+    function breachStatus(s) {
+      const k = String(s || '').toLowerCase();
+      return BREACH_STATUS[k] || [k ? k.charAt(0).toUpperCase() + k.slice(1) : 'Unknown', '#94a3b8'];
+    }
+    // The fields a breach version is compared on, with their labels.
+    const BREACH_FIELDS = [
+      ['status', 'Status'], ['organisation', 'Organisation'], ['sector', 'Sector'], ['type', 'Type'],
+      ['threat_actor', 'Threat actor'], ['affected', 'Affected'], ['summary', 'Summary'], ['sources', 'Sources'], ['link', 'Link'],
+    ];
+    // Sources whose records have no position but still open the details panel
+    // (without its map), so their history can be read.
+    const DETAIL_ONLY_SOURCES = new Set(['breach']);
+
     function getSourceIcon(source, subcategory) {
       // Fire feeds: the icon says WHAT is burning/happening, from the shared
       // type vocabulary (fire-vocab.js) both pages draw on — it has no
@@ -3861,6 +3965,10 @@
       // bite and a receiver ping are the same animal and very different
       // events. `subcategory` here is the report category, passed by the
       // caller instead of the species it normally sends.
+      if (source === 'breach') {
+        return `<i class="fa-solid fa-user-shield" style="color:${breachStatus(subcategory)[1]}"></i>`;
+      }
+
       if (source === 'dorsal') {
         const sharkIcons = {
           incident: ['fa-triangle-exclamation', '#ef4444'],

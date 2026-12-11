@@ -304,11 +304,16 @@ report on day eight. The map asks for `?hours=168` explicitly.
   Chromium still boots and serves last-good JSON.
 - **News RSS** — `src/sources/news.ts`.
 - **Data breaches** — `src/sources/breaches.ts` polls the IronSights Australian
-  Data Breach Tracker RSS every 30 minutes (registry source `data_breaches`,
-  not archived) and `/api/breaches` serves it to the live page, grouped there
-  by status (confirmed, investigating, claimed). A site route like the news:
-  not on `/api/v1/`, no scope. Kill switch: `BREACHES_DISABLED=true` serves
-  an empty snapshot.
+  Data Breach Tracker RSS every 30 minutes (registry source `data_breaches`)
+  and `/api/breaches` serves it to the live page, which asks for
+  `?hours=48` and groups by status (confirmed, investigating, claimed). A site
+  route like the news: not on `/api/v1/`, no scope. Every listing is archived
+  as source `breach` in `archive_misc` (one row per breach uuid, no position);
+  the writer's data-hash dedup means a row is written when a breach first
+  appears and again each time IronSights edits it, and `/logs` shows those
+  versions as the breach's Previous Updates (provider IronSights, type Data
+  Breaches). `breach` is in no API key's history scope. Kill switch:
+  `BREACHES_DISABLED=true` serves an empty snapshot.
 - **What3Words** (`src/api/w3w.ts`), **boundaries**, **agency reference data**.
 
 ## Routes
