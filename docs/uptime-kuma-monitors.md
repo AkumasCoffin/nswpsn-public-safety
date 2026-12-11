@@ -91,7 +91,7 @@ the same warning. A rollup is available too: `summary.sources_total`,
 
 **The `ausgrid` key can be switched off.** The two Ausgrid sources (`ausgrid`,
 `ausgrid_stats`) register by default. With `AUSGRID_DISABLED=true`
-(`backends/node/src/sources/ausgrid.ts:353`) they do not register at all, and
+(`backends/node/src/sources/ausgrid.ts:359`) they do not register at all, and
 an expression pointing at `checks.sources.ausgrid.ok` does not resolve against
 the live payload.
 
@@ -123,7 +123,7 @@ the live payload.
 
 - **Per-source thresholds are derived, not configured.** Each source's
   `soft_threshold_secs` and `hard_threshold_secs` are computed inline from its
-  registry cadence at `backends/node/src/api/status.ts:380-383` — soft is the
+  registry cadence at `backends/node/src/api/status.ts:391-392` — soft is the
   cadence, hard is twice it. `SOURCE_THRESHOLDS` in
   `backends/node/src/services/sourceHealth.ts` is a different and older table,
   read only by the admin dashboard (`src/api/dashboard.ts:85`); `status.ts`

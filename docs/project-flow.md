@@ -28,11 +28,11 @@ Public Safety Network — it is not the network.
 
 1. **Feeder nodes** — physical receivers at volunteer sites around the state,
    each a small Linux box with an SDR dongle. Three kinds today: `radio`
-   (P25 voice), `pager` (POCSAG/FLEX pagers), `adsb` (aircraft transponders).
+   (P25 voice), `pager` (POCSAG pagers), `adsb` (aircraft transponders).
    Each kind is a separate Go module under `feeder-nodes/<kind>/`.
 2. **Backend** — Node.js + TypeScript (Hono) under `backends/node/`. Hosts
    the ingest endpoints, the public API, the poller for external sources,
-   the WebSocket hub for live nodes, and a 142-migration PostgreSQL schema.
+   the WebSocket hub for live nodes, and a 143-migration PostgreSQL schema.
    Runs as pm2 app `api-node` in prod.
 3. **Frontend** — static HTML/JS at the repo root (`index.html`, `map.html`,
    `live.html`, `wire.html`, etc.). Served by Apache from the repo webroot;
@@ -110,51 +110,54 @@ subscribed — a Discord embed.
 2. **sdrtrunk-vce** (the AkumasCoffin fork, `feature/node-control` branch)
    runs under the agent as a supervised sub-process. It decodes P25 control
    channels, follows voice grants to voice channels, and produces an audio
-   recording + metadata per call.
-3. **rdio-scanner** (operator's AkumasCoffin fork, same reason) runs on the
-   node too. sdrtrunk-vce pushes each finished call into local rdio.
-4. **The agent relays the call upstream** to the backend by forwarding
-   rdio's own downstream API push to `api.forcequit.xyz/api/scanner-ingest`.
-   Auth is form-field (an api-key) because rdio's downstream sender cannot
-   set custom headers.
-   - Route: `backends/node/src/api/scanner-ingest.ts`.
-   - Request classified as `rdio` in the access log by path, not UA.
-5. **The backend accepts the reception.** It:
-   - Validates against the unified talkgroup catalog (`services/talkgroupCatalog.ts`).
-   - Forwards to the central rdio-scanner so the browser call player has a
-     canonical record (central rdio is downstream to the backend;
-     `services/rdio.ts` treats its DB as read-only after that).
-   - Writes a row into `node_radio_events` (partitioned daily,
-     migration `135_nre_partition.sql`).
-   - Bumps hourly rollups: per-talkgroup, per-unit, per-site
-     (`services/nodeHourlyRollup.ts`).
-   - Updates `LiveStore` so the call appears on `live.html`
-     (`services/nodeLive.ts` + `services/nodeCallWindow.ts`).
-6. **Over the WebSocket hub.** Each live-connected node agent and each
-   connected browser on `live.html` gets a push: receptions, state changes,
-   site surveys. Hub lives at
-   `backends/node/src/services/nodes/hub.ts`, route
-   `api/node-ws.ts`.
+   recording + metadata per transmission.
+3. **rdio-scanner** (operator's AkumasCoffin fork) runs on the node too,
+   bound to `127.0.0.1:17391`. sdrtrunk-vce pushes each finished recording
+   into local rdio.
+4. **The agent relays the audio upstream.** The local rdio has exactly one
+   downstream, the agent's own loopback relay listener; the agent forwards
+   each upload to `POST /api/node-ingest/call-upload` with its node token
+   (`X-Node-Token`). `/api/scanner-ingest` is a different door, for
+   contributors running their own rdio without a node (see
+   [`scanner-feed-setup.md`](scanner-feed-setup.md)).
+5. **The activity feed is shipped separately.** `internal/activityship` polls
+   sdrtrunk-vce's `/activity/events` every few seconds and posts it to
+   `POST /api/node-ingest/activity`. This is what writes
+   `node_radio_events` (partitioned daily, migrations `130`–`136`), including
+   encrypted traffic that has no audio. The backend also:
+   - checks talkgroups against the unified catalogue
+     (`services/talkgroupCatalog.ts`);
+   - forwards the audio upload to the central rdio-scanner with
+     `RDIO_INTERNAL_API_KEY`, so the listening interface has a canonical
+     record (the backend never writes to the rdio database; it only reads it);
+   - bumps hourly rollups per talkgroup, unit and site
+     (`services/nodeHourlyRollup.ts`);
+   - updates the in-memory live window (`services/nodeLive.ts`,
+     `services/nodeCallWindow.ts`).
+6. **Pages poll; only nodes and staff hold sockets.** The WebSocket hub
+   (`services/nodes/hub.ts`, `api/node-ws.ts`) has two paths:
+   `/api/node-ws/agent` for node agents (control, status, commands) and
+   `/api/node-ws/staff` for staff views. Public pages, `/live` included, poll
+   the REST API.
 7. **Patches are applied.** Two sources:
    - `rdioScannerPatches` — operator-configured, ranked, stable.
    - `rdioScannerCalls.patches` — per-call automatic patches, unordered.
    Grouping on Live and Logs reads the first; both are honoured in the
    Logs view. "OTA" is a *talker alias* on a RID, **not** a patch.
    (`services/rdioPatches.ts`; backend is read-only on the rdio DB.)
-8. **Transcription.** If the operator has transcription enabled on rdio,
-   rdio calls back out through its plugin to `api/whisper/v1/` on the
-   backend. The backend's `services/whisperRouter.ts` picks a healthy
-   whisper host (pc, vm) and forwards; the transcript lands back in the
-   call row. WSL whisper dies without a held handle; quarantine logic
+8. **Transcription.** The central rdio's `transcripts` plugin sends audio to
+   `api/whisper/v1/` on the backend. `services/whisperRouter.ts` picks a
+   healthy whisper host (pc, vm) and forwards; the transcript is stored in the
+   plugin's own table, `plugin_transcripts_calls`, in the rdio database. WSL whisper dies without a held handle; quarantine logic
    covers probe-passing-work-failing hosts.
 9. **The call never becomes a map pin.** Voice is not location data.
    Receptions produce *counts* and *sites* on Live, Logs, and the public
    dashboard; they don't put icons on the map. Compare with the pager flow
    below, where a message with an address does.
-10. **Discord alerts.** `services/rdioIncidentAlerts.ts` watches for
-    receptions on alert-enabled talkgroups. On a match the bot gets
-    notified via its poll of backend state; `discord-bot/alert_poller.py`
-    pushes the embed into each subscribed channel.
+10. **Push alerts.** `services/rdioIncidentAlerts.ts` watches transcribed
+    receptions on alert talkgroups; a burst becomes a single **ntfy** push to
+    `NTFY_TOPIC`. This is not a Discord path: the bot does not alert on radio
+    receptions.
 
 ---
 
@@ -172,19 +175,22 @@ single process end-to-end.
    ceiling; healthy dongles settle in ~30 s. Measured ppm is applied to
    `rtl_fm` when readers start. The staff "Recheck SDRs" button on the
    Nodes tab triggers a rescan + re-measure.
-3. **multimon-ng decodes POCSAG and FLEX** out of the rtl_fm audio stream.
-   Readers are written as `.sh` scripts in `/var/lib/nswpsn-node/readers/`
-   (`internal/reader/reader.go` + templates).
-4. **Decoded pages flow to the agent** over the local relay listener
-   (`127.0.0.1:17390`), where the agent parses capcode, address, incident
-   type, call type, agency inference (`internal/parse/`).
-5. **The agent posts to the backend** via the relay HTTP path. Backend
-   route: `backends/node/src/api/pager.ts` (and Pagermon-poll flows in
-   `src/services/pagerFilter.ts`). Creds for Pagermon stay server-side —
-   they are never fanned to agents.
-6. **Backend writes the page** into the pager tables and, for pages with
-   a parseable address or FRINC tag, pins the map. FRINC and other
-   log-only tags go to Logs, not the map (`services/pagerFilter.ts`).
+3. **multimon-ng decodes POCSAG** (512, 1200 and 2400 baud; no FLEX) out of
+   the rtl_fm audio stream. `internal/reader` renders one `reader.sh` per
+   dongle from embedded templates: `rtl_fm → multimon-ng → curl`.
+4. **Decoded pages flow to the agent** over its loopback relay listener
+   (`127.0.0.1:17390`). The agent does **no parsing**: it queues the raw
+   lines and forwards them.
+5. **The agent posts to the backend** at `POST /api/node-ingest/pager-upload`
+   with its node token. The backend forwards into the self-hosted Pagermon
+   (`PAGERMON_INGEST_URL`, per-state variants), substituting the Pagermon key
+   itself; those credentials never reach a node.
+6. **The map reads Pagermon back.** `sources/pager.ts` polls Pagermon,
+   filters (`services/pagerFilter.ts`), extracts coordinates that are
+   already in the message body (`parsePagerCoords`, range-checked against
+   Australia) and archives each page. `/api/pager/hits` (and
+   `/api/v1/pager/hits`) serves them; a page with no usable coordinates is in
+   Logs but not on the map.
 7. **Discord fan-out** by capcode subscription. `alert_poller.py` pulls
    recent pages, matches against each server's `/pager` subscriptions,
    and posts embeds. The bot deletes member screenshots from report
@@ -199,7 +205,9 @@ single process end-to-end.
    aircraft overhead.
 2. **dump1090-fa** runs under the adsb agent as a supervised process.
    Produces position + velocity + hex + callsign per aircraft.
-3. **Agent relays positions** to the backend over the WebSocket hub.
+3. **Agent uploads snapshots** to `POST /api/node-ingest/adsb-upload` over
+   HTTPS every 2 seconds (each upload a complete restatement of what the
+   decoder sees). The WebSocket is for control and status only.
 4. **Backend fan-in** at `services/nodes/adsbNodeStore.ts`: multiple nodes
    covering the same aircraft are deduped (same hex, close times).
 5. **Postgres writes:**
@@ -209,13 +217,14 @@ single process end-to-end.
    - Coverage grid updated (`adsb_coverage`, migration `104`).
    - Lightcone (3D coverage with terrain LOS and antenna height, migration
      `142`): `services/nodes/adsbLightcone.ts`. Empty until data accrues.
-6. **Live snapshot** in `services/nodes/adsbNodeView.ts` drives `live.html`
-   and `adsb-radar.js`.
+6. **Staff and owner views** are shaped in `services/nodes/adsbNodeView.ts`
+   and drawn by `adsb-radar.js` and `adsb-lightcone.js` on `/feeder` and
+   `/staff`.
 7. **Upstream sharing.** FlyItalyADSB is a 5th gateway (key-gated,
    1 req/12 s over NSW quadrants, CC BY-SA credit). Daily globe_history
    gap-fill (`adsbGlobeHistory.ts`, 139 series).
 8. **Public reads.**
-   - `/api/v1/adsb/info?hex=…` returns public airframe + route from
+   - `/api/v1/adsb/info/{hex}` returns public airframe + route from
      adsbdb (owner decision — public), with airport-data as photo
      backup.
    - `/api/adsb/…` is the live snapshot path.
@@ -287,8 +296,9 @@ Each source implements the registration pattern in
    (bump `?v=N` whenever that module changes), `map-weather-module.js`,
    `fire-vocab.js`, `fleet-vocab.js`, `livetraffic-vocab.js`, plus
    Leaflet.
-3. **Session.** `api-session.js` resolves session state. The browser's
-   session token is a cookie set by the backend's `/api/session/*`.
+3. **Session.** `api-session.js` asks `POST /api/session/token` for a
+   short-lived **browser session token** (`bt1.…`), keeps it in
+   `sessionStorage` and sends it on API calls. It is not a cookie.
 4. **API fan-out.** Map calls:
    - `/api/v1/fires` (unified, replaces per-state).
    - `/api/v1/outages` (unified).
@@ -298,10 +308,9 @@ Each source implements the registration pattern in
 5. **Rendering.** Each dataset is drawn as a Leaflet layer; the pin
    colour encodes **state** (alert level / status), the icon encodes
    **category**. No glow effects.
-6. **Live updates.** On dashboards that need push, the browser opens a
-   WebSocket to `/api/node-ws/browser` (sibling of the node ws) and
-   receives live calls and ADS-B positions. `live.html` is the primary
-   consumer.
+6. **Updates are polled.** Public pages poll the REST API on per-source
+   intervals (`live.js` keeps a table of them, 2–15 minutes). There is no
+   browser WebSocket; the hub serves only node agents and staff views.
 7. **Localstorage.** Mostly session + idle-guard timers + remembered
    filter state. No sensitive data.
 
@@ -327,14 +336,18 @@ Each source implements the registration pattern in
 5. **Bug-report / suggestion intake.** The report has a public status on
    a Discord board (status changes relayed by the backend); tickets stay
    private. Staff link a report to a ticket for a thread. Discord
-   intake *deletes* the member's message and the bot reposts signed
-   (`services/botActionSign.ts`).
+   intake files each message as a signed `POST /api/discord/feedback`
+   (HMAC with `BOT_ACTION_SIGNING_SECRET`, verified by
+   `services/auth/botSigned.ts`) and then deletes the member's message.
 
 ### 7.2 Inbound (report + feedback)
 
 1. Member messages into the bug-report or suggestion channel.
 2. Bot removes the member's message.
-3. Bot re-posts signed, attaches screenshots (`services/incidentImages.ts`).
+3. Bot files it to the backend (signed) and re-posts any screenshots on the
+   board post, since the member's own attachments go with the deleted
+   message. (`services/incidentImages.ts` is unrelated: it stores photos
+   attached to map incidents.)
 4. Status updates on the public board flow through the backend →
    bot write-back.
 
@@ -342,29 +355,33 @@ Each source implements the registration pattern in
 
 ## 8. Flow: node enrol + auto-update
 
-1. **Operator mints an enrol code** on `staff.html` under Nodes
-   (owner/staff-only; `requireRole(canManageNodes)`).
-2. **New node installer** is handed the enrol code and server URL
-   (`api.forcequit.xyz`). The installer writes `/etc/nswpsn-node.toml`,
-   downloads the correct agent binary, and starts the systemd service.
-3. **Agent boots and enrols.** `cmd/nodeagent/main.go:288` does
-   `enrol.Exchange(...)`. Backend route: `api/node-enrol.ts`. The
-   exchange burns the code and issues a per-node token; the node writes
-   it to `/var/lib/nswpsn-node/token`.
+1. **A node row exists for a contributor** (`radio_contributor` role), and
+   they open `/feeder`.
+2. **They download an installer** for that node:
+   `POST /api/feeder/download/{linux,windows}` (`api/feeder.ts`,
+   `serveInstaller`, Supabase JWT, ownership-checked). The backend mints a
+   single-use **enrolment code** for the node and bakes it into a generated
+   script (bash, or PowerShell for a Windows radio node). The script fetches
+   the agent from the site's `/downloads`, writes
+   `/etc/nswpsn-node/agent.yaml` with the `enrol_code`, and installs the
+   service.
+3. **Agent boots and enrols.** `cmd/nodeagent/main.go:287` calls
+   `enrol.Exchange(...)` against `POST /api/node-enrol`. The exchange burns
+   the code and issues a per-node token, which the agent writes back into
+   `agent.yaml` (with its install id).
 4. **WebSocket connect.** Agent opens
    `wss://api.forcequit.xyz/api/node-ws/agent`, says hello with its
    token + version, gets a `helloAck` with `updateAvailable`.
-5. **Manifest fetch.** Agent hits
-   `https://ausaware.forcequit.xyz/downloads/node-versions.json` (via
-   `api/node-updates/manifest`, kind-aware remap). The backend hashes the
+5. **Manifest fetch.** Agent calls `GET /api/node-updates/manifest` with its
+   node token (kind-aware: a pager node is served `pager-agent` as its
+   `agent`, and so on). The backend hashes the
    binary at serve time rather than carrying the sha256 in the manifest
    for agent binaries (sdrtrunk and rdio keep their sha256 because they
    come from GitHub releases).
 6. **Agent self-update IS armed.** The agent compares its own version
    to the manifest's `agent.version` and, on a higher value, downloads,
    verifies, swaps in place, re-execs. Documented in each component's
-   per-node doc. (A separate memory note once said self-update was
-   disarmed; that is out of date — reality is armed.)
+   per-node doc.
 7. **Deploy cadence.** Bumping `node-versions.json` on dev-beta → push
    → owner deploys → file served → agents pick up on next check.
    Nothing automatic between push and deploy.
@@ -373,9 +390,8 @@ Each source implements the registration pattern in
 
 ## 9. Flow: deploy
 
-1. **Change is committed to `dev-beta`.** Never `main` directly. Memory
-   rule: `feedback_dev_beta_workflow` — merge to main only on explicit
-   user request.
+1. **Change is committed to `dev-beta`.** Never `main` directly; only the
+   owner merges to `main`, at release.
 2. **Push to GitHub.** `git push origin dev-beta`.
 3. **The user (owner) deploys.** `deploy.sh` runs on the prod web host:
    - `git checkout package-lock.json` before pull (lockfile is reset
@@ -394,19 +410,22 @@ Each source implements the registration pattern in
 
 ## 10. Flow: auth classes
 
-Three live auth classes, picked by caller:
+Four credentials get through the gate (`services/auth/apiKey.ts`):
 
-| Class | Carrier | Where it applies | Where the key lives |
-|-------|---------|-------------------|---------------------|
-| Browser session | cookie `aa_session` | the website | minted on login, Supabase-verified |
-| DB API key | `Authorization: Bearer …` | CLI + bot + rdio + nodes | `api_keys` table, plaintext once at mint, user-approved per application |
-| Static key | form field / query | legacy rdio downstream + bot | env-config, single per role |
+| Class | Carrier | Who holds it |
+|-------|---------|--------------|
+| Supabase JWT | `Authorization: Bearer <jwt>` | a signed-in person; roles are checked on top for privileged routes |
+| Browser session token | `bt1.…`, minted by `POST /api/session/token`, kept in `sessionStorage` | any first-party page. Bound to the requesting address and User-Agent and needs a first-party `Origin`/`Referer`; a copied token fails |
+| Named API key | `ak_…` via `Authorization: Bearer` or `X-API-Key` | a person's key from the `api_keys` table. Refused when a browser `Origin` is present; reads only its scopes |
+| Static site key | `NSWPSN_API_KEY` via Bearer, `X-API-Key` or `?api_key=` | server-side callers only (Discord bot, rdio's transcripts plugin). No longer handed to browsers |
 
-Keys are **requested by users**, **approved by owner or staff** on
-`staff.html` (`/api-keys`), minted plaintext once by the user.
+Node agents use their own `X-Node-Token`, and rdio-facing ingest routes use
+their own keys (`SCANNER_INGEST_KEY`, form fields), outside this gate.
 
-- Browser sessions are refused on DB API keys (Origin-locked).
-- DB API keys are refused with an `Origin` header (CLI-only).
+Named keys are **requested by users** from their profile, **approved by
+owner or staff** on `staff.html` (Moderation → API keys), then generated
+once by the user.
+
 - No Turnstile.
 - Privileged backend endpoints also check Supabase JWT + role
   (`services/auth/supabaseJwt.ts`). The `.env` must set
@@ -423,16 +442,24 @@ Data storage split:
 
 ## 11. Flow: scanner feed
 
-- Live scanner feed lands via `api.forcequit.xyz/api/scanner-ingest`.
-- A **working feed** logs nothing, relays under the BACKEND NODE LAYER
-  key, and 404s on the frontend origin.
-- "Is it up?" is answered by `nodes.last_seen_at`, not an ingest log.
+- A contributor's own rdio-scanner forwards to
+  `api.forcequit.xyz/api/scanner-ingest` as a downstream, authenticated with
+  `SCANNER_INGEST_KEY`. With that variable unset the route answers 404.
+- The backend shifts timestamps by `SCANNER_TIME_OFFSET_MS` and forwards to
+  the central rdio with `RDIO_INTERNAL_API_KEY`. Transcripts from the
+  contributor's own transcripts plugin are relayed the same way
+  (`/api/call-transcript`).
+- A working feed logs nothing unless `SCANNER_INGEST_DIAG` is on. "Is it
+  up?" is answered by its `scanner-<hash>` row's `nodes.last_seen_at`, not an
+  ingest log. See [`scanner-feed-setup.md`](scanner-feed-setup.md).
 
 ---
 
 ## 12. Flow: hourly summary
 
-- `/api/summaries/hourly` is a Gemini-generated hourly summary.
+- `services/llm.ts` generates a Gemini hourly summary into
+  `rdio_summaries`; `/api/summaries/latest` (and `/api/v1/…`) serves the
+  newest. See [`components/transcription.md`](components/transcription.md).
 - Backend prefetches at **HH:55** so Gemini's response is in-hand before
   the on-the-hour release.
 - The last ~5 minutes of each hour are deliberately missing from the
@@ -448,9 +475,10 @@ Two tracks:
   Status changes are relayed only. The member's inbound message is
   deleted after the bot copies it into the report.
 - **Tickets** — private, staff-only. Staff may link a report to a
-  ticket to attach a thread. Bot writes are *signed*
-  (`services/botActionSign.ts`) so the audit trail distinguishes
-  bot-origin from human-origin.
+  ticket to attach a thread. The bot's filings are HMAC-signed
+  (`BOT_ACTION_SIGNING_SECRET`; `services/auth/botSigned.ts` verifies), and
+  so are the dashboard's queued bot actions in the other direction
+  (`services/botActionSign.ts`), so neither side acts on an unsigned row.
 
 ---
 
@@ -472,7 +500,9 @@ On `staff.html`:
   Requests → Data changes (`services/agencyData.ts`, migration 048).
 - **The Wire** — `media_feeder` role authors articles; phase-1 built
   on dev-beta. Video is phase 1.5 (R2 hosting).
-- **Bot actions** — a signed bot action is auditable as bot-origin.
+- **Bot actions** — the dashboard queues actions for the bot in
+  `pending_bot_actions`, HMAC-signed so the bot refuses anything the backend
+  did not write.
 
 ---
 
@@ -490,8 +520,9 @@ On `staff.html`:
 
 ## 16. Flow: data history + archive
 
-- Cold storage in Postgres with partitions by day
-  (`services/archiveExtract.ts`, `archiveLatestBackfill.ts`,
+- Archive families (`archive_rfs`, `archive_traffic`, `archive_power`,
+  `archive_misc`, …) in Postgres, range-partitioned by month on
+  `fetched_at` (migration `002`), append-only (`services/archiveExtract.ts`, `archiveLatestBackfill.ts`,
   `archiveLatestDimsBackfill.ts`, `archiveLatestRecompute.ts`).
 - Public reads through `/api/v1/history`.
 - `node_radio_events` partitioning (deploy 1: `135_nre_partition.sql`,

@@ -222,10 +222,11 @@ rdio-scanner's database — not by AusAware. The backend reads that database
 
 - `/api/rdio/calls/:id` — one reception by id, with system, talkgroup and unit
   labels resolved (`src/api/transcripts.ts:164`). **No page in this repo calls
-  it.** It is not public-exempt — `requireApiKey` does gate it — but the gate is
-  the shared site key, which the browser is handed by `/api/config` by design,
-  so anyone who reads it out of page source can call this route with a numeric
-  id. It 503s unless `RDIO_DATABASE_URL` is set. Whether it should stay
+  it.** It is not public-exempt — `requireApiKey` does gate it — but it
+  declares no scope, so the credentials that pass are a browser session token,
+  a Supabase JWT or the static server key, not a named API key. A session
+  token is minted for any visitor to a first-party page, so in practice anyone
+  with a browser on the site can call this route with a numeric id. It 503s unless `RDIO_DATABASE_URL` is set. Whether it should stay
   reachable is under review; do not build anything new on it;
 - the **hourly summaries** (`src/services/llm.ts`, Gemini, prompt in
   `backends/prompts/rdio_hourly.txt`), surfaced at `/api/summaries/latest` and
@@ -251,7 +252,7 @@ the query first.
 ## The plugin side
 
 The transcripts plugin lives in `AkumasCoffin/rdio-scanner-plugins`
-(`plugins/transcripts`) — version `1.0.12`, `minServerVersion`
+(`plugins/transcripts`) — version `1.0.15`, `minServerVersion`
 `6.14.0-beta.1`. It offers Groq, OpenAI and **self-hosted Whisper**; the
 self-hosted option is the one pointed at this backend. Each provider keeps its own
 base URL, key and model, and the server appends `/audio/transcriptions` itself —

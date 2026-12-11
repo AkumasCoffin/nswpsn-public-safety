@@ -442,11 +442,13 @@ deploy to the live pager fleet. Details:
   comma-separated number pair anywhere in the body, so it archives and appears
   in `/logs` with no pin — `lat`/`lon` are nullable in
   `backends/node/src/sources/pager.ts` precisely so that distinction survives.
-  But the parser's fallback pattern treats *any* bare comma-separated number
-  pair in the body as coordinates, bracketed or not, with no range check on
-  the result — a unit number next to a street number can parse as a
-  coordinate and get a pin. A page without real coordinates is not guaranteed
-  to be mapless.
+  The parser's fallback pattern treats *any* bare comma-separated number pair
+  in the body as coordinates, bracketed or not, so every result is checked
+  against the Australian bounding box (`inAuBbox`) and dropped if it falls
+  outside. That rejects most made-up pairs (a unit number next to a street
+  number), but a pair that happens to land inside Australia would still get a
+  pin, so a page without real coordinates is not strictly guaranteed to be
+  mapless.
 - Linux only.
 
 ## See also

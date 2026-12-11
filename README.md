@@ -67,7 +67,7 @@ Read these before you read the feature list. They are not temporary.
 | Pager node | Go 1.26 | `feeder-nodes/pager-node` | `cmd/nodeagent/main.go` |
 | Aircraft node | Go 1.26 | `feeder-nodes/aircraft-node` | `cmd/nodeagent/main.go` |
 | Wire link-unfurl worker | Cloudflare Worker, vanilla JS | `workers/wire-embed` | `worker.js` |
-| Database | PostgreSQL, 142 numbered migrations | `backends/node/src/db/migrations` | run by `src/db/migrate.ts` |
+| Database | PostgreSQL, 143 numbered migrations | `backends/node/src/db/migrations` | run by `src/db/migrate.ts` |
 
 The repo root **is** the webroot. `.htaccess` serves it, gives clean URLs
 (`/live` for `/live.html`), and blocks `backends/`, `discord-bot/`, `workers/`,
@@ -92,6 +92,8 @@ wrong.
 | `/data-sources` | What is being ingested, and from where |
 | `/agency` | Reference pages for Fire & Rescue NSW, NSW Rural Fire Service, NSW Ambulance and aviation callsigns |
 | `/feeder` | Run a receiver node — enrolment and installer download |
+| `/api-docs` | The API reference for a signed-in person's API keys |
+| `/qr` | A full-screen QR code for the site, for posters and screens |
 | `/dashboard` | Discord-OAuth management UI for the bot's alert presets |
 | `/staff` | Role-gated operations surface: nodes, receptions, decode health, coverage |
 
@@ -123,7 +125,9 @@ source_registry. Feature flags (e.g. `AUSGRID_DISABLED`) can drop entries.
 | NASA FIRMS | Satellite fire hotspots | 15m |
 | Aviation cameras | Camera stills | 5m |
 | Weather / rain radar | Current conditions, radar frames | 5m–30m |
-| Public ADS-B aggregators | Aircraft positions | 8s |
+| Public ADS-B aggregators (adsb.lol, adsb.fi, airplanes.live, adsb.one; FlyItalyADSB when keyed) | Aircraft positions | 8s |
+| Interstate road traffic (QLD, VIC, SA, ACT) | Road incidents and roadwork | 2–5m |
+| Dorsal Watch | Shark sighting reports | 5m |
 | Community editors | Manually added incidents | 60s |
 
 Plus layers that are not registry sources: AnyTrip and official TfNSW
@@ -146,10 +150,11 @@ Volunteers run a small Go agent on a machine with an SDR dongle. Three kinds:
 All three enrol with a single-use code, hold a persistent WebSocket to the
 backend, and buffer to a disk-backed queue so a dropped connection loses
 nothing. They also carry a self-update path driven by a version manifest
-(`backends/node/assets/node-versions.json`) — though for the agents themselves
-that path is **dormant**, because an entry with an empty sha256 is treated as
-nothing to do and all three agent entries currently have one. See
-[`docs/components/forked-runtimes.md`](docs/components/forked-runtimes.md#self-update-is-dormant-for-the-agents).
+(`backends/node/assets/node-versions.json`), and that path is **live**: the
+backend hashes each agent binary in the downloads directory when it serves the
+manifest, so bumping an agent's version there is a rollout to every online node
+on the next deploy (subject to the global auto-update switch). See
+[`docs/components/forked-runtimes.md`](docs/components/forked-runtimes.md#how-a-version-bump-reaches-a-running-node).
 
 A radio node additionally **downloads and runs two forked upstream projects** —
 a headless SDR-Trunk build and a matching rdio-scanner — both pinned by version
@@ -202,8 +207,9 @@ curl http://localhost:3000/api/health
 cp config.sample.js config.js   # git-ignored; fill in Supabase + API values
 ```
 
-Environment variables are declared and validated in one place:
-`backends/node/src/config.ts`. Almost all are optional — an unset variable turns
+Environment variables are declared and validated mostly in one place,
+`backends/node/src/config.ts`; a number of per-source switches (`*_DISABLED`
+and a few others) are read directly where they are used. Almost all are optional — an unset variable turns
 its feature off rather than breaking startup. `backends/env.sample` is the
 annotated template.
 
@@ -223,8 +229,14 @@ docs/
     aircraft-node.md                feeder-nodes/aircraft-node/cmd/nodeagent
     forked-runtimes.md              four forks and one original plugin set
     transcription.md                the Whisper router and its two servers
+    turnout.md                      the Turnout game (separate repo)
+  api.md                            the public /api/v1 data API
+  project-flow.md                   request and data flows, one per feature
   scanner-feed-setup.md             contribute an existing rdio-scanner
+  self-hosted-open-meteo.md         running Open-Meteo for the weather grid
   uptime-kuma-monitors.md           monitor recipes against /api/status
+GLOSSARY.md                         the project's terms
+workers/wire-embed/README.md        the Cloudflare link-preview worker for The Wire
 feeder-nodes/radio-node/docs/       SDR-Trunk + rdio config references
 ```
 
@@ -246,12 +258,12 @@ feeder-nodes/radio-node/docs/       SDR-Trunk + rdio config references
 │   ├── node/                   THE backend — see docs/components/backend.md
 │   │   ├── src/index.ts        entry point
 │   │   ├── src/server.ts       Hono app factory
-│   │   ├── src/config.ts       zod-validated env — the only process.env reader
+│   │   ├── src/config.ts       zod-validated env — the main process.env reader
 │   │   ├── src/api/            one route module per endpoint group
 │   │   ├── src/sources/        one module per polled upstream
 │   │   ├── src/services/       pollers, node hub, whisper router, LLM, …
 │   │   ├── src/store/          LiveStore (memory) + ArchiveWriter (Postgres)
-│   │   ├── src/db/migrations/  142 numbered SQL migrations
+│   │   ├── src/db/migrations/  143 numbered SQL migrations
 │   │   ├── assets/             node-versions.json — the agent/component manifest
 │   │   └── scripts/deploy.sh   the deploy. The owner runs this. You do not
 │   ├── env.sample              annotated environment template

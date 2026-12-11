@@ -100,18 +100,21 @@ not what it does. Keep it free of implementation detail.
   components (sdrtrunk-vce and rdio). Pager and ADS-B are single-process.
 
 **Enrolment code**
-: A one-shot token minted on staff.html that a new agent presents at first
-  contact to get its per-node token. Burned on exchange.
+: A single-use code the backend mints when a node's owner downloads an
+  installer from `/feeder` (`POST /api/feeder/download/…`). The generated
+  installer writes it into `agent.yaml`; the agent presents it once to
+  `POST /api/node-enrol` for its per-node token. Burned on exchange.
 
 **Install ID**
 : The persistent identifier of a specific installation of an agent on a
-  specific host. Written to `/var/lib/nswpsn-node/`. Survives reinstalls
-  of the binary, not reinstalls of the OS.
+  specific host. Generated on first run and stored as `install_id` in the
+  agent's `agent.yaml` (beside `node_token`), so it survives replacing the
+  binary but not deleting the config.
 
 **Decode health**
 : The agent's own report of how well it is decoding — throughput, error
-  rates, lock status. Never remove `isStandardChannel()` gates to "fix"
-  per-call decode: CC (control) vs VC (voice) are different measurements.
+  rates, lock status. Control-channel (CC) and voice-channel (VC) decode are
+  different measurements; do not "fix" per-call decode by mixing them.
 
 **PPM**
 : Measured sample-clock error of an RTL-SDR dongle. Measured at detect
@@ -145,13 +148,15 @@ not what it does. Keep it free of implementation detail.
 
 **Archive family**
 : The group of history tables a polled source writes into. E.g.
-  `archive_power` is the family for outage sources; `archive_fire` is
-  the family for all fire sources.
+  `archive_power` is the family for outage sources, `archive_rfs` for the
+  fire sources, plus `archive_traffic` and `archive_misc`. Each family is one
+  table, range-partitioned by month on `fetched_at` (migration `002`).
 
 **v1 feed**
 : A canonical dataset in the versioned public API, scoped by key.
-  `fires:live`, `outages:live`, `history:<feed>:<window>`.
-  Keys pair a feed with a window.
+  A scope is `feed:window`, the window being `live` or `history`:
+  `fires:live`, `fires:history`, `aircraft:live`. Staff grant a key a set of
+  these; there are no wildcards (`services/auth/apiKeyScopes.ts`).
 
 **rdio-scanner**
 : The downstream receptions store. The operator's AkumasCoffin fork (not
@@ -199,8 +204,10 @@ not what it does. Keep it free of implementation detail.
 
 ### Auth
 
-**Browser session**
-: Cookie `aa_session`. Site-only; refused with an `Origin` header.
+**Browser session token**
+: `bt1.…`, minted by `POST /api/session/token` for any first-party page,
+  kept in `sessionStorage` (not a cookie). Bound to the caller's address and
+  User-Agent and needs a first-party `Origin`/`Referer`.
 
 **DB API key**
 : Plaintext once at mint, stored hashed in `api_keys`. CLI-only; refused
@@ -208,23 +215,27 @@ not what it does. Keep it free of implementation detail.
   on staff.html, minted plaintext once by the user.
 
 **Static key**
-: Env-config, single per role. Legacy rdio downstream + Discord bot.
+: `NSWPSN_API_KEY`, one shared value for the server-side callers that
+  predate named keys: the Discord bot and rdio's transcripts plugin. No
+  longer handed to browsers.
 
 ### Discord bot
 
 **Report**
 : A bug report or suggestion filed via Discord. Public status on a
-  Discord board (status changes relayed only). Bot deletes the member's
-  message and reposts signed.
+  Discord board (status changes relayed only). The bot files it to the
+  backend with a signed request, re-posts any screenshots on the board, and
+  deletes the member's message.
 
 **Ticket**
 : Private staff-only issue record. Staff may link a report to a ticket
   for a thread.
 
 **Signed bot action**
-: A write from the bot that is explicitly marked bot-origin. Distinguishes
-  bot-origin from human-origin in the audit trail
-  (`services/botActionSign.ts`).
+: A row the dashboard or backend queues in `pending_bot_actions` for the bot
+  to carry out, HMAC-signed with `BOT_ACTION_SIGNING_SECRET`
+  (`services/botActionSign.ts`). The bot refuses unsigned rows. The bot's own
+  report filings are signed the same way in the other direction.
 
 ### Transcription
 
@@ -256,9 +267,11 @@ not what it does. Keep it free of implementation detail.
   public and paced.
 
 **Scanner feed**
-: Live via `api.forcequit.xyz/api/scanner-ingest`. A **working** feed
-  logs nothing, relays under the BACKEND NODE LAYER key, and 404s on
-  the frontend origin. "Is it up?" is answered by `nodes.last_seen_at`.
+: A contributor's own rdio-scanner forwarding to
+  `api.forcequit.xyz/api/scanner-ingest` with `SCANNER_INGEST_KEY` (404 when
+  unset). Relayed to the central rdio with `RDIO_INTERNAL_API_KEY`. A working
+  feed logs nothing; "is it up?" is its `scanner-…` row's
+  `nodes.last_seen_at`.
 
 **Lightcone**
 : 3D ADS-B coverage with terrain LOS and antenna height. Migration 142;

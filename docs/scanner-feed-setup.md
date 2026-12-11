@@ -39,6 +39,17 @@ Exactly what rdio sends any downstream: the audio, its **talkgroup**, the
 **radio ID** that transmitted, the frequency, the start time, and the talker alias
 if the radio sent one.
 
+### Transcripts, if your rdio makes them
+
+If your rdio runs the **transcripts plugin**, its transcripts are forwarded too,
+with no extra setup. The plugin asks the downstream what it supports
+(`/api/capabilities`, which answers `transcript-forward`) and then pushes each
+finished transcript to `/api/call-transcript` with the same API key. AusAware
+stores nothing itself: it shifts the transcript's timestamp the same way as the
+reception's (see Notes) and passes it on to the main rdio, which attaches it to
+the stored reception. A downstream without this support simply gets no
+transcripts; the audio still flows.
+
 ## What we do with it
 
 - **Your talkgroup and radio IDs are the point.** They're the same network, so

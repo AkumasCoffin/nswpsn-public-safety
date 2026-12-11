@@ -6,7 +6,7 @@ node downloads and runs two of them**; the other three run centrally.
 None of this code lives in this repository. What lives here is the manifest that
 pins it: **`backends/node/assets/node-versions.json`**.
 
-Every "commits ahead / behind" figure below is dated **2026-10** and goes out of
+Every "commits ahead / behind" figure below is dated **2026-12-12** and goes out of
 date the next time anyone pushes to either side. Treat them as a sense of scale,
 not a current fact; a `git log` or a GitHub compare against the named upstream is
 the live answer. The *pinned versions and digests* in the manifest are the thing
@@ -20,9 +20,9 @@ Read [`../../OPERATING-RULES.md`](../../OPERATING-RULES.md) before changing anyt
 
 | Repository | Upstream | Language | Branch | Who runs it |
 |---|---|---|---|---|
-| `AkumasCoffin/sdrtrunk` | `DSheirer/sdrtrunk` | Java | `feature/node-control` | nobody directly — it is where the headless control server was written |
+| `AkumasCoffin/sdrtrunk` | `DSheirer/sdrtrunk` | Java | `master` (the old `feature/node-control` branch is gone from GitHub) | nobody — historical origin of the headless control server |
 | `AkumasCoffin/sdrtrunk-vce` | `tylerwatt12/sdrtrunk-vce` | Java | `feature/node-control` | **every radio node** |
-| `AkumasCoffin/rdio-scanner` | `chuot/rdio-scanner` | Go + Angular | `master` | **every radio node**, and the central instance |
+| `AkumasCoffin/rdio-scanner` | `chuot/rdio-scanner` | Go + Angular | `dev-beta` for betas, `master` for releases | **every radio node**, and the central instance |
 | `AkumasCoffin/rdio-scanner-plugins` | **not a fork** | JavaScript | `main` | the central rdio-scanner |
 | `AkumasCoffin/pagermon` | `pagermon/pagermon` | JavaScript | `master` | the central Pagermon |
 
@@ -84,9 +84,23 @@ The agent compares three numeric parts. `6.14.1-beta.7` therefore reads as
 |---|---|---|
 | `sdrtrunk` | `0.7.24` | the committed digests for `windows-amd64` and `linux-amd64` — the artifact is a GitHub release asset, so there is no local file to hash |
 | `rdio` | `6.14.1-beta.7` | the committed digests for `windows-amd64` and `linux-amd64`, same reason |
-| `agent` | `0.2.45` | computed at serve time from the `linux-amd64`, `linux-arm64` and `windows-amd64` binaries the deploy cross-builds into `<webroot>/downloads`. The committed values are empty and are never what is served |
-| `pager-agent` | `0.1.25` | the same, for the two Linux builds |
-| `adsb-agent` | `0.1.17` | the same, for the two Linux builds |
+| `agent` | `0.2.46` | computed at serve time from the `linux-amd64`, `linux-arm64` and `windows-amd64` binaries the deploy cross-builds into `<webroot>/downloads`. The committed values are empty and are never what is served |
+| `pager-agent` | `0.1.26` | the same, for the two Linux builds |
+| `adsb-agent` | `0.1.18` | the same, for the two Linux builds |
+
+Both runtimes ship `amd64` only. The deploy also builds a `linux-arm64` radio
+agent, but there is no `arm64` `sdrtrunk` or `rdio` for it to install, so an ARM
+radio node cannot run its components.
+
+**State of the two runtime pins (checked 2026-12-12).** The `node-runtime`
+release on `sdrtrunk-vce` was last rebuilt on 2026-11-29 and its published
+`linux-amd64` digest matches the one committed for `0.7.24`, so `0.7.24` already
+carries the latest `feature/node-control` work. The `rdio` pin is **behind the
+central instance**: nodes are pinned to `6.14.1-beta.7`, while the fork has since
+released `6.14.5` and its `dev-beta` is at `6.14.6-beta.3`. The manifest's own
+comment says nodes must run the same rdio as central; bumping it means attaching
+node builds of the newer version to a release and updating the version and both
+digests here.
 
 The installer is a separate path, because it has no node token and so cannot ask
 for the manifest at all. It verifies a fresh download against the published
@@ -130,18 +144,22 @@ file by hand — there is no local file for the backend to hash on their behalf.
 
 ---
 
-## `AkumasCoffin/sdrtrunk` — branch `feature/node-control`
+## `AkumasCoffin/sdrtrunk` — historical
 
 Fork of `DSheirer/sdrtrunk`, the Java application that actually decodes P25.
-**32 commits ahead** of upstream `master` (as of 2026-10).
 
-No node runs this build. It is where the headless control server was written,
-before being ported onto the VCE line. It matters because it is the origin of the
-design and still carries the CI workflow that builds a node runtime.
+No node runs this build. The headless control server was first written here on a
+`feature/node-control` branch and then ported onto the VCE line, which is where it
+lives and is built today. **That branch no longer exists on GitHub** (checked
+2026-12-12). The fork now holds only `master` (2 CI commits ahead of upstream,
+254 behind) and `fix/stream-previous-talkgroup-channel` (one fix commit), and
+neither contains the control server or the node-runtime workflow. A local clone
+may still have the old branch. The node-runtime build workflow now lives in
+`sdrtrunk-vce` (below).
 
-Two unrelated bodies of work share the branch:
+What the old branch carried, for reference:
 
-**1. The headless control server** — the reason the fork exists. Upstream
+**1. The headless control server** — the reason the fork existed. Upstream
 SDR-Trunk is a GUI application; an agent cannot drive it. Added:
 
 ```
@@ -169,7 +187,7 @@ branch.
 ## `AkumasCoffin/sdrtrunk-vce` — branch `feature/node-control`
 
 Fork of `tylerwatt12/sdrtrunk-vce`, itself a fork of SDR-Trunk with extra
-features and optimisations. **21 commits ahead, 482 behind** its upstream `main` (as of 2026-10).
+features and optimisations. **28 commits ahead, 1,766 behind** its upstream `main`.
 
 **This is the build every radio node actually runs.** Its first commit on the
 branch is *"node-control: port headless control server + node-runtime build from
@@ -195,17 +213,24 @@ What the fork added beyond the port, and why each matters here:
 | "Acquisition is not a decode failure" | a channel mid-acquisition was being scored as failing, which made the channel manager act on noise |
 
 Node runtimes are published as release assets on the `node-runtime` tag:
-`sdrtrunk-windows-amd64.zip` and `sdrtrunk-linux-amd64.zip`.
+`sdrtrunk-windows-amd64.zip` and `sdrtrunk-linux-amd64.zip`. They are built by
+`.github/workflows/build-node-runtime.yml` on this fork (run by hand, or on a
+release), which checks out `feature/node-control` and builds with a BellSoft
+JDK 25 (the build targets Java 25, `build.gradle`). Building locally needs a
+JDK 25 too; an older JDK on `PATH` fails the toolchain check.
 
 One implementation detail the agent has to tolerate: the app image ships its
 launcher as either `bin/sdr-trunk` or `bin/sdrtrunk-vce` (plus `.bat` on Windows),
 so `internal/update` tries both in preference order.
 
-## `AkumasCoffin/rdio-scanner` — branch `master`
+## `AkumasCoffin/rdio-scanner` — branches `dev-beta` and `master`
 
 Fork of `chuot/rdio-scanner`, the Go-plus-Angular scanner that stores reception
-audio and serves the listening interface. **431 commits ahead, 26 behind** (as of 2026-10)
-upstream `main`. A radio node runs it locally; there is also a central instance.
+audio and serves the listening interface. Betas are built from `dev-beta`
+(`6.14.6-beta.3`), releases from `master` (`6.14.6-beta.2` on the branch; the
+latest tagged release is `v6.14.5`). `dev-beta` is **502 commits ahead, 1,181
+behind** upstream `main`. A radio node runs it locally; there is also a central
+instance.
 
 ### Why the fork is not optional
 
@@ -236,7 +261,7 @@ an upstream, and the backend is its downstream.**
 
 ### What else the fork changed
 
-From the fork's own `CHANGELOG.md` (6.14.1 and the 6.14.2 line):
+From the fork's own `CHANGELOG.md` (6.14.1 onwards):
 
 - **A rebuilt Search panel** — filters down the side rather than across the top,
   talkgroups grouped by system, picks shown as droppable chips; date ranges across
@@ -259,6 +284,15 @@ From the fork's own `CHANGELOG.md` (6.14.1 and the 6.14.2 line):
   loop.
 - An **Android client** (`android/`, Kotlin and Compose) — not used by AusAware,
   but it is in the fork.
+- **6.14.4**: hooks for system messages shown above the scanner display (used by
+  the `system-messages` plugin below).
+- **6.14.5**: plugin stylesheets load in the order the plugin gives them.
+- **6.14.6 betas**: optional **auto-detected patches** (two calls on different
+  talkgroups of one system with the same radio id inside the duplicate window are
+  treated as one patched transmission; with it on, forwarding of calls that carry
+  a radio id is delayed about two seconds), queued calls played and listed in
+  the order they happened rather than the order they arrived, and configuration
+  saves that only write the rows that changed.
 
 ### How a node's local rdio is wired
 
@@ -280,17 +314,18 @@ admin panel, stored alongside the server, and take effect **after a restart**.
 They can be enabled and disabled without uninstalling, and uninstalling keeps
 their settings and data — removing the data is a separate explicit purge.
 
-Three plugins:
+Four plugins (versions as of 2026-12-12):
 
-| Plugin | What it does |
-|---|---|
-| **`transcripts`** | Transcribes reception audio with Whisper and shows it in the scanner. Was part of the rdio server until 6.14; renders identically. Announces transcripts to other plugins |
-| **`stream`** | The OBS overlay at `/stream` — a configurable canvas of readouts, borders and the transcript, with no application chrome. Also part of the server until 6.14 |
-| **`hello-world`** | Reference plugin — config, a table, watching a reception, changing one, a WebSocket command, an HTTP endpoint and a frontend |
+| Plugin | Version | What it does |
+|---|---|---|
+| **`transcripts`** | `1.0.15` | Transcribes reception audio with Whisper and shows it in the scanner. Was part of the rdio server until 6.14; renders identically. Announces transcripts to other plugins |
+| **`stream`** | `0.1.4` | The OBS overlay at `/stream` — a configurable canvas of readouts, borders and the transcript, with no application chrome. Also part of the server until 6.14 |
+| **`system-messages`** | `1.2.1` | System and maintenance notices shown to listeners above the scanner display, with an HTTP API for posting them. See below |
+| **`hello-world`** | `1.0.0` | Reference plugin — config, a table, watching a reception, changing one, a WebSocket command, an HTTP endpoint and a frontend |
 
 ### `transcripts` is the one AusAware depends on
 
-`plugin.json`: version `1.0.12`, `minServerVersion` `6.14.0-beta.1`. It offers
+`plugin.json`: version `1.0.15`, `minServerVersion` `6.14.0-beta.1`. It offers
 three providers — Groq, OpenAI, and **self-hosted Whisper**. The self-hosted
 option is the one AusAware uses: its base URL is pointed at
 `<backend>/api/whisper/v1`, permanently, and the backend's router chooses a server
@@ -313,6 +348,27 @@ and `has` / `get` / `transcribe` are answerable over RPC. Publishing never waits
 and never reports who listened, so a subscriber cannot slow transcription down or
 make it fail.
 
+### `system-messages`
+
+Needs rdio `6.14.4-beta.1` or later. An admin posts a message from the plugin's
+Settings panel (kind **System** for what is or is not being received,
+**Maintenance** for work on the server; a colour from that kind's set of five;
+a title up to 80 characters; optional text, link, start and end time). Listeners
+see each active message as a line above the display and can close it; an edited
+message reappears. At most 20 messages can be live or scheduled at once.
+
+Other programs can post, change and end messages over
+`/api/plugin/system-messages/v1/messages`, authenticated with the plugin's **own**
+API keys (created in the same panel, shown once, stored as a hash, sent as
+`X-API-Key` or `Authorization: Bearer`). These are separate from rdio upload keys
+in both directions. The plugin keeps two tables, `messages` and `keys`, and ships
+an `openapi.json` describing the API.
+
+Nothing in the AusAware repository posts to it today; an uptime check or the
+deploy script announcing a restart are the intended callers.
+
+### Common to all plugins
+
 Each plugin gets its own database tables, created on install and namespaced to it.
 
 Backend plugin code is JavaScript run in-process by an embedded interpreter — one
@@ -326,15 +382,19 @@ Branches other than `main` may hold untested work.
 ## `AkumasCoffin/pagermon` — branch `master`
 
 Fork of `pagermon/pagermon`, a multimon-ng pager message parser and viewer,
-JavaScript. **3 commits ahead, 0 behind** (as of 2026-10) — 10 files, and that is the whole fork:
+JavaScript. **5 commits ahead, 0 behind**:
 
 - restyle the default theme to match the AusAware dark design;
 - remove browser notifications, add a one-hour inactivity timeout;
-- revise the client setup instructions in the README.
+- revise the client setup instructions in the README;
+- (2026-12-11) alias list auto-refresh, inline editing in the alias table, and a
+  bulk alias endpoint (`POST /api/capcodeBulk`);
+- (2026-12-11) zero-pad short capcodes, with a database migration
+  (`20261211120000_pad_short_addresses.js`) that pads the ones already stored.
 
-Everything touched is a stylesheet, a template, a view or the README. **No
-decoding or protocol changes at all.** If you need to know how Pagermon parses a
-page, read upstream — this fork does not change it.
+The first three are cosmetic. The last two change server behaviour: an API
+endpoint and how capcodes are stored. There are still **no decoding or protocol
+changes** — if you need to know how Pagermon parses a page, read upstream.
 
 This is the self-hosted Pagermon that sits on both sides of the pager path:
 

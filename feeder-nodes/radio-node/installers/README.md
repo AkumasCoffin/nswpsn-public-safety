@@ -1,5 +1,14 @@
 # NSW PSN feeder-node installers
 
+> **Legacy.** This is the original token-based installer. It is **not** what
+> the `/feeder` page serves today. Live installers are generated per download by
+> the backend (`backends/node/src/api/feeder.ts`: `linuxInstaller`,
+> `pagerLinuxInstaller`, `adsbLinuxInstaller`, and a PowerShell
+> `windowsInstaller`), carry a single-use **enrolment code** rather than an
+> `npsn_` token, and fetch the agent from the site's `/downloads`. See
+> `docs/components/radio-node.md`. The `RELEASE_BASE` and Inno Setup version in
+> these files are placeholders and are not kept current.
+
 Packaging for the `nodeagent` binary (built from `../cmd/nodeagent`). Each
 installer places the agent, writes an `agent.yaml` carrying the volunteer's node
 token + server URL, and registers a background service. The heavy runtimes

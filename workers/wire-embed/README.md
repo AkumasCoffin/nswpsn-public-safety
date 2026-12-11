@@ -20,8 +20,11 @@ It fails open: any error → the untouched origin response.
 
 No secrets are needed. The `/api/wire/og/…` endpoint is public and only returns
 OG fields (title, short description, cover image, canonical URL) of **published,
-non-taken-down** posts, and only once `WIRE_PUBLIC=true` on the backend. During
-soft launch it returns 404, so embeds stay dark until the Wire goes public.
+non-taken-down** posts, and only once The Wire is public. That switch is the
+`wire_public` app setting, which the owner flips from the staff page; the
+`WIRE_PUBLIC` env var is only the fallback until that setting exists
+(`backends/node/src/services/wireSettings.ts`). During soft launch the endpoint
+returns 404, so embeds stay dark until the Wire goes public.
 
 ## Deploy (one time)
 
@@ -51,5 +54,6 @@ curl -s -A "Mozilla/5.0" "https://ausaware.forcequit.xyz/wire?tab=media&post=<ID
 Or paste a post link into Discord / <https://cards-dev.twitter.com/validator> /
 the Facebook Sharing Debugger and confirm the preview shows the post.
 
-> Embeds only light up once `WIRE_PUBLIC=true` on the backend. Until then the OG
-> endpoint returns 404 by design and links fall back to the plain page.
+> Embeds only light up once The Wire is public (the `wire_public` setting, or
+> `WIRE_PUBLIC=true` before that setting exists). Until then the OG endpoint
+> returns 404 by design and links fall back to the plain page.

@@ -24,11 +24,12 @@ Consequences you have to work with:
 
 - Logic lives in inline `<script>` blocks and a handful of plain `.js` files at
   the root. No modules bundling, no imports across files beyond `<script src>`.
-- Some pages are large. `map.html` is about 960 KB, `staff.html` about 920 KB,
-  `logs.html` and `live.html` about 250 KB each. That is the cost of the
-  constraint and it is accepted.
+- Some pages are large. `map.html` is about 1 MB, `staff.html` about 1.06 MB,
+  `logs.html` about 250 KB. That is the cost of the constraint and it is
+  accepted. `live.html` is the exception: it is now a small shell, with its
+  logic in `live.js` and its styles in `live.css`.
 - CI parses every classic inline `<script>` in every root `.html` file
-  (`.github/workflows/tests.yml`). A syntax error anywhere in a 960 KB page
+  (`.github/workflows/tests.yml`). A syntax error anywhere in a 1 MB page
   fails the build, which is the main thing standing in for a compiler.
 
 ## Pages
@@ -53,6 +54,7 @@ Consequences you have to work with:
 | `/api-docs` | `api-docs.html` | The API reference, signed in: what the person's active API keys can read (all of it for staff), in the vendored Scalar viewer. See [`../api.md`](../api.md) |
 | `/verify-email`, `/reset-password`, `/change-password` | … | Account flows |
 | `/about`, `/contact`, `/links`, `/privacy`, `/terms` | … | Static content |
+| `/qr` | `qr.html` | A full-screen QR code pointing at the site, for posters and screens ("Scan to visit"). Draws the code with `qrcode-generator` from unpkg |
 | `/map-editor` | `map-editor.html` | **A redirect stub.** The editor merged into `map.html`, which enables editor mode automatically when a signed-in user has the role. The stub only keeps old links working |
 
 ### `/feeds` is a link page, not a player
@@ -78,7 +80,11 @@ describes the public surface as audio-free.
 | `styles.css` | Shared styles |
 | `logs.css` | Styles specific to the log browser |
 | `auth-common.js` | Supabase auth helpers |
+| `api-session.js` | Gets and refreshes the page's browser session token (`POST /api/session/token`) and adds it to API calls |
+| `live.js`, `live.css` | The `/live` dashboard's logic and styles |
 | `map-editor-module.js` | The map editor, loaded by `map.html` |
+| `map-weather-module.js` | The gridded weather layer on the map (`/api/v1/weather/grid`, colour wash and wind particles) |
+| `adsb-radar.js`, `adsb-lightcone.js` | A receiver's polar track plot and its 3D coverage "lightcone", on `/feeder` and `/staff` |
 | `analytics.js` | Umami event tracking |
 | `scroll-indicator.js`, `ui-dialogs.js`, `idle-guard.js` | UI helpers |
 | `agencies.js`, `fire-vocab.js`, `fleet-vocab.js`, `livetraffic-vocab.js` | Vocabulary and label tables |
@@ -138,7 +144,7 @@ Apache rules at the repo root. It:
   on filename, so it applies there too). **`agency-extended.json` no longer
   exists.** The extended agency tables are now served live from the CSV source
   of truth by `GET /api/agency/extended`, which is public-exempt
-  (`backends/node/src/services/auth/apiKey.ts:58`) because the agency page needs
+  (`backends/node/src/services/auth/apiKey.ts:97`) because the agency page needs
   no login; `agencies.js:314` fetches that route and falls back to an empty
   `{ agencies: {} }`, never to a file. The `.htaccess` exception and the
   comments naming the static file in `agencies.js:3`, `:294`, `:312` and
@@ -156,7 +162,7 @@ repository.
 Incident photos are user-generated content, written by
 `backends/node/src/services/incidentImages.ts` to
 `<repo>/uploads/incident-images/<incidentId>/` (`UPLOADS_DIR`, default
-`../../uploads`, `backends/node/src/config.ts:65`) and streamed to disk by
+`../../uploads`, `backends/node/src/config.ts:86`) and streamed to disk by
 `src/api/incidents.ts` rather than buffered in memory. Because the repo root
 doubles as the Apache webroot, that directory is served directly, at
 `https://ausaware.forcequit.xyz/uploads/incident-images/<id>/<img>.jpg`, resized

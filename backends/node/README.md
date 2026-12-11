@@ -50,6 +50,9 @@ change, do not run the suite.
 | `npm run simulate-node` | drive the real `/api/node-ws/agent` path without a receiver |
 | `npm run capture-fixtures` | pull golden JSON into `test/fixtures/contract/` |
 | `npm run ntfy-test` | exercise the rdio burst → ntfy detector |
+| `npm run test:watch` | Vitest in watch mode |
+| `npm run migrate-history` | one-off backfill of the old Python `data_history` table into `archive_*` (already run; idempotent) |
+| `npm run openapi` | regenerate `openapi.json` after changing anything on `/api/v1/`; a unit test fails while it is stale |
 | `npm run deploy` | **the owner's deploy. Never run this** |
 
 Every `tsx`/`node` script loads `../.env` when present, so one `backends/.env`
@@ -57,9 +60,13 @@ drives everything.
 
 ## Environment
 
-`src/config.ts` is the **only** place `process.env` is read; everything else
-imports `config`. zod parses once at startup, prints a flat list of problems, and
-exits if anything required is missing.
+`src/config.ts` is the main place `process.env` is read: zod parses it once at
+startup, prints a flat list of problems, and exits if anything required is
+missing. It is not the only reader: per-source kill switches (`AUSGRID_DISABLED`,
+`<NAME>_DISABLED` for the interstate distributors, …), `DATA_RETENTION_DAYS`,
+`PG_POOL_MAX`, `CORS_ALLOWED_ORIGINS`, `DASHBOARD_*`, `RDIO_PROMPT_HOURLY` and a
+few more are read where they are used and are not validated at boot.
+`git grep -n process.env src` lists them.
 
 Almost every variable is optional, and the pattern is consistent: an unset
 variable turns its feature off rather than breaking the server — the route answers
@@ -77,12 +84,12 @@ Never cite it for a port, an environment variable, or a timeout.
 src/index.ts          entry point — preflight(), serve(), shutdown hooks
 src/server.ts         createApp() — the Hono instance, middleware, routes
 src/config.ts         zod-validated env
-src/api/*.ts          57 route modules, one per endpoint group
+src/api/*.ts          63 route modules, one per endpoint group (v1/ holds the /api/v1 helpers)
 src/sources/*.ts      one module per polled upstream
 src/services/         pollers, node hub, whisper router, LLM, auth, …
 src/store/live.ts     LiveStore — current state, in memory
 src/store/archive.ts  ArchiveWriter — history, batched into PostgreSQL
-src/db/migrations/    119 numbered .sql files
+src/db/migrations/    143 numbered .sql files
 src/lib/              logger, timezone, masks, relay-error formatting
 assets/               node-versions.json (the agent manifest), rfs-zones.json
 scripts/deploy.sh     the deploy. The OWNER runs this
@@ -94,7 +101,7 @@ without binding a port — `createApp().fetch(req)` returns a `Response`.
 
 ## Database
 
-PostgreSQL, 119 numbered migrations in `src/db/migrations/`, applied by
+PostgreSQL, 143 numbered migrations in `src/db/migrations/`, applied by
 `src/db/migrate.ts` at boot and by `npm run migrate` before the restart on deploy.
 The runner is idempotent. New schema is a new numbered file; never edit an applied
 one.

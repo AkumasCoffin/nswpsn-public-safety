@@ -124,7 +124,7 @@ CI (`.github/workflows/tests.yml`) runs on every push and PR to `main` and
 
 - **Backend** — `npm run typecheck` then `npx vitest run`, from `backends/node`.
 - **Frontend** — every classic inline `<script>` in a root `.html` file is
-  parsed. A syntax error anywhere in a 960 KB page fails the build.
+  parsed. A syntax error anywhere in a 1 MB page fails the build.
 - **Discord bot** — `py_compile` over `discord-bot/*.py`, plus ruff
   (informational; it never blocks).
 
@@ -137,7 +137,7 @@ CodeQL.
 |---|---|
 | Backend TypeScript | `cd backends/node && npx tsc --noEmit && npx vitest run` — both must pass |
 | A root `.html` page | Confirm the inline scripts parse; CI does the same pass |
-| `map-editor-module.js` | Bump the `?v=` on its script tag in `map.html`, **same commit** (`map.html:20689`) |
+| `map-editor-module.js` | Bump the `?v=` on its script tag in `map.html`, **same commit** (`map.html:21289`) |
 | A Go agent | `go build ./cmd/nodeagent` and `go test ./...` from that module's directory |
 | Discord bot | `python -m py_compile discord-bot/*.py` |
 | Documentation only | Do not run the backend suite. Open each file you cited and confirm the claim |

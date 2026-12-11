@@ -21,7 +21,7 @@ Read [`../../OPERATING-RULES.md`](../../OPERATING-RULES.md) before changing anyt
 backends/node/
   src/index.ts          entry point — preflight(), serve(), shutdown hooks
   src/server.ts         createApp() — the Hono instance, middleware, routes
-  src/config.ts         zod-validated env. The ONLY process.env reader
+  src/config.ts         zod-validated env. The main process.env reader (see Configuration)
   src/api/*.ts          63 route modules, one per endpoint group
   src/api/v1/           the versioned public API: mirror, response shapes,
                         zod schemas, the OpenAPI document
@@ -31,7 +31,7 @@ backends/node/
   src/store/archive.ts  ArchiveWriter — history, batched into PostgreSQL
   src/db/pool.ts        pg pool wrapper
   src/db/migrate.ts     migration runner
-  src/db/migrations/    142 numbered .sql files
+  src/db/migrations/    143 numbered .sql files
   src/lib/              logger, timezone, masks, relay-error formatting
   assets/               node-versions.json (agent manifest), rfs-zones.json
   openapi.json          the API description, generated — `npm run openapi`
@@ -189,7 +189,7 @@ authoritative live count.
 **Ausgrid can be switched off.** It polls by default, from Ausgrid's
 `/api/outages-map/outages/` endpoints: today's list every poll, and the
 30-day list of planned work at most every half hour, kept in memory between
-reads. `register()` in `src/sources/ausgrid.ts:355` returns immediately when
+reads. `register()` in `src/sources/ausgrid.ts:359` returns immediately when
 `AUSGRID_DISABLED` is set to `true`; then `ausgrid` and `ausgrid_stats` do not
 register, there is no `ausgrid` key in `/api/status`, and `register()` also
 drops the two snapshots LiveStore loaded from disk at startup, so the routes
@@ -219,7 +219,7 @@ store the merged feed's record (`Outage[]`) and are read as they are.
   fails is answered from its last good read for up to 30 minutes.
 
 The seven LiveTraffic hazard kinds come from one table in
-`src/sources/traffic.ts:428`. `traffic_lga` is council-submitted local-road
+`src/sources/traffic.ts:468`. `traffic_lga` is council-submitted local-road
 records — a genuinely separate reporting stream with verified zero overlap
 against the others on id, coordinate and street-plus-suburb.
 
@@ -306,7 +306,7 @@ report on day eight. The map asks for `?hours=168` explicitly.
 
 ## Routes
 
-61 modules in `src/api/`, composed by `createApp()` in `src/server.ts`. Each
+63 modules in `src/api/` (plus the `v1/` helpers), composed by `createApp()` in `src/server.ts`. Each
 defines its own `/api/...` paths and is mounted at `/`, so handler URLs are
 exactly the paths they declare.
 
@@ -331,11 +331,13 @@ Roughly grouped:
 
 | Group | Modules |
 |---|---|
-| Core | `health`, `config`, `status`, `heartbeat`, `system`, `stats` |
-| Sources | `rfs`, `bom`, `traffic`, `beach`, `weather`, `pager`, `firms`, `adsb`, `act-ambulance`, `qld-fire`, `qld-cameras`, `nt-fire`, `vic-emergency`, `wa-emergency`, `sa-fire`, `aviation`, `news`, `centralwatch`, `marinetraffic`, `transport`, `boundaries`, `agency` |
+| Core | `health`, `config`, `status`, `heartbeat`, `system`, `stats`, `session` (mints browser session tokens) |
+| Sources | `rfs`, `bom`, `traffic`, `beach`, `weather`, `pager`, `firms`, `adsb`, `act-ambulance`, `qld-fire`, `qld-cameras`, `nt-fire`, `vic-emergency`, `wa-emergency`, `sa-fire`, `aviation`, `news`, `centralwatch`, `marinetraffic`, `transport`, `boundaries`, `agency`, `dorsal` (shark reports) |
+| Merged feeds (v1 only) | `fires` (every fire service in one shape), `outages` (every distributor in one shape) |
 | Power | `endeavour`, `ausgrid`, `essential` |
+| API keys | `apiKeys` (request, review, claim, revoke named keys) |
 | History | `data-history` |
-| Users & content | `incidents`, `editor`, `users`, `profiles`, `tickets`, `referrals`, `fleet`, `wire`, `wireComments` |
+| Users & content | `incidents`, `editor`, `users`, `profiles`, `tickets`, `feedback` (public bug reports and suggestions), `referrals`, `fleet`, `wire`, `wireComments` |
 | Staff | `staffNotices`, `staffNotify`, `node-data` |
 | Feeder nodes | `nodes`, `node-updates`, `node-enrol`, `node-ingest`, `node-ws`, `node-data`, `feeder`, `scanner-ingest`, `radio-public` |
 | Radio | `radio-public`, `transcripts`, `summaries`, `whisper` |
@@ -361,14 +363,19 @@ lists unversioned paths only.
    Path beats header for `rdio` and `whisper`: nothing else posts to those
    routes, and the callers that do cannot set custom headers at all.
 
-2. **Compression** — brotli/gzip. `/api/data/history` payloads compress about
+2. **API key usage** (`services/auth/apiKeyUsage.ts`) — registered before the
+   credential gate so it also sees the gate's refusals. Once the response
+   exists it tallies each request a named key made under (key, hour, path,
+   status) and writes the tally to `api_key_usage_hourly` once a minute.
+
+3. **Compression** — brotli/gzip. `/api/data/history` payloads compress about
    10×.
 
-3. **Short public cache** — a fixed list of cheap GETs (and their `/api/v1/`
+4. **Short public cache** — a fixed list of cheap GETs (and their `/api/v1/`
    twins) gets `public, max-age=30, stale-while-revalidate=300`.
    Auth-sensitive and per-user paths are excluded.
 
-4. **CORS** — an explicit allowlist of exact first-party origins, extensible
+5. **CORS** — an explicit allowlist of exact first-party origins, extensible
    without a code change via `CORS_ALLOWED_ORIGINS`. The allowlist is
    `services/auth/firstParty.ts`, shared with the browser-token gate below so
    the origins that may read responses are exactly the origins that may hold
@@ -377,10 +384,10 @@ lists unversioned paths only.
    would let a compromised sibling subdomain make credentialed reads with a
    logged-in user's cookie.
 
-5. **`optionalSupabaseJwt`** — identify the user before any gate, so a privileged
+6. **`optionalSupabaseJwt`** — identify the user before any gate, so a privileged
    route can role-check the real person.
 
-6. **`requireApiKey`** — the credential gate. Short-circuits for OPTIONS, a
+7. **`requireApiKey`** — the credential gate. Short-circuits for OPTIONS, a
    list of public endpoints (a `/api/v1/` path is public exactly when its
    `/api/` twin is), anything outside `/api`, and any request already
    authenticated as a Supabase user; otherwise resolves one of the three
@@ -642,11 +649,39 @@ changes a kind's intake or board channel on the staff page (`PUT
 — the bot posts Discord ones itself, with their attachments — `status`, `delete`).
 See `docs/components/discord-bot.md`, "Bug reports and suggestions".
 
+### Deleting a node
+
+`DELETE /api/nodes/:id` is two-phase when the node is online
+(`services/nodes/nodeDelete.ts`, migration `143`):
+
+1. The backend sends the agent a `nodeDelete` frame over its control
+   WebSocket. If that send succeeds it marks the row `delete_pending` (with
+   `delete_pending_at`) and answers **202 Accepted**; the row stays for now.
+2. The agent wipes its stored credentials, replies `nodeDeleteAck`, and exits
+   with status **66**. The generated systemd units carry
+   `RestartPreventExitStatus=66`, so it is not restarted into a 401 loop.
+3. On the ack the backend finalises: clears the hub, live call window, ADS-B
+   state and node-token cache, then deletes the row. An ack from a node whose
+   row was never marked pending is ignored.
+4. If no ack arrives, a sweeper finalises the row after 10 minutes
+   (`PENDING_TIMEOUT_MS`).
+
+An offline node (the send fails) is deleted immediately, as before. Finalising
+is idempotent, so the ack and the sweeper racing each other is safe.
+
 ## Configuration
 
-`src/config.ts` is the **only** place `process.env` is read. Everything else
-imports `config`. zod parses once at startup and prints a flat list of problems
-and exits if anything required is missing or malformed.
+`src/config.ts` is the main place `process.env` is read: it parses the core
+settings with zod once at startup, prints a flat list of problems and exits if
+anything required is missing or malformed. It is **not** the only reader. About
+28 other modules read their own optional switches straight from
+`process.env` — among them the per-source kill switches (`AUSGRID_DISABLED`,
+`CENTRALWATCH_DISABLED`, `MARINETRAFFIC_DISABLED`, and `<NAME>_DISABLED` for each
+interstate distributor in `sources/outages/common.ts`), `DATA_RETENTION_DAYS`,
+`PG_POOL_MAX`, `CORS_ALLOWED_ORIGINS`, the `DASHBOARD_*` settings and
+`RDIO_PROMPT_HOURLY` in `services/llm.ts`. Those are not validated at boot; a
+typo there silently means the default. `git grep -n process.env backends/node/src`
+is the live list.
 
 `PORT` defaults to 3000. `NODE_ENV` defaults from the legacy `DEV_MODE` flag so
 one `.env` drives everything.
@@ -708,7 +743,7 @@ either; the backend substitutes them when it forwards.
 
 ## Database
 
-PostgreSQL, 142 numbered migrations in `src/db/migrations/`, applied by
+PostgreSQL, 143 numbered migrations in `src/db/migrations/`, applied by
 `src/db/migrate.ts` at boot and by `npm run migrate` before the restart on
 deploy. The runner is idempotent, so applying twice is a no-op. New schema is a
 new numbered file; never edit an applied one. The most recent are `130`–`136`,
@@ -719,7 +754,11 @@ the recorded flag's columns and `node_pending_recordings`; `138` dropped
 node; `142` added the ADS-B lightcone store (3D coverage with terrain LOS
 and antenna-height per-node — `nodes.antenna_height_m` was added for it;
 see `src/services/nodes/adsbLightcone.ts` + `adsbTerrain.ts` for the
-implementation; no API routes yet).
+implementation). It has no route of its own: the lightcone is returned
+inside the per-node ADS-B track responses (`/api/feeder/nodes/:id/adsb-tracks`
+and `/api/node-data/adsb-tracks`, built in `adsbNodeView.ts`) and drawn by
+`adsb-lightcone.js` on `/feeder` and `/staff`. `143` added `delete_pending` to
+nodes for the two-phase node delete (see "Deleting a node" above).
 
 A file whose **first line** is `-- noTransaction` runs outside a transaction,
 which is what `CREATE INDEX CONCURRENTLY` needs; the runner sends the whole file

@@ -21,7 +21,8 @@ Read [`../../OPERATING-RULES.md`](../../OPERATING-RULES.md) before changing anyt
 
 ## Why it exists when public aggregators already have ADS-B
 
-AusAware already fans out across adsb.lol, adsb.fi and airplanes.live
+AusAware already fans out across adsb.lol, adsb.fi, airplanes.live and adsb.one,
+plus FlyItalyADSB when `FLYITALY_ADSB_KEY` is set
 (`backends/node/src/sources/adsb.ts`, 8s). The node fleet is a different thing:
 its own hardware, several times fresher than the aggregators' roughly 15-20s
 effective cadence, and with coverage and range statistics AusAware owns.
@@ -160,7 +161,7 @@ enough that a stopped decoder stops producing map pins almost immediately.
 `ErrStale` **wraps `ErrNotReady`**, because that is what it means to a caller:
 there is no current decoder output to use. Every existing quiet "not ready" path
 therefore covers it with no change, and the snapshot loop — which does want to say
-so differently — tests for `ErrStale` first (`cmd/nodeagent/snapshot.go:207-216`).
+so differently — tests for `ErrStale` first (`cmd/nodeagent/snapshot.go:270-274`).
 
 ## Snapshots
 
@@ -308,7 +309,9 @@ next check. Treat the bump as a deploy to the live fleet. Details:
 | `adsbNodeStore.ts` | per-node receptions, snapshot range, daily counters (flushed every minute) |
 | `adsbCoverage.ts` | coverage folds |
 | `adsbSeries.ts` | time series for the staff graphs |
-| `adsbNodeView.ts` | the staff-facing shape |
+| `adsbNodeView.ts` | the staff-facing shape, including the lightcone in the track responses |
+| `adsbLightcone.ts` | the 3D coverage "lightcone" per node (migration `142`), using the node's `antenna_height_m` |
+| `adsbTerrain.ts` | terrain line-of-sight for the lightcone |
 | `nodeTrackArchive.ts` | archived tracks |
 
 The daily-counter flush is **awaited** at shutdown, so the partial minute is
