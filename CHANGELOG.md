@@ -35,6 +35,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   say the pin is the station, not the incident location.
 - **discord-bot:** FRNSW pages are posted; the card names the station and
   says the location is the station's (`test_pager_station_card.py`).
+- **map:** pager filter panel has agency pills (FRNSW, RFS, SES, VRA, and
+  Other when present) with page counts; hidden agencies are dropped before
+  pins are built and the choice is kept in localStorage.
 
 ### Changed
 - **backend:** pager parser reads the CAD call classes `STRUCTURE FIRE`,

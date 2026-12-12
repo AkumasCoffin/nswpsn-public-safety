@@ -3125,6 +3125,12 @@
           >
           <div class="pager-hint">Shows pager hits from the last N hours</div>
         </div>
+        <div class="pager-slider-label" style="margin-top:10px;"><span>Agencies</span></div>
+        <label><input type="checkbox" id="chk-pager-agency-FRNSW" checked onchange="togglePagerAgency('FRNSW')"><span class="filter-dot" style="background:#ef4444;"></span> Fire &amp; Rescue NSW</label>
+        <label><input type="checkbox" id="chk-pager-agency-NSWRFS" checked onchange="togglePagerAgency('NSWRFS')"><span class="filter-dot" style="background:#f97316;"></span> NSW RFS</label>
+        <label><input type="checkbox" id="chk-pager-agency-SES" checked onchange="togglePagerAgency('SES')"><span class="filter-dot" style="background:#facc15;"></span> NSW SES</label>
+        <label><input type="checkbox" id="chk-pager-agency-VRA" checked onchange="togglePagerAgency('VRA')"><span class="filter-dot" style="background:#22c55e;"></span> VRA Rescue</label>
+        <label><input type="checkbox" id="chk-pager-agency-OTHER" checked onchange="togglePagerAgency('OTHER')"><span class="filter-dot" style="background:#94a3b8;"></span> Other</label>
       </div>
 
       <!-- Outages Filter Panel -->
@@ -5048,6 +5054,41 @@
     let pagerHours = 12; // Pager hits lookback window in hours (controlled by slider)
     let _pagerHitsLast = null; // { hours, hits } from the last pager fetch that answered
     const PAGER_HOURS_STORAGE_KEY = 'pager_hours_window';
+    // Pager agency filter: the agencies a visitor has switched off, kept
+    // across visits. Hits are dropped before clustering, so a hidden
+    // agency's pages never make a pin or join an incident pin.
+    const PAGER_AGENCY_STORAGE_KEY = 'pager_agency_hidden';
+    const PAGER_AGENCY_FILTERS = [
+      { key: 'FRNSW', label: 'FRNSW', color: '#ef4444' },
+      { key: 'NSWRFS', label: 'RFS', color: '#f97316' },
+      { key: 'SES', label: 'SES', color: '#facc15' },
+      { key: 'VRA', label: 'VRA', color: '#22c55e' },
+      { key: 'OTHER', label: 'Other', color: '#94a3b8' },
+    ];
+    function pagerAgencyKey(agency) {
+      const a = String(agency || '').toUpperCase();
+      if (a === 'RFS') return 'NSWRFS';
+      return PAGER_AGENCY_FILTERS.some(f => f.key === a && a !== 'OTHER') ? a : 'OTHER';
+    }
+    const pagerAgencyHidden = new Set((() => {
+      try { return JSON.parse(localStorage.getItem(PAGER_AGENCY_STORAGE_KEY) || '[]'); } catch (e) { return []; }
+    })().filter(k => PAGER_AGENCY_FILTERS.some(f => f.key === k)));
+    function togglePagerAgency(key) {
+      if (pagerAgencyHidden.has(key)) pagerAgencyHidden.delete(key); else pagerAgencyHidden.add(key);
+      try { localStorage.setItem(PAGER_AGENCY_STORAGE_KEY, JSON.stringify([...pagerAgencyHidden])); } catch (e) { /* not kept */ }
+      const chk = document.getElementById('chk-pager-agency-' + key);
+      if (chk) chk.checked = !pagerAgencyHidden.has(key);
+      if (typeof refreshActiveFilterPanel === 'function') refreshActiveFilterPanel();
+      loadAllData();
+    }
+    window.togglePagerAgency = togglePagerAgency;
+    function initPagerAgencyCheckboxes() {
+      PAGER_AGENCY_FILTERS.forEach(f => {
+        const chk = document.getElementById('chk-pager-agency-' + f.key);
+        if (chk) chk.checked = !pagerAgencyHidden.has(f.key);
+      });
+    }
+    document.addEventListener('DOMContentLoaded', initPagerAgencyCheckboxes);
     const AGENCY_COLORS = { 'RFS': '#ff6600', 'FRNSW': '#ef4444', 'NSWAS': '#3b82f6', 'SES': '#eab308', 'POLICE': '#3b82f6', 'VRA': '#000000', 'AVIATION': '#a855f7' };
     // User incidents now carry full Aus-wide agency names (fleet-vocab):
     // exact legacy codes first, then keyword rules.
@@ -6319,6 +6360,11 @@ function initPagerHoursFromStorage() {
         // (the old path served a small cached copy then), so a blip keeps
         // the last pins for the same window rather than clearing them.
         if (_pagerHitsLast && _pagerHitsLast.hours === pagerHours) pagerHitsRaw = _pagerHitsLast.hits;
+      }
+
+      // Agency filter (map pager panel): drop hidden agencies before clustering.
+      if (pagerAgencyHidden.size) {
+        pagerHitsRaw = pagerHitsRaw.filter(h => !pagerAgencyHidden.has(pagerAgencyKey(h.agency)));
       }
 
       // A newer loadAllData started while we awaited the pager fetch — bail before
@@ -11608,6 +11654,19 @@ function initPagerHoursFromStorage() {
             <span id="ff-pager-hours-val" style="font-size:11px;color:#cbd5e1;width:36px;text-align:right;">${v}h</span>
           </div>
           <div style="font-size:10px;color:#64748b;margin-top:6px;">Pager hits over the last N hours.${editorNote}</div>
+          <div class="ff-section-label">Agency</div>
+          <div class="floating-filter-pills">
+            ${(() => {
+              const counts = {};
+              ((_pagerHitsLast && _pagerHitsLast.hits) || []).forEach(h => { const k = pagerAgencyKey(h.agency); counts[k] = (counts[k] || 0) + 1; });
+              return PAGER_AGENCY_FILTERS
+                .filter(f => f.key !== 'OTHER' || counts.OTHER || pagerAgencyHidden.has('OTHER'))
+                .map(f => _ffPillColored(!pagerAgencyHidden.has(f.key), f.color,
+                  `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${f.color};"></span>`,
+                  `${f.label}${counts[f.key] ? ' (' + counts[f.key].toLocaleString() + ')' : ''}`,
+                  `togglePagerAgency('${f.key}')`)).join('');
+            })()}
+          </div>
         `;
       },
     };
