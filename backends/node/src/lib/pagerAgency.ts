@@ -15,5 +15,6 @@ export function normaliseAgency(a: string): string {
   if (/AMBUL|NSWAS|PARAMED/.test(u)) return 'NSWAS';
   if (/\bSES\b|STATE EMERGENCY/.test(u)) return 'SES';
   if (/POLICE|NSWPF/.test(u)) return 'POLICE';
+  if (/\bVRA\b|VOLUNTEER RESCUE/.test(u)) return 'VRA';
   return s;
 }

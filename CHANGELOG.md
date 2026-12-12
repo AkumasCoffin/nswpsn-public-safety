@@ -63,7 +63,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **backend:** the full Pagermon capcode sync (`syncAliasesFromPagermon`,
   previously never called) now runs 20 s after startup and every 6 hours, so
   `pager_capcode_aliases` holds every capcode Pagermon knows, not just the
-  ones that have paged.
+  ones that have paged. Pagermon's `/api/capcodes` needs a key from its
+  `auth.keys`; with `PAGERMON_API_KEY` unset the sync uses
+  `PAGERMON_INGEST_API_KEY`, but only when `PAGERMON_INGEST_URL` is the same
+  Pagermon host. Pagermon's "Volunteer Rescue Association" agency now
+  normalises to `VRA`.
 
 ### Changed
 - **discord-bot:** pager posts use the backend's parsed incident `type` and

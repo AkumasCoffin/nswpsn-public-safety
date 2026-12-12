@@ -119,6 +119,28 @@ export function capcodeListUrl(): string | null {
 }
 
 /**
+ * Key for Pagermon's /api/capcodes, which (unlike GET /api/messages with
+ * apiSecurity off) needs a key from Pagermon's auth.keys. PAGERMON_API_KEY
+ * when set; otherwise the ingest relay's PAGERMON_INGEST_API_KEY, which is
+ * already in auth.keys because posting messages needs it too, but only when
+ * PAGERMON_INGEST_URL points at the same Pagermon host as PAGERMON_URL, so the
+ * ingest key is never sent anywhere else.
+ */
+export function capcodeListApiKey(): string {
+  const own = (config.PAGERMON_API_KEY ?? '').trim();
+  if (own) return own;
+  const ingestKey = (config.PAGERMON_INGEST_API_KEY ?? '').trim();
+  if (!ingestKey) return '';
+  try {
+    const read = new URL((config.PAGERMON_URL ?? '').trim());
+    const ingest = new URL((config.PAGERMON_INGEST_URL ?? '').trim());
+    return read.hostname.toLowerCase() === ingest.hostname.toLowerCase() ? ingestKey : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
  * Full sync from Pagermon's capcode endpoint (all known capcodes, not just
  * those that paged recently). Best-effort: returns 0 if the endpoint isn't
  * available — the message-feed harvest still keeps the table current.
@@ -126,7 +148,7 @@ export function capcodeListUrl(): string | null {
 export async function syncAliasesFromPagermon(): Promise<number> {
   const url = capcodeListUrl();
   if (!url) return 0;
-  const apiKey = (config.PAGERMON_API_KEY ?? '').trim();
+  const apiKey = capcodeListApiKey();
   const full = apiKey ? `${url}?apikey=${encodeURIComponent(apiKey)}` : url;
   try {
     const res = await fetch(full, {

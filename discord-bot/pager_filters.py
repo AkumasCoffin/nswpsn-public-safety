@@ -55,6 +55,8 @@ def normalise_agency(value: Any) -> str:
         return 'SES'
     if re.search(r'POLICE|NSWPF', u):
         return 'POLICE'
+    if re.search(r'\bVRA\b|VOLUNTEER RESCUE', u):
+        return 'VRA'
     return u
 
 

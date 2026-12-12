@@ -162,7 +162,9 @@ clear one. The web dashboard edits the same filters under the Pager source,
 where capcodes are picked from Pagermon's full capcode list (search by
 capcode or name, narrow by agency, select all of an agency, or click and drag
 across rows). The backend syncs that list from Pagermon's `/api/capcodes` at
-startup and every 6 hours into `pager_capcode_aliases`.
+startup and every 6 hours into `pager_capcode_aliases`, using
+`PAGERMON_API_KEY`, or `PAGERMON_INGEST_API_KEY` when that is unset and the
+ingest URL is the same Pagermon host.
 
 Filters are stored on the preset: capcodes in `pager_capcodes` (compared
 without leading zeros), types and agencies in `filters.pager` (`{"types":

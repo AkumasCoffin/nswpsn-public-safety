@@ -61,7 +61,8 @@ check(pager_message_matches(preset(agencies=['RFS']), MVA_RFS), 'RFS typed -> NS
 check(pager_message_matches(preset(agencies=['State Emergency Service']), FIRE_SES), 'SES long name')
 check(not pager_message_matches(preset(agencies=['SES']), MVA_RFS), 'agency miss')
 check(normalise_agency('Ambulance') == 'NSWAS', 'ambulance -> NSWAS')
-check(normalise_agency('vra') == 'VRA', 'unknown agency passes through upper-cased')
+check(normalise_agency('Volunteer Rescue Association') == 'VRA', 'Pagermon VRA name -> VRA')
+check(normalise_agency('Faulconbridge Brigade') == 'FAULCONBRIDGE BRIGADE', 'unknown agency passes through upper-cased')
 
 # Within a filter any value matches; across filters every one set must match.
 p_and = preset('SNSTGEO, SNHUSKI', types=['MVA', 'Bush Fire'])
