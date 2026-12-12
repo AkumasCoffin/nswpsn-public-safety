@@ -4699,6 +4699,14 @@
                 <button class="filter-btn" data-nd2-capsort="lastSeen" onclick="nd2CapSetSort('lastSeen')">Last seen</button>
               </div>
             </div>
+            <!-- Pagermon capcode list (dashboard capcode picker): synced about daily; staff with node rights can force it. -->
+            <div class="filter-bar" id="nd2-cap-sync">
+              <span id="nd2-cap-sync-status" style="font-size:0.85rem;color:var(--text-muted);">Pagermon capcode list: checking…</span>
+              <div class="filter-spacer"></div>
+              <button class="btn btn-secondary btn-sm nd-write" id="nd2-cap-sync-btn" onclick="nd2CapSyncNow()">
+                <i class="fas fa-rotate"></i> Refresh from Pagermon
+              </button>
+            </div>
             <div class="nd2-table-wrap">
               <table class="nd-table">
                 <thead>
@@ -10628,6 +10636,7 @@
 
     async function nd2LoadCapcodesView() {
       if (nd2.capLevel === 'messages') return nd2LoadMessages();
+      nd2LoadCapSync();
       return nd2LoadCapcodes();
     }
 
@@ -10642,6 +10651,50 @@
       const next = nd2.cap.offset + dir * nd2.cap.limit;
       if (next < 0 || next >= nd2.cap.total) return;
       nd2.cap.offset = next; nd2LoadCapcodes();
+    }
+
+    // Pagermon capcode list sync (GET/POST /api/node-data/pager-capcodes/*).
+    function nd2CapSyncText(st) {
+      const last = st && st.last;
+      const total = st && st.total != null ? `${st.total} capcodes held` : '';
+      if (!last) return `Pagermon capcode list: never synced${total ? ' · ' + total : ''}`;
+      const when = nd2Ago(last.at);
+      const what = last.ok
+        ? `synced ${when} (${last.fetched} from Pagermon${last.trigger === 'manual' ? ', manual' : ''})`
+        : `last attempt ${when} failed: ${last.error || 'unknown error'}`;
+      return `Pagermon capcode list: ${what}${total ? ' · ' + total : ''}`;
+    }
+    async function nd2LoadCapSync() {
+      const el = document.getElementById('nd2-cap-sync-status');
+      if (!el) return;
+      try {
+        el.textContent = nd2CapSyncText(await nd2Fetch('/api/node-data/pager-capcodes/sync'));
+      } catch (e) {
+        el.textContent = e.status === 404 ? 'Pagermon capcode list: not available on this API yet.' : 'Pagermon capcode list: status unavailable.';
+      }
+    }
+    async function nd2CapSyncNow() {
+      const btn = document.getElementById('nd2-cap-sync-btn');
+      const el = document.getElementById('nd2-cap-sync-status');
+      if (!btn || btn.disabled) return;
+      btn.disabled = true;
+      if (el) el.textContent = 'Pagermon capcode list: fetching…';
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/node-data/pager-capcodes/refresh`, {
+          method: 'POST', headers: { 'Authorization': await authHeader() },
+        });
+        let body = null;
+        try { body = await res.json(); } catch (e) { /* not JSON */ }
+        if (el) {
+          el.textContent = body && (body.last || body.result)
+            ? nd2CapSyncText({ last: body.last || body.result, total: body.total })
+            : `Pagermon capcode list: refresh failed (HTTP ${res.status})`;
+        }
+      } catch (e) {
+        if (el) el.textContent = `Pagermon capcode list: refresh failed (${e.message})`;
+      } finally {
+        btn.disabled = false;
+      }
     }
 
     async function nd2LoadCapcodes() {

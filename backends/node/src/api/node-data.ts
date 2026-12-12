@@ -39,8 +39,12 @@ import type { Pool } from 'pg';
 import { SwrCache } from '../services/swrCache.js';
 import { getPool } from '../db/pool.js';
 import { log } from '../lib/log.js';
-import { learnedAliasMap } from '../services/capcodeAliasSync.js';
-import { requireRole, canViewNodeData } from '../services/auth/roles.js';
+import {
+  learnedAliasMap,
+  lastCapcodeSync,
+  syncAliasesFromPagermon,
+} from '../services/capcodeAliasSync.js';
+import { requireRole, canViewNodeData, canManageNodes } from '../services/auth/roles.js';
 import { hub } from '../services/nodes/hub.js';
 import {
   type Windows,
@@ -4718,6 +4722,35 @@ nodeDataRouter.get(
     }
   },
 );
+
+// ---------------------------------------------------------------------------
+// Pagermon capcode list (pager_capcode_aliases), synced about once a day by
+// services/capcodeAliasSync.ts and listed by the dashboard's capcode picker.
+//   GET  /api/node-data/pager-capcodes/sync   last sync + how many capcodes held
+//   POST /api/node-data/pager-capcodes/refresh  fetch it from Pagermon now
+// ---------------------------------------------------------------------------
+async function capcodeSyncStatus(pool: Pool | null) {
+  if (!pool) return { last: null, total: null };
+  const last = await lastCapcodeSync(pool);
+  let total: number | null = null;
+  try {
+    const r = await pool.query<{ n: string }>('SELECT count(*) AS n FROM pager_capcode_aliases');
+    total = Number(r.rows[0]?.n ?? 0);
+  } catch (err) {
+    log.debug({ err }, 'pager capcode count failed');
+  }
+  return { last, total };
+}
+
+nodeDataRouter.get('/api/node-data/pager-capcodes/sync', requireRole(canViewNodeData), async (c) => {
+  return c.json(await capcodeSyncStatus(await getPool()));
+});
+
+nodeDataRouter.post('/api/node-data/pager-capcodes/refresh', requireRole(canManageNodes), async (c) => {
+  const result = await syncAliasesFromPagermon('manual');
+  const status = await capcodeSyncStatus(await getPool());
+  return c.json({ result, ...status }, result.ok ? 200 : 502);
+});
 
 // ---------------------------------------------------------------------------
 // GET /api/node-data/capcodes

@@ -5,7 +5,12 @@
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { config } from '../../../src/config.js';
-import { capcodeListApiKey, capcodeListUrl } from '../../../src/services/capcodeAliasSync.js';
+import {
+  capcodeListApiKey,
+  capcodeListUrl,
+  capcodeSyncDue,
+  CAPCODE_SYNC_MAX_AGE_MS,
+} from '../../../src/services/capcodeAliasSync.js';
 
 const cfg = config as Record<string, unknown>;
 const KEYS = ['PAGERMON_URL', 'PAGERMON_API_KEY', 'PAGERMON_INGEST_URL', 'PAGERMON_INGEST_API_KEY'] as const;
@@ -71,5 +76,26 @@ describe('normaliseAgency (Pagermon capcode agencies)', () => {
     expect(normaliseAgency('SES')).toBe('SES');
     expect(normaliseAgency('Volunteer Rescue Association')).toBe('VRA');
     expect(normaliseAgency('Faulconbridge Brigade')).toBe('Faulconbridge Brigade');
+  });
+});
+
+describe('capcodeSyncDue (about once a day)', () => {
+  const now = Date.parse('2026-12-12T12:00:00Z');
+  const at = (msAgo: number) => new Date(now - msAgo).toISOString();
+  const base = { fetched: 1418, written: 0, trigger: 'scheduled' as const };
+
+  it('runs when nothing has been recorded', () => {
+    expect(capcodeSyncDue(null, now)).toBe(true);
+  });
+  it('waits a day after a successful sync', () => {
+    expect(capcodeSyncDue({ ...base, ok: true, at: at(23 * 3600_000) }, now)).toBe(false);
+    expect(capcodeSyncDue({ ...base, ok: true, at: at(CAPCODE_SYNC_MAX_AGE_MS) }, now)).toBe(true);
+  });
+  it('retries an hour after a failure', () => {
+    expect(capcodeSyncDue({ ...base, ok: false, at: at(30 * 60_000) }, now)).toBe(false);
+    expect(capcodeSyncDue({ ...base, ok: false, at: at(61 * 60_000) }, now)).toBe(true);
+  });
+  it('runs when the recorded time is unreadable', () => {
+    expect(capcodeSyncDue({ ...base, ok: true, at: 'garbage' }, now)).toBe(true);
   });
 });

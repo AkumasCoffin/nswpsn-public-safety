@@ -161,8 +161,9 @@ Options you leave out of `/pager` keep their current value; pass `none` to
 clear one. The web dashboard edits the same filters under the Pager source,
 where capcodes are picked from Pagermon's full capcode list (search by
 capcode or name, narrow by agency, select all of an agency, or click and drag
-across rows). The backend syncs that list from Pagermon's `/api/capcodes` at
-startup and every 6 hours into `pager_capcode_aliases`, using
+across rows). The backend syncs that list from Pagermon's `/api/capcodes`
+into `pager_capcode_aliases` about once a day (staff can force it from the
+staff page: Data › Capcodes › Refresh from Pagermon), using
 `PAGERMON_API_KEY`, or `PAGERMON_INGEST_API_KEY` when that is unset and the
 ingest URL is the same Pagermon host.
 

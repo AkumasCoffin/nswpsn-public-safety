@@ -168,7 +168,7 @@ async function preflight(): Promise<void> {
   startWirePurge(); // purges deleted Wire posts past their 5-day recovery window
   startMemoryWatch(); // heap gauge — see services/memoryWatch.ts (post-OOM telemetry)
   startNodeDeleteSweeper(); // 60s sweep for coordinated-delete timeouts (migration 143)
-  startCapcodeAliasSync(); // full Pagermon capcode list -> pager_capcode_aliases, boot + every 6h
+  startCapcodeAliasSync(); // full Pagermon capcode list -> pager_capcode_aliases, about daily (checked hourly; staff page can force)
 
   // Prewarm: fire every source's first poll in parallel and await with
   // a bounded timeout. Mirrors python's `prewarm_loop` initial pass —

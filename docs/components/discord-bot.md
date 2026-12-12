@@ -266,8 +266,8 @@ alias tag, normalised to NSWRFS / FRNSW / NSWAS / SES / POLICE / VRA). Matching
 is `pager_filters.pager_message_matches`; `/pager` and the dashboard's Pager
 row both edit them. The dashboard picks capcodes from
 `GET /api/dashboard/pager-capcodes` (Pagermon's full list, synced into
-`pager_capcode_aliases` by `services/capcodeAliasSync.ts` at startup and every
-6 hours) and types and agencies from `GET /api/dashboard/pager-filter-options`.
+`pager_capcode_aliases` by `services/capcodeAliasSync.ts` about once a day,
+or on demand from the staff page) and types and agencies from `GET /api/dashboard/pager-filter-options`.
 
 FRNSW pages are posted like any other. They page a fire station, not an
 incident, so `/api/pager/hits` places them at the station that turned out and

@@ -140,58 +140,6 @@ export function capcodeListApiKey(): string {
   }
 }
 
-/**
- * Full sync from Pagermon's capcode endpoint (all known capcodes, not just
- * those that paged recently). Best-effort: returns 0 if the endpoint isn't
- * available — the message-feed harvest still keeps the table current.
- */
-export async function syncAliasesFromPagermon(): Promise<number> {
-  const url = capcodeListUrl();
-  if (!url) return 0;
-  const apiKey = capcodeListApiKey();
-  const full = apiKey ? `${url}?apikey=${encodeURIComponent(apiKey)}` : url;
-  try {
-    const res = await fetch(full, {
-      headers: { accept: 'application/json' },
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!res.ok) {
-      log.info({ status: res.status, url }, 'pagermon capcode list unavailable — using feed harvest only');
-      return 0;
-    }
-    const body = (await res.json()) as unknown;
-    // Accept either a bare array or {capcodes:[…]} / {rows:[…]}.
-    const list: unknown[] = Array.isArray(body)
-      ? body
-      : Array.isArray((body as Record<string, unknown>)?.['capcodes'])
-        ? ((body as Record<string, unknown>)['capcodes'] as unknown[])
-        : Array.isArray((body as Record<string, unknown>)?.['rows'])
-          ? ((body as Record<string, unknown>)['rows'] as unknown[])
-          : [];
-    const rows: LearnedAlias[] = [];
-    for (const item of list) {
-      if (!item || typeof item !== 'object') continue;
-      const o = item as Record<string, unknown>;
-      // Pagermon calls the capcode `address`; tolerate `capcode` too.
-      const capcode = String(o['address'] ?? o['capcode'] ?? '').trim();
-      const alias = String(o['alias'] ?? '').trim();
-      if (!capcode || !alias) continue;
-      // Respect Pagermon's own ignore flag when present.
-      if (o['ignore'] === 1 || o['ignore'] === true) continue;
-      rows.push({ capcode, alias, agency: String(o['agency'] ?? '').trim() || null });
-    }
-    if (rows.length === 0) return 0;
-    const pool = await getPool();
-    if (!pool) return 0;
-    const n = await storeLearnedAliases(pool, rows, 'pagermon-api');
-    log.info({ fetched: rows.length, written: n }, 'synced capcode aliases from Pagermon');
-    return n;
-  } catch (err) {
-    log.info({ err, url }, 'pagermon capcode sync failed — using feed harvest only');
-    return 0;
-  }
-}
-
 /** capcode (normalised) -> {alias, agency} learned from Pagermon. */
 export async function learnedAliasMap(
   pool: Pool,
@@ -208,26 +156,169 @@ export async function learnedAliasMap(
   return map;
 }
 
-const FULL_SYNC_FIRST_DELAY_MS = 20_000;
-const FULL_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000;
-let _fullSyncTimer: ReturnType<typeof setInterval> | null = null;
+export interface CapcodeSyncResult {
+  ok: boolean;
+  /** When the attempt finished (ISO). */
+  at: string;
+  /** Capcodes Pagermon returned with an alias (ignored ones skipped). */
+  fetched: number;
+  /** Rows upserted (new or changed). */
+  written: number;
+  /** 'manual' (staff button) or 'scheduled'. */
+  trigger: 'manual' | 'scheduled';
+  error?: string;
+}
+
+/** app_settings key holding the last full sync's CapcodeSyncResult (JSON). */
+export const CAPCODE_SYNC_SETTING = 'pager_capcode_sync';
+
+async function recordSyncResult(pool: Pool, r: CapcodeSyncResult): Promise<void> {
+  try {
+    await pool.query(
+      `INSERT INTO app_settings (key, value, updated_by, updated_at)
+       VALUES ($1, $2, $3, now())
+       ON CONFLICT (key) DO UPDATE
+         SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+      [CAPCODE_SYNC_SETTING, JSON.stringify(r), r.trigger],
+    );
+  } catch (err) {
+    log.debug({ err }, 'capcode sync result not recorded');
+  }
+}
+
+/** The last full sync recorded in app_settings, or null. */
+export async function lastCapcodeSync(pool: Pool): Promise<CapcodeSyncResult | null> {
+  try {
+    const r = await pool.query<{ value: string }>('SELECT value FROM app_settings WHERE key = $1', [
+      CAPCODE_SYNC_SETTING,
+    ]);
+    if (!r.rows[0]) return null;
+    return JSON.parse(r.rows[0].value) as CapcodeSyncResult;
+  } catch {
+    return null;
+  }
+}
+
+let _syncInFlight: Promise<CapcodeSyncResult> | null = null;
 
 /**
- * Run the full Pagermon capcode sync shortly after boot, then every 6 hours,
- * so pager_capcode_aliases holds every capcode Pagermon knows (the dashboard's
- * capcode picker lists them), not only those that have paged since. The feed
- * harvest above still catches changes between runs. Safe to call twice.
+ * Full sync from Pagermon's capcode endpoint (all known capcodes, not just
+ * those that paged recently) into pager_capcode_aliases, recording the
+ * outcome in app_settings. Never throws; concurrent calls share one run. The
+ * message-feed harvest still keeps the table current between runs.
+ */
+export function syncAliasesFromPagermon(
+  trigger: 'manual' | 'scheduled' = 'scheduled',
+): Promise<CapcodeSyncResult> {
+  if (_syncInFlight) return _syncInFlight;
+  _syncInFlight = runSync(trigger).finally(() => {
+    _syncInFlight = null;
+  });
+  return _syncInFlight;
+}
+
+async function runSync(trigger: 'manual' | 'scheduled'): Promise<CapcodeSyncResult> {
+  const done = (ok: boolean, fetched: number, written: number, error?: string): CapcodeSyncResult => ({
+    ok,
+    at: new Date().toISOString(),
+    fetched,
+    written,
+    trigger,
+    ...(error ? { error } : {}),
+  });
+  const pool = await getPool();
+  const url = capcodeListUrl();
+  let result: CapcodeSyncResult;
+  if (!url) {
+    result = done(false, 0, 0, 'PAGERMON_URL is not set or not an /api/ URL');
+  } else if (!pool) {
+    result = done(false, 0, 0, 'database unavailable');
+  } else {
+    const apiKey = capcodeListApiKey();
+    const full = apiKey ? `${url}?apikey=${encodeURIComponent(apiKey)}` : url;
+    try {
+      const res = await fetch(full, {
+        headers: { accept: 'application/json' },
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok) {
+        log.info({ status: res.status, url }, 'pagermon capcode list unavailable — using feed harvest only');
+        result = done(false, 0, 0, `Pagermon answered HTTP ${res.status}`);
+      } else {
+        const body = (await res.json()) as unknown;
+        // Accept either a bare array or {capcodes:[…]} / {rows:[…]}.
+        const list: unknown[] = Array.isArray(body)
+          ? body
+          : Array.isArray((body as Record<string, unknown>)?.['capcodes'])
+            ? ((body as Record<string, unknown>)['capcodes'] as unknown[])
+            : Array.isArray((body as Record<string, unknown>)?.['rows'])
+              ? ((body as Record<string, unknown>)['rows'] as unknown[])
+              : [];
+        const rows: LearnedAlias[] = [];
+        for (const item of list) {
+          if (!item || typeof item !== 'object') continue;
+          const o = item as Record<string, unknown>;
+          // Pagermon calls the capcode `address`; tolerate `capcode` too.
+          const capcode = String(o['address'] ?? o['capcode'] ?? '').trim();
+          const alias = String(o['alias'] ?? '').trim();
+          if (!capcode || !alias) continue;
+          // Respect Pagermon's own ignore flag when present.
+          if (o['ignore'] === 1 || o['ignore'] === true) continue;
+          rows.push({ capcode, alias, agency: String(o['agency'] ?? '').trim() || null });
+        }
+        const written = rows.length ? await storeLearnedAliases(pool, rows, 'pagermon-api') : 0;
+        log.info({ fetched: rows.length, written, trigger }, 'synced capcode aliases from Pagermon');
+        result = done(true, rows.length, written);
+      }
+    } catch (err) {
+      log.info({ err, url }, 'pagermon capcode sync failed — using feed harvest only');
+      result = done(false, 0, 0, (err as Error)?.message || 'request failed');
+    }
+  }
+  if (pool) await recordSyncResult(pool, result);
+  return result;
+}
+
+const SYNC_CHECK_FIRST_DELAY_MS = 20_000;
+const SYNC_CHECK_INTERVAL_MS = 60 * 60 * 1000;
+/** A full sync is due once the last successful one is this old. */
+export const CAPCODE_SYNC_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+/** After a failed attempt, wait this long before the scheduler tries again. */
+const SYNC_RETRY_AFTER_FAIL_MS = 60 * 60 * 1000;
+let _syncTimer: ReturnType<typeof setInterval> | null = null;
+
+/** Whether a scheduled sync should run now, given the last recorded one. */
+export function capcodeSyncDue(last: CapcodeSyncResult | null, now = Date.now()): boolean {
+  if (!last) return true;
+  const at = Date.parse(last.at);
+  if (!Number.isFinite(at)) return true;
+  return now - at >= (last.ok ? CAPCODE_SYNC_MAX_AGE_MS : SYNC_RETRY_AFTER_FAIL_MS);
+}
+
+/**
+ * Keep pager_capcode_aliases holding every capcode Pagermon knows (the
+ * dashboard's capcode picker lists them). The list rarely changes, so it is
+ * fetched about once a day: an hourly check runs the sync when the last one
+ * recorded in app_settings is a day old (an hour, after a failure), so a
+ * restart does not refetch it. Staff can force a run from the staff page
+ * (POST /api/node-data/pager-capcodes/refresh). Safe to call twice.
  */
 export function startCapcodeAliasSync(): void {
-  if (_fullSyncTimer) return;
+  if (_syncTimer) return;
   if (!capcodeListUrl()) {
     log.info('PAGERMON_URL not set or not an /api/ URL; full capcode sync disabled');
     return;
   }
-  const run = (): void => {
-    void syncAliasesFromPagermon();
+  const check = async (): Promise<void> => {
+    try {
+      const pool = await getPool();
+      if (!pool) return;
+      if (capcodeSyncDue(await lastCapcodeSync(pool))) await syncAliasesFromPagermon('scheduled');
+    } catch (err) {
+      log.debug({ err }, 'capcode sync check failed');
+    }
   };
-  setTimeout(run, FULL_SYNC_FIRST_DELAY_MS).unref?.();
-  _fullSyncTimer = setInterval(run, FULL_SYNC_INTERVAL_MS);
-  _fullSyncTimer.unref?.();
+  setTimeout(() => void check(), SYNC_CHECK_FIRST_DELAY_MS).unref?.();
+  _syncTimer = setInterval(() => void check(), SYNC_CHECK_INTERVAL_MS);
+  _syncTimer.unref?.();
 }

@@ -61,7 +61,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `GET /api/dashboard/pager-filter-options` (types from the last 14 days of
   archived pages, agencies from the archive and `pager_capcode_aliases`).
 - **backend:** the full Pagermon capcode sync (`syncAliasesFromPagermon`,
-  previously never called) now runs 20 s after startup and every 6 hours, so
+  previously never called) now runs about once a day: an hourly check runs
+  it when the last sync recorded in `app_settings` (`pager_capcode_sync`) is
+  a day old, or an hour old after a failure, so restarts don't refetch. Staff
+  with node rights can force it from the staff page (Data › Capcodes ›
+  Refresh from Pagermon; `POST /api/node-data/pager-capcodes/refresh`, status
+  at `GET /api/node-data/pager-capcodes/sync`). This means
   `pager_capcode_aliases` holds every capcode Pagermon knows, not just the
   ones that have paged. Pagermon's `/api/capcodes` needs a key from its
   `auth.keys`; with `PAGERMON_API_KEY` unset the sync uses
