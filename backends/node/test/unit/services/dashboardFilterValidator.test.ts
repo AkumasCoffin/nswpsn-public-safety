@@ -326,12 +326,9 @@ describe('validateFilters: pager', () => {
     ).toEqual({ pager: { types: ['MVA', 'Bush Fire'], agencies: ['NSWRFS', 'SES'] } });
   });
 
-  it("keeps match 'any' and drops the default 'all'", () => {
+  it('accepts and drops a match key left by the old toggle', () => {
     expect(validateFilters({ pager: { agencies: ['SES'], match: 'any' } })).toEqual({
-      pager: { agencies: ['SES'], match: 'any' },
-    });
-    expect(validateFilters({ pager: { types: ['MVA'], match: 'all' } })).toEqual({
-      pager: { types: ['MVA'] },
+      pager: { agencies: ['SES'] },
     });
   });
 
@@ -344,6 +341,5 @@ describe('validateFilters: pager', () => {
     expect(() => validateFilters({ pager: { capcodes: ['1'] } })).toThrow(/unknown pager filter keys/);
     expect(() => validateFilters({ pager: { types: 'MVA' } })).toThrow(/pager.types must be a list/);
     expect(() => validateFilters({ pager: { agencies: [1] } })).toThrow(/each entry must be a string/);
-    expect(() => validateFilters({ pager: { match: 'or' } })).toThrow(/pager.match/);
   });
 });

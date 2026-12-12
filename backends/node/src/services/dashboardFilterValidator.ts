@@ -175,7 +175,7 @@ export function validateGeofilter(g: unknown): Record<string, unknown> {
  *     in AU_STATES order
  *   - geofilter: discriminated union on `type` (bbox/ring/polygon)
  *   - bbox: legacy alias auto-converted to geofilter type=bbox
- *   - pager: { types?: string[], agencies?: string[], match?: 'all' | 'any' }
+ *   - pager: { types?: string[], agencies?: string[] }
  *     (see validatePagerFilters)
  */
 export function validateFilters(v: unknown): Record<string, unknown> {
@@ -365,9 +365,9 @@ export function validateFilters(v: unknown): Record<string, unknown> {
  * Pager message filters, read by discord-bot/pager_filters.py. Incident types
  * are kept as entered (the bot compares them case- and spacing-insensitively);
  * agencies are normalised to the service codes the pager feed carries
- * (NSWRFS, FRNSW, NSWAS, SES, POLICE, VRA) so "RFS" matches. `match` says how
- * these combine with each other and with the preset's pager_capcodes: 'all'
- * (the default, not stored) needs every set filter, 'any' needs one.
+ * (NSWRFS, FRNSW, NSWAS, SES, POLICE, VRA) so "RFS" matches. Within a list
+ * any value matches; across types, agencies and the preset's pager_capcodes
+ * every one that is set must match.
  */
 export function validatePagerFilters(v: unknown): Record<string, unknown> {
   if (!isPlainObject(v)) {
@@ -409,13 +409,9 @@ export function validatePagerFilters(v: unknown): Record<string, unknown> {
   const agencies = list('agencies', (s) => normaliseAgency(s).toUpperCase());
   if (types.length > 0) out['types'] = types;
   if (agencies.length > 0) out['agencies'] = agencies;
-  const m = v['match'];
-  if (m !== null && m !== undefined) {
-    if (m !== 'all' && m !== 'any') {
-      throw new FilterValidationError("pager.match must be 'all' or 'any'.");
-    }
-    if (m === 'any') out['match'] = 'any';
-  }
+  // `match` came from a short-lived All/Any toggle. Fields always combine
+  // as "all"; the key is accepted so presets saved with it still save, and
+  // dropped.
   return out;
 }
 

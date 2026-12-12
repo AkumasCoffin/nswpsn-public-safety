@@ -256,15 +256,18 @@ API keeps them as upper-case codes in a fixed order
 
 Pager presets have their own filters, separate from the ones above:
 capcodes (`pager_capcodes`), incident types and agencies
-(`filters.pager.types` / `filters.pager.agencies`). Each one set is a
-condition, and `filters.pager.match` combines them: `all` (default) or `any`.
+(`filters.pager.types` / `filters.pager.agencies`). Within one of them any
+listed value matches; across them every one that is set must match.
+Capcodes compare without leading zeros, like `pager_capcode_aliases`.
 Unlike the filters above, a pager message with no type or agency does **not**
 pass a type or agency filter. The type is the backend's parsed `type` from
 `/api/pager/hits`; the agency is the backend's `agency` (Pagermon's capcode
 alias tag, normalised to NSWRFS / FRNSW / NSWAS / SES / POLICE / VRA). Matching
 is `pager_filters.pager_message_matches`; `/pager` and the dashboard's Pager
-row both edit them, the dashboard's choices coming from
-`GET /api/dashboard/pager-filter-options`.
+row both edit them. The dashboard picks capcodes from
+`GET /api/dashboard/pager-capcodes` (Pagermon's full list, synced into
+`pager_capcode_aliases` by `services/capcodeAliasSync.ts` at startup and every
+6 hours) and types and agencies from `GET /api/dashboard/pager-filter-options`.
 
 FRNSW pages are posted like any other. They page a fire station, not an
 incident, so `/api/pager/hits` places them at the station that turned out and

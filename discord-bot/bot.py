@@ -3494,13 +3494,8 @@ async def alert_list_command(interaction: discord.Interaction):
     capcodes="Comma-separated capcodes, e.g. SNSTGEO, 1234567 (\"none\" clears)",
     types="Comma-separated incident types, e.g. MVA, Bush Fire (\"none\" clears)",
     agencies="Comma-separated agencies, e.g. NSWRFS, SES, NSWAS (\"none\" clears)",
-    match="With more than one filter: All = every filter must match, Any = one is enough",
     role="Optional role to ping when messages are received"
 )
-@app_commands.choices(match=[
-    app_commands.Choice(name="All filters (and)", value="all"),
-    app_commands.Choice(name="Any filter (or)", value="any"),
-])
 @app_commands.default_permissions(manage_channels=True)
 async def pager_command(
     interaction: discord.Interaction,
@@ -3508,7 +3503,6 @@ async def pager_command(
     capcodes: str = None,
     types: str = None,
     agencies: str = None,
-    match: app_commands.Choice[str] = None,
     role: discord.Role = None
 ):
     """Set up pager message alerts for a channel"""
@@ -3534,17 +3528,16 @@ async def pager_command(
                 pager_capcodes=capcode_list,
                 role_ids=roles_arg,
             )
-            # Type / agency / match: an option left out keeps what the preset
-            # has; "none" clears that list.
-            if updated and (types is not None or agencies is not None or match is not None):
+            # Type / agency: an option left out keeps what the preset has;
+            # "none" clears that list.
+            if updated and (types is not None or agencies is not None):
                 cur = get_pager_filters(updated)
                 new_types = cur['types'] if types is None else (
                     [] if types.strip().lower() == 'none' else split_list(types))
                 new_agencies = cur['agencies'] if agencies is None else (
                     [] if agencies.strip().lower() == 'none' else split_list(agencies))
-                new_match = cur['match'] if match is None else match.value
                 bot.db.set_preset_pager_filters(
-                    updated['id'], build_pager_filters(new_types, new_agencies, new_match))
+                    updated['id'], build_pager_filters(new_types, new_agencies))
                 updated = bot.db.get_preset(updated['id'])
             return already_pager, updated
 

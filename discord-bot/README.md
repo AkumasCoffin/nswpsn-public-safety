@@ -22,7 +22,7 @@ A Discord bot that provides real-time alerts for NSW emergency services, BOM war
 | `/alert <channel> [type] [role]` | Set up alerts for a channel (leave type empty for ALL) |
 | `/alert-remove <channel> [type]` | Remove alert subscriptions (leave type empty for ALL) |
 | `/alert-list` | List all alert subscriptions for this server |
-| `/pager <channel> [capcodes] [types] [agencies] [match] [role]` | Set up pager alerts and their filters |
+| `/pager <channel> [capcodes] [types] [agencies] [role]` | Set up pager alerts and their filters |
 | `/pager-remove <channel>` | Remove pager subscription |
 
 ### Info Commands
@@ -143,8 +143,9 @@ _Generated from `shared/alert-catalog.json` by `gen_readme_alert_types.py` — d
 
 ## Pager Filters
 
-A pager subscription can be narrowed three ways. Each filter you set is one
-condition; filters you leave empty don't count.
+A pager subscription can be narrowed three ways. Within a filter a message
+needs to hit **any** of the values listed; across filters it has to pass
+**every** filter that is set. Filters left empty don't count.
 
 | Filter | `/pager` option | Matches on |
 |--------|-----------------|------------|
@@ -152,16 +153,21 @@ condition; filters you leave empty don't count.
 | Incident type | `types` | The parsed incident type, e.g. `MVA`, `Bush Fire`, `AFA` (same as the map and logs). Not case-sensitive. Stop messages have the type `STOP MESSAGE` |
 | Agency | `agencies` | The capcode's agency from Pagermon: `NSWRFS`, `FRNSW`, `NSWAS`, `SES`, `POLICE`, `VRA` (`RFS`, `Ambulance` and similar are accepted) |
 
-`match` decides how two or more filters combine: **All** (the default) posts a
-message only when it passes every filter set, **Any** posts it when it passes
-one. With no filters set, every pager message is posted.
+So capcodes `SNSTGEO, SNHUSKI` with types `MVA, Bush Fire` posts an MVA or a
+bush fire paged to either brigade. With no filters set, every pager message is
+posted.
 
 Options you leave out of `/pager` keep their current value; pass `none` to
-clear one. The web dashboard edits the same filters under the Pager source.
+clear one. The web dashboard edits the same filters under the Pager source,
+where capcodes are picked from Pagermon's full capcode list (search by
+capcode or name, narrow by agency, select all of an agency, or click and drag
+across rows). The backend syncs that list from Pagermon's `/api/capcodes` at
+startup and every 6 hours into `pager_capcode_aliases`.
 
-Filters are stored on the preset: capcodes in `pager_capcodes`, type, agency
-and match in `filters.pager` (`{"types": [...], "agencies": [...], "match":
-"any"}`). Matching is in `pager_filters.py`; tests in `test_pager_filters.py`.
+Filters are stored on the preset: capcodes in `pager_capcodes` (compared
+without leading zeros), types and agencies in `filters.pager` (`{"types":
+[...], "agencies": [...]}`). Matching is in `pager_filters.py`; tests in
+`test_pager_filters.py`.
 
 ## Example Usage
 
@@ -181,8 +187,8 @@ and match in `filters.pager` (`{"types": [...], "agencies": [...], "match":
 # Only MVAs and structure fires paged to RFS or SES capcodes
 /pager #pager-mva types:MVA, Structure Fire agencies:NSWRFS, SES
 
-# Your brigade's pages, or any MVA anywhere
-/pager #pager-feed capcodes:SNSTGEO types:MVA match:Any (or)
+# Only MVAs paged to your brigades
+/pager #pager-feed capcodes:SNSTGEO, SNHUSKI types:MVA
 
 # Clear the type filter, keep the rest
 /pager #pager-mva types:none

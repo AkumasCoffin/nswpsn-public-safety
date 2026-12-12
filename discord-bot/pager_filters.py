@@ -8,9 +8,11 @@ by three things:
   incident type preset.filters.pager.types     e.g. ["MVA", "Bush Fire"]
   agency        preset.filters.pager.agencies  e.g. ["NSWRFS", "SES"]
 
-Each one that is set is a condition. `filters.pager.match` says how they
-combine: "all" (the default) needs every condition, "any" needs one. A preset
-with none set gets every pager message, as before.
+Within one filter a message needs to hit any of the listed values (only a
+handful of capcodes are paged for one job). Across filters every one that is
+set must match: capcodes {A, B} with types {MVA} posts an MVA paged to A or
+B. A preset with none set gets every pager message, as before. (A `match` key
+written by the short-lived All/Any toggle is ignored.)
 
 Incident type is the backend's parsed `type` (sources/pager.ts parsePagerType,
 the same value the map and logs show). Agency is the backend's `agency`:
@@ -27,8 +29,6 @@ from __future__ import annotations
 import re
 from typing import Any
 
-MATCH_ALL = 'all'
-MATCH_ANY = 'any'
 MAX_ENTRIES = 50
 
 
@@ -58,6 +58,16 @@ def normalise_agency(value: Any) -> str:
     return u
 
 
+def normalise_capcode(value: Any) -> str:
+    """Compare key for a capcode: upper-cased, leading zeros stripped, the
+    same normalisation the backend's capcode table uses (normalizeCapcode in
+    backends/node/src/api/node-data.ts), so a capcode picked from that list
+    matches a message whose address carries the zeros."""
+    s = str(value or '').strip().upper()
+    stripped = s.lstrip('0')
+    return stripped if stripped else ('0' if s else '')
+
+
 def parse_capcodes(raw: Any) -> list[str]:
     """pager_capcodes as an upper-cased list (it is stored as text)."""
     if isinstance(raw, list):
@@ -80,18 +90,17 @@ def split_list(raw: str | None) -> list[str]:
 
 
 def get_pager_filters(preset: dict[str, Any]) -> dict[str, Any]:
-    """The preset's pager filter block, normalised: {types, agencies, match}."""
+    """The preset's pager filter block, normalised: {types, agencies}."""
     f = preset.get('filters') if isinstance(preset, dict) else None
     pf = f.get('pager') if isinstance(f, dict) else None
     if not isinstance(pf, dict):
         pf = {}
     types = [str(t) for t in (pf.get('types') or []) if normalise_type(t)]
     agencies = [normalise_agency(a) for a in (pf.get('agencies') or []) if normalise_agency(a)]
-    match = MATCH_ANY if str(pf.get('match') or '').lower() == MATCH_ANY else MATCH_ALL
-    return {'types': types, 'agencies': list(dict.fromkeys(agencies)), 'match': match}
+    return {'types': types, 'agencies': list(dict.fromkeys(agencies))}
 
 
-def build_pager_filters(types: list[str], agencies: list[str], match: str | None) -> dict[str, Any]:
+def build_pager_filters(types: list[str], agencies: list[str]) -> dict[str, Any]:
     """The filters.pager block to store, or {} when nothing is set."""
     types = [t for t in types if normalise_type(t)][:MAX_ENTRIES]
     agencies = list(dict.fromkeys(normalise_agency(a) for a in agencies if normalise_agency(a)))[:MAX_ENTRIES]
@@ -100,8 +109,6 @@ def build_pager_filters(types: list[str], agencies: list[str], match: str | None
         out['types'] = types
     if agencies:
         out['agencies'] = agencies
-    if (match or '').lower() == MATCH_ANY:
-        out['match'] = MATCH_ANY
     return out
 
 
@@ -112,7 +119,8 @@ def pager_message_matches(preset: dict[str, Any], msg: dict[str, Any]) -> bool:
 
     capcodes = parse_capcodes(preset.get('pager_capcodes'))
     if capcodes:
-        conditions.append(str(msg.get('capcode', '')).strip().upper() in capcodes)
+        wanted_caps = {normalise_capcode(c) for c in capcodes}
+        conditions.append(normalise_capcode(msg.get('capcode')) in wanted_caps)
 
     pf = get_pager_filters(preset)
     if pf['types']:
@@ -121,16 +129,12 @@ def pager_message_matches(preset: dict[str, Any], msg: dict[str, Any]) -> bool:
     if pf['agencies']:
         conditions.append(normalise_agency(msg.get('agency')) in set(pf['agencies']))
 
-    if not conditions:
-        return True
-    if pf['match'] == MATCH_ANY:
-        return any(conditions)
     return all(conditions)
 
 
 def describe_pager_filters(preset: dict[str, Any], limit: int = 6) -> str:
     """One line for /setup, /alert-list and friends: "all messages" or e.g.
-    "capcodes: `A`, `B` · types: MVA · agencies: SES (any)"."""
+    "capcodes: `A`, `B` · types: MVA · agencies: SES"."""
     def _list(items: list[str], code: bool) -> str:
         shown = ', '.join((f'`{i}`' if code else i) for i in items[:limit])
         if len(items) > limit:
@@ -148,7 +152,4 @@ def describe_pager_filters(preset: dict[str, Any], limit: int = 6) -> str:
         parts.append(f"agencies: {_list(pf['agencies'], False)}")
     if not parts:
         return 'all messages'
-    text = ' · '.join(parts)
-    if len(parts) > 1:
-        text += ' (match any)' if pf['match'] == MATCH_ANY else ' (match all)'
-    return text
+    return ' · '.join(parts)

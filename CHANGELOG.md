@@ -44,18 +44,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (`GLR`/`VR`/`RCR` ... `at <address>.`) for type and address; reads the
   location of `Stop Message // <location>` notices.
 
-## [Unreleased] — Pager incident type and agency filters
+## [Unreleased] — Pager capcode picker, incident type and agency filters
 
 ### Added
 - **discord-bot:** pager subscriptions can filter by incident type and agency
-  as well as capcode, combined with **All** (and, the default) or **Any**
-  (or). Stored in the preset's `filters.pager`, so no schema change. `/pager`
-  gains `types`, `agencies` and `match` options (`none` clears one); matching
-  lives in `discord-bot/pager_filters.py`.
-- **dashboard:** the Pager source row gets agency and incident-type chips
-  and an All/Any toggle under the capcode box, fed by the new
+  as well as capcode. Within a filter any listed value matches; across
+  filters every one set must match. Stored in the preset's `filters.pager`,
+  so no schema change. `/pager` gains `types` and `agencies` options (`none`
+  clears one); matching lives in `discord-bot/pager_filters.py`. Capcodes
+  compare without leading zeros.
+- **dashboard:** the Pager source row's capcode text box is replaced by a
+  picker over Pagermon's full capcode list (`GET /api/dashboard/pager-capcodes`):
+  search by capcode or name, agency tabs, select all shown, click-and-drag
+  and shift-click selection, a selected-only view, and a box for capcodes not
+  in the list. Agency and incident-type chips sit below it, fed by
   `GET /api/dashboard/pager-filter-options` (types from the last 14 days of
   archived pages, agencies from the archive and `pager_capcode_aliases`).
+- **backend:** the full Pagermon capcode sync (`syncAliasesFromPagermon`,
+  previously never called) now runs 20 s after startup and every 6 hours, so
+  `pager_capcode_aliases` holds every capcode Pagermon knows, not just the
+  ones that have paged.
 
 ### Changed
 - **discord-bot:** pager posts use the backend's parsed incident `type` and

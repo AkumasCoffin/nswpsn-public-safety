@@ -650,6 +650,37 @@
     .pager-capcodes label {
       display: block; font-size: var(--fs-1); color: var(--text-soft); margin-bottom: 0.25rem;
     }
+    .cc-toolbar { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; margin: 0.35rem 0; }
+    .cc-spacer { flex: 1; }
+    .cc-search { flex: 1; min-width: 180px; max-width: 360px; font-size: var(--fs-1); padding: 0.35rem 0.55rem; }
+    .cc-add { flex: 1; min-width: 180px; max-width: 420px; font-size: var(--fs-1); padding: 0.35rem 0.55rem; }
+    .cc-count { font-size: var(--fs-1); color: var(--text-soft); }
+    .cc-tabs { gap: 0.3rem; }
+    .cc-list {
+      max-height: 320px; overflow-y: auto; border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm); background: var(--surface-inset); user-select: none;
+    }
+    .cc-empty { padding: 0.6rem 0.7rem; }
+    .cc-row {
+      display: grid; grid-template-columns: 1.1rem 7.5rem 1fr auto; align-items: center; gap: 0.55rem;
+      padding: 0.3rem 0.6rem; font-size: var(--fs-1); cursor: pointer;
+      border-bottom: 1px solid var(--border-subtle); color: var(--text-muted);
+    }
+    .cc-row:last-child { border-bottom: 0; }
+    .cc-row:hover { background: rgba(249,115,22,0.08); color: var(--text-main); }
+    .cc-row.active { background: rgba(249,115,22,0.16); color: var(--text-main); }
+    .cc-box {
+      width: 0.9rem; height: 0.9rem; border-radius: 3px; border: 1px solid var(--border-subtle);
+      background: var(--surface-inset);
+    }
+    .cc-row.active .cc-box { background: var(--accent); border-color: var(--accent); }
+    .cc-code { font-family: var(--font-mono); }
+    .cc-alias { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cc-agency { color: var(--text-soft); }
+    @media (max-width: 600px) {
+      .cc-row { grid-template-columns: 1.1rem 5.5rem 1fr; }
+      .cc-agency { display: none; }
+    }
     .pager-filters { margin-top: 0.6rem; display: flex; flex-direction: column; gap: 0.35rem; }
     .pager-filters label { margin: 0.35rem 0 0; }
     .pager-filters .chip-row { gap: 0.3rem; }
@@ -2260,8 +2291,9 @@ function repaintForPatch(patch, phase='final') {
       handled = repaintBits('lbl-types') && handled;
       repaintSidebar();
     } else if (k === 'pager_capcodes') {
-      // The box already holds the text. Replacing it as it loses focus also
-      // swallows the click that took the focus away.
+      // The capcode picker already shows the selection (and keeps its view
+      // across a repaint in _capcodePickerView); redrawing it mid-click would
+      // swallow the click.
       if (phase !== 'optimistic') card('types', renderAlertTypeChips);
     } else if (k === 'role_ids') {
       card('roles', renderRolesCard);
@@ -3140,34 +3172,278 @@ const PAGER_PROVIDER = {
   types: [{ key: 'pager', label: 'Messages' }],
 };
 
+/* Capcode picker for the pager. The list is every capcode Pagermon knows
+ * (synced into pager_capcode_aliases, served by
+ * /api/dashboard/pager-capcodes) with its alias and agency. Search matches
+ * capcode or alias; the agency tabs narrow the list and "Select all" takes
+ * every row on show. Click a row to toggle it; with a mouse, press and drag
+ * across rows to select or clear a run of them (the first row decides which);
+ * shift-click selects a range. A message matches when it was sent to ANY
+ * selected capcode. Saved to pager_capcodes as comma-separated text, so the
+ * bot's storage is unchanged. */
+let _pagerCapcodeListPromise = null;
+function fetchPagerCapcodeList() {
+  if (_pagerCapcodeListPromise) return _pagerCapcodeListPromise;
+  _pagerCapcodeListPromise = api('/api/dashboard/pager-capcodes')
+    .then(r => (r && Array.isArray(r.capcodes)) ? r.capcodes : [])
+    .catch((err) => {
+      _pagerCapcodeListPromise = null;
+      console.warn('[dash] pager capcode list fetch failed:', err);
+      return null;
+    });
+  return _pagerCapcodeListPromise;
+}
+
+// Same key the backend and the bot compare on: upper-case, no leading zeros.
+function _normCapcode(v) {
+  const s = String(v == null ? '' : v).trim().toUpperCase();
+  const t = s.replace(/^0+/, '');
+  return t || (s ? '0' : '');
+}
+
+// Picker view state per preset, kept across repaints (a save repaints the
+// sources card, which would otherwise lose the search and scroll position).
+const _capcodePickerView = new Map();
+
 function _pagerCapcodes(preset) {
-  const ta = el('textarea', {
-    class: 'form-textarea',
-    placeholder: 'e.g. 1234567, 2345678, 3456789',
-    id: 'capcodes-' + preset.id,
-    onclick: (e) => e.stopPropagation(),
+  const pid = String(preset.id);
+  const view = _capcodePickerView.get(pid) || { q: '', agency: '', selectedOnly: false, scroll: 0 };
+  _capcodePickerView.set(pid, view);
+
+  const parseSaved = (p) => String((p && p.pager_capcodes) || '')
+    .split(',').map(_normCapcode).filter(Boolean);
+  const selected = new Set(parseSaved(preset));
+
+  let saveTimer = null;
+  const save = () => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      const cur = presetById(preset.id) || preset;
+      const next = Array.from(selected).join(',');
+      if (next === parseSaved(cur).join(',')) return;
+      patchPreset(preset.id, { pager_capcodes: next || null });
+    }, 400);
+  };
+
+  const stop = (e) => e.stopPropagation();
+  const search = el('input', {
+    type: 'search', class: 'form-input cc-search',
+    placeholder: 'Search capcode or name', 'aria-label': 'Search capcodes',
+    onclick: stop,
   });
-  ta.value = preset.pager_capcodes || '';
-  let dirty = false;
-  ta.addEventListener('input', () => { dirty = true; });
-  ta.addEventListener('blur', () => {
-    if (!dirty) return;
-    dirty = false;
-    const v = ta.value.trim();
-    if (v === (preset.pager_capcodes || '')) return;
-    patchPreset(preset.id, { pager_capcodes: v || null });
+  search.value = view.q;
+  const tabs = el('div', { class: 'chip-row cc-tabs' });
+  const countEl = el('span', { class: 'cc-count' });
+  const selAllBtn = el('button', { type: 'button', class: 'btn btn-ghost btn-xs' }, 'Select all shown');
+  const clearShownBtn = el('button', { type: 'button', class: 'btn btn-ghost btn-xs' }, 'Clear shown');
+  const onlyBtn = el('button', { type: 'button', class: 'chip cc-only' + (view.selectedOnly ? ' active' : '') }, 'Selected only');
+  const clearAllBtn = el('button', { type: 'button', class: 'btn btn-ghost btn-xs' }, 'Clear all');
+  const list = el('div', { class: 'cc-list', role: 'listbox', 'aria-multiselectable': 'true' },
+    el('div', { class: 'pager-filter-note cc-empty' }, 'Loading capcodes…'));
+  const addInput = el('input', {
+    type: 'text', class: 'form-input cc-add',
+    placeholder: 'Add capcodes not in the list, comma-separated', onclick: stop,
   });
-  return el('div', { class: 'pager-capcodes' }, [
-    el('label', { for: ta.id }, 'Capcodes (comma-separated). Leave empty for any capcode.'),
-    ta,
+  const addBtn = el('button', { type: 'button', class: 'btn btn-ghost btn-xs' }, 'Add');
+
+  let all = [];          // [{capcode, alias, agency}]
+  let shown = [];        // rows currently drawn, in order
+  let lastIdx = null;    // anchor for shift-click
+
+  const agencyLabel = (a) => a ? (_PAGER_AGENCY_LABELS[a] || a) : 'No agency';
+  const refreshCount = () => {
+    countEl.textContent = selected.size
+      ? `${selected.size} selected: messages to any of them are posted`
+      : 'None selected: any capcode';
+  };
+
+  const rowsFor = () => {
+    const q = view.q.trim().toUpperCase();
+    const qn = _normCapcode(q);
+    // Saved capcodes that the list doesn't know still show, so they can be cleared.
+    const known = new Set(all.map(r => r.capcode));
+    const extra = Array.from(selected).filter(c => !known.has(c))
+      .map(c => ({ capcode: c, alias: '', agency: null, unknown: true }));
+    return extra.concat(all).filter(r => {
+      if (view.selectedOnly && !selected.has(r.capcode)) return false;
+      if (view.agency && (r.agency || '-') !== view.agency) return false;
+      if (q && !(r.capcode.includes(qn) || r.alias.toUpperCase().includes(q))) return false;
+      return true;
+    });
+  };
+
+  const paintRow = (row, on) => {
+    row.classList.toggle('active', on);
+    row.setAttribute('aria-selected', on ? 'true' : 'false');
+  };
+
+  const drawTabs = () => {
+    tabs.innerHTML = '';
+    const counts = new Map();
+    for (const r of all) counts.set(r.agency || '-', (counts.get(r.agency || '-') || 0) + 1);
+    const mk = (key, label, n) => {
+      const b = el('button', { type: 'button', class: 'chip' + (view.agency === key ? ' active' : '') },
+        [label, el('span', { class: 'mono' }, String(n))]);
+      b.addEventListener('click', (e) => { e.stopPropagation(); view.agency = key; drawTabs(); drawList(); });
+      return b;
+    };
+    tabs.appendChild(mk('', 'All', all.length));
+    for (const [k, n] of Array.from(counts.entries()).sort((a, b) => b[1] - a[1])) {
+      tabs.appendChild(mk(k, k === '-' ? 'No agency' : agencyLabel(k), n));
+    }
+  };
+
+  const drawList = () => {
+    shown = rowsFor();
+    lastIdx = null;
+    list.innerHTML = '';
+    selAllBtn.textContent = `Select all shown (${shown.length})`;
+    if (!shown.length) {
+      list.appendChild(el('div', { class: 'pager-filter-note cc-empty' },
+        all.length || selected.size ? 'No capcode matches.' : 'No capcodes known yet.'));
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    shown.forEach((r, i) => {
+      const row = el('div', {
+        class: 'cc-row', role: 'option', 'data-i': String(i),
+        title: r.unknown ? 'Not in the Pagermon capcode list' : `${r.capcode} ${r.alias}`,
+      }, [
+        el('span', { class: 'cc-box', 'aria-hidden': 'true' }),
+        el('span', { class: 'cc-code' }, r.capcode),
+        el('span', { class: 'cc-alias' }, r.unknown ? 'Not in the Pagermon list' : (r.alias || '')),
+        el('span', { class: 'cc-agency' }, r.unknown ? '' : agencyLabel(r.agency)),
+      ]);
+      paintRow(row, selected.has(r.capcode));
+      frag.appendChild(row);
+    });
+    list.appendChild(frag);
+  };
+
+  const setRow = (i, on) => {
+    const r = shown[i];
+    if (!r) return;
+    if (on) selected.add(r.capcode); else selected.delete(r.capcode);
+    const row = list.querySelector(`.cc-row[data-i="${i}"]`);
+    if (row) paintRow(row, on);
+  };
+  const rowIndexAt = (target) => {
+    const row = target && target.closest ? target.closest('.cc-row') : null;
+    return row && list.contains(row) ? Number(row.getAttribute('data-i')) : null;
+  };
+
+  // Drag select (mouse) / tap toggle (touch, pen). Rows between two pointer
+  // samples are filled in, so a fast drag doesn't skip any.
+  let drag = null; // { mode: bool, last: index }
+  list.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    const i = rowIndexAt(e.target);
+    if (i === null || e.button !== 0) return;
+    if (e.shiftKey && lastIdx !== null) {
+      e.preventDefault();
+      const on = !selected.has(shown[i].capcode) || selected.has(shown[lastIdx].capcode);
+      const [a, b] = i < lastIdx ? [i, lastIdx] : [lastIdx, i];
+      for (let k = a; k <= b; k++) setRow(k, on);
+      lastIdx = i; refreshCount(); save();
+      return;
+    }
+    const mode = !selected.has(shown[i].capcode);
+    setRow(i, mode);
+    lastIdx = i;
+    refreshCount();
+    if (e.pointerType === 'mouse') {
+      e.preventDefault(); // no text selection while dragging
+      drag = { mode, last: i };
+      document.addEventListener('pointerup', endDrag, { once: true });
+    } else {
+      save();
+    }
+  });
+  list.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const i = rowIndexAt(document.elementFromPoint(e.clientX, e.clientY));
+    if (i === null || i === drag.last) return;
+    const [a, b] = i < drag.last ? [i, drag.last] : [drag.last, i];
+    for (let k = a; k <= b; k++) setRow(k, drag.mode);
+    drag.last = i; lastIdx = i;
+    refreshCount();
+  });
+  const endDrag = () => {
+    if (!drag) return;
+    drag = null;
+    save();
+  };
+  list.addEventListener('click', stop);
+  list.addEventListener('scroll', () => { view.scroll = list.scrollTop; });
+
+  search.addEventListener('input', () => { view.q = search.value; drawList(); });
+  selAllBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    for (const r of shown) selected.add(r.capcode);
+    drawList(); refreshCount(); save();
+  });
+  clearShownBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    for (const r of shown) selected.delete(r.capcode);
+    drawList(); refreshCount(); save();
+  });
+  onlyBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    view.selectedOnly = !view.selectedOnly;
+    onlyBtn.classList.toggle('active', view.selectedOnly);
+    drawList();
+  });
+  clearAllBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!selected.size) return;
+    selected.clear();
+    drawList(); refreshCount(); save();
+  });
+  const addTyped = () => {
+    const codes = addInput.value.split(',').map(_normCapcode).filter(Boolean);
+    if (!codes.length) return;
+    for (const c of codes) selected.add(c);
+    addInput.value = '';
+    drawList(); refreshCount(); save();
+  };
+  addBtn.addEventListener('click', (e) => { e.stopPropagation(); addTyped(); });
+  addInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addTyped(); } });
+
+  fetchPagerCapcodeList().then((rows) => {
+    if (rows === null) {
+      list.innerHTML = '';
+      list.appendChild(el('div', { class: 'pager-filter-note cc-empty' },
+        'Could not load the capcode list. Capcodes already picked are kept; reload to try again.'));
+      all = [];
+    } else {
+      all = rows.map(r => ({
+        capcode: _normCapcode(r.capcode),
+        alias: String(r.alias || ''),
+        agency: r.agency || null,
+      }));
+    }
+    if (view.agency && !all.some(r => (r.agency || '-') === view.agency)) view.agency = '';
+    drawTabs();
+    drawList();
+    list.scrollTop = view.scroll;
+  });
+
+  refreshCount();
+  return el('div', { class: 'pager-capcodes', onclick: stop }, [
+    el('label', {}, 'Capcodes. A message to any selected capcode matches. None selected means any capcode.'),
+    el('div', { class: 'cc-toolbar' }, [search, onlyBtn]),
+    tabs,
+    el('div', { class: 'cc-toolbar' }, [countEl, el('span', { class: 'cc-spacer' }), selAllBtn, clearShownBtn, clearAllBtn]),
+    list,
+    el('div', { class: 'cc-toolbar' }, [addInput, addBtn]),
     _pagerTypeAgencyFilters(preset),
   ]);
 }
 
 /* Incident type + agency filters for the pager, stored in filters.pager and
- * read by discord-bot/pager_filters.py. Each set filter (capcodes above
- * included) is one condition; `match` says whether a message needs all of
- * them or any one. Chips save on click, like the capcode box saves on blur.
+ * read by discord-bot/pager_filters.py. Within a filter any picked value
+ * matches; across filters (capcodes above included) every one that is set
+ * must match. Chips save on click, like the capcode box saves on blur.
  * Choices come from /api/dashboard/pager-filter-options: types seen in the
  * pager archive lately, agencies from the archive and Pagermon's aliases. */
 let _pagerFilterOptionsPromise = null;
@@ -3193,7 +3469,6 @@ function _pagerFilterBlock(preset) {
   return {
     types: Array.isArray(pf.types) ? pf.types.filter(v => typeof v === 'string' && v) : [],
     agencies: Array.isArray(pf.agencies) ? pf.agencies.filter(v => typeof v === 'string' && v) : [],
-    match: pf.match === 'any' ? 'any' : 'all',
   };
 }
 
@@ -3212,7 +3487,6 @@ function _pagerTypeAgencyFilters(preset) {
   const sel = _pagerFilterBlock(preset);
   const types = new Set(sel.types);
   const agencies = new Set(sel.agencies);
-  let match = sel.match;
   const typeKey = (v) => String(v).replace(/\s+/g, ' ').trim().toUpperCase();
 
   const save = () => {
@@ -3221,7 +3495,6 @@ function _pagerTypeAgencyFilters(preset) {
     const block = {};
     if (types.size) block.types = Array.from(types);
     if (agencies.size) block.agencies = Array.from(agencies);
-    if (match === 'any') block.match = 'any';
     if (Object.keys(block).length) base.pager = block; else delete base.pager;
     patchPreset(preset.id, { filters: base });
   };
@@ -3246,26 +3519,9 @@ function _pagerTypeAgencyFilters(preset) {
     summary.textContent = n === 0
       ? 'No filters: every pager message is posted.'
       : n === 1
-        ? 'One filter set: only messages that match it are posted.'
-        : (match === 'any'
-          ? 'Posted when a message matches any one of the filters set.'
-          : 'Posted only when a message matches every filter set.');
+        ? 'Posted when a message matches any value you picked.'
+        : 'Posted when a message matches one picked value in each filter you set.';
   };
-
-  // ---- match (and / or) ----
-  const matchAll = el('button', { type: 'button', class: 'chip' + (match === 'all' ? ' active' : '') }, 'All (and)');
-  const matchAny = el('button', { type: 'button', class: 'chip' + (match === 'any' ? ' active' : '') }, 'Any (or)');
-  const setMatch = (m) => (e) => {
-    e.stopPropagation();
-    if (match === m) return;
-    match = m;
-    matchAll.classList.toggle('active', m === 'all');
-    matchAny.classList.toggle('active', m === 'any');
-    refreshSummary();
-    save();
-  };
-  matchAll.addEventListener('click', setMatch('all'));
-  matchAny.addEventListener('click', setMatch('any'));
 
   // ---- agencies ----
   const agencyBox = el('div', { class: 'chip-row' }, el('span', { class: 'pager-filter-note' }, 'Loading agencies…'));
@@ -3332,8 +3588,6 @@ function _pagerTypeAgencyFilters(preset) {
     el('label', {}, 'Incident type. None picked means any type. Stop messages have the type STOP MESSAGE.'),
     typeSearch,
     typeBox,
-    el('label', {}, 'With more than one filter set, post a message when it matches:'),
-    el('div', { class: 'chip-row' }, [matchAll, matchAny]),
     summary,
   ]);
 }

@@ -185,3 +185,27 @@ export async function learnedAliasMap(
   }
   return map;
 }
+
+const FULL_SYNC_FIRST_DELAY_MS = 20_000;
+const FULL_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000;
+let _fullSyncTimer: ReturnType<typeof setInterval> | null = null;
+
+/**
+ * Run the full Pagermon capcode sync shortly after boot, then every 6 hours,
+ * so pager_capcode_aliases holds every capcode Pagermon knows (the dashboard's
+ * capcode picker lists them), not only those that have paged since. The feed
+ * harvest above still catches changes between runs. Safe to call twice.
+ */
+export function startCapcodeAliasSync(): void {
+  if (_fullSyncTimer) return;
+  if (!capcodeListUrl()) {
+    log.info('PAGERMON_URL not set or not an /api/ URL; full capcode sync disabled');
+    return;
+  }
+  const run = (): void => {
+    void syncAliasesFromPagermon();
+  };
+  setTimeout(run, FULL_SYNC_FIRST_DELAY_MS).unref?.();
+  _fullSyncTimer = setInterval(run, FULL_SYNC_INTERVAL_MS);
+  _fullSyncTimer.unref?.();
+}

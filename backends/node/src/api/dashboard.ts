@@ -86,6 +86,8 @@ import {
 import { SwrCache } from '../services/swrCache.js';
 import { getPool } from '../db/pool.js';
 import { normaliseAgency } from '../lib/pagerAgency.js';
+import { learnedAliasMap } from '../services/capcodeAliasSync.js';
+import { capcodeAliases } from './node-data.js';
 
 export const dashboardRouter = new Hono();
 
@@ -652,6 +654,36 @@ dashboardRouter.get('/api/dashboard/pager-filter-options', async (c) => {
   } finally {
     client.release();
   }
+});
+
+// Every capcode the dashboard's pager capcode picker can offer: Pagermon's
+// list as synced into pager_capcode_aliases (services/capcodeAliasSync.ts),
+// over the operator's exported CSV. Agency is normalised to the codes the
+// pager feed carries so the picker's agency tabs line up with the agency
+// filter. Capcodes are stored normalised (leading zeros stripped).
+dashboardRouter.get('/api/dashboard/pager-capcodes', async (c) => {
+  const session = await requireSession(c);
+  if (session instanceof Response) return session;
+  const merged = new Map<string, { alias: string; agency: string | null }>();
+  try {
+    for (const [k, v] of capcodeAliases()) merged.set(k, v);
+  } catch (err) {
+    log.debug({ err }, 'pager capcodes: CSV unavailable');
+  }
+  const pool = await getPool();
+  if (pool) for (const [k, v] of await learnedAliasMap(pool)) merged.set(k, v);
+  const capcodes = [...merged.entries()]
+    .map(([capcode, v]) => ({
+      capcode,
+      alias: v.alias || '',
+      agency: normaliseAgency(v.agency ?? '').toUpperCase() || null,
+    }))
+    .sort((a, b) =>
+      (a.agency ?? '~').localeCompare(b.agency ?? '~') ||
+      a.alias.localeCompare(b.alias) ||
+      a.capcode.localeCompare(b.capcode),
+    );
+  return c.json({ capcodes });
 });
 
 dashboardRouter.get('/api/dashboard/me', async (c) => {
