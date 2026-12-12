@@ -971,6 +971,34 @@ details.lg-panel[open] > summary .lg-panel-caret {
 .lg-mt7 { margin-top: 0.45rem; }
 .lg-mt16 { margin-top: 16px; }
 
+/* Stacked label/value fields in a detail panel, for values that run to a
+   sentence (the data breach tracker's type, threat actor, affected). */
+.lg-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(148, 163, 184, 0.06);
+}
+
+.lg-field .lg-kv-k { margin-bottom: 2px; }
+.lg-field .lg-kv-k i { margin-right: 4px; }
+.lg-field .lg-t11 { line-height: 1.45; word-break: break-word; }
+
+/* A paragraph of quoted source text (a breach summary). */
+.lg-blurb {
+  color: var(--text-main);
+  font-size: 11px;
+  line-height: 1.55;
+  padding: 8px 10px;
+  border-left: 2px solid #a78bfa;
+  border-radius: 0 6px 6px 0;
+  background: rgba(167, 139, 250, 0.07);
+  margin-bottom: 8px;
+}
+
 /* History / linked-incident update entries (edge-tinted by --c) */
 .lg-update {
   border-left: 3px solid var(--c, #64748b);

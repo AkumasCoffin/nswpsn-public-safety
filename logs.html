@@ -26,7 +26,7 @@
   <meta name="twitter:image" content="https://ausaware.forcequit.xyz/assets/AusAware_filled_background.jpg">
 
   <link rel="stylesheet" href="styles.css?v=20251230b" />
-  <link rel="stylesheet" href="logs.css?v=2" />
+  <link rel="stylesheet" href="logs.css?v=3" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -3606,6 +3606,19 @@
             <div class="lg-t11" style="line-height:1.5;">${escapeHtml(String(warnText).slice(0, 600))}</div>
           </div>`;
         }
+      } else if (source === 'breach') {
+        const [stLabel, stColor] = breachStatus(data.status || item.category);
+        const sector = data.sector || item.subcategory || '';
+        html += `<div class="lg-kv">
+          <div class="lg-kv-box" style="--c:${stColor}">
+            <div class="lg-kv-k">Status</div>
+            <div class="lg-kv-v" style="--c:${stColor}">${escapeHtml(stLabel)}</div>
+          </div>
+          ${sector ? `<div class="lg-kv-box" style="--c:#a78bfa">
+            <div class="lg-kv-k">Sector</div>
+            <div class="lg-kv-v" style="--c:#c4b5fd">${escapeHtml(sector)}</div>
+          </div>` : ''}
+        </div>`;
       } else {
         // Source-specific colored category/type display
         const sourceColors = getSourceColors(source);
@@ -3645,11 +3658,6 @@
           catLabel = 'Warning Type';
           typeLabel = 'Severity';
           typeValue = item.severity || '';
-        } else if (source === 'breach') {
-          catLabel = 'Status';
-          catValue = breachStatus(data.status || item.category)[0];
-          typeLabel = 'Sector';
-          typeValue = data.sector || item.subcategory || '';
         }
         
         if (catValue || typeValue) {
@@ -3680,8 +3688,8 @@
       
       // Title (or Alias for pager)
       if (item.title) {
-        const titleLabel = source === 'pager' ? 'Alias' : 'Title';
-        const titleIcon = source === 'pager' ? 'fa-user-tag' : 'fa-tag';
+        const titleLabel = source === 'pager' ? 'Alias' : source === 'breach' ? 'Organisation' : 'Title';
+        const titleIcon = source === 'pager' ? 'fa-user-tag' : source === 'breach' ? 'fa-building' : 'fa-tag';
         html += `<div class="lg-mb8">
           <div class="lg-kv-k" style="--c:#f59e0b"><i class="fas ${titleIcon}" style="margin-right:4px;"></i>${titleLabel}</div>
           <div class="lg-t11">${escapeHtml(item.title)}</div>
@@ -3720,29 +3728,36 @@
       
       // Source-specific extra details
       if (source === 'breach') {
-        const fields = [];
-        if (data.type) fields.push(['Type', data.type]);
-        if (data.threat_actor) fields.push(['Threat actor', data.threat_actor]);
-        if (data.affected) fields.push(['Affected', data.affected]);
-        if (data.published) fields.push(['Listed', new Date(data.published).toLocaleDateString([], { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' })]);
-        if (data.sources) fields.push(['Sources', data.sources]);
+        // One field per line, label above value: the values are sentences
+        // ("Claimed: about 9,500 client contact IDs…"), which a two-column
+        // grid squeezed into a narrow, ragged column.
+        const fields = [
+          ['fa-bug', 'Type', data.type],
+          ['fa-user-secret', 'Threat actor', data.threat_actor],
+          ['fa-users', 'Affected', data.affected],
+        ].filter(([, , v]) => v);
         if (fields.length) {
-          html += `<div class="lg-mb8">
-            <div style="color:#a78bfa; font-weight:600; font-size:9px; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:4px;"><i class="fas fa-info-circle"></i>Details</div>
-            <div class="lg-grid2">`;
-          fields.forEach(([label, value]) => {
-            html += `<div class="lg-meta">${escapeHtml(label)}:</div><div class="lg-t10">${escapeHtml(value)}</div>`;
-          });
-          html += `</div></div>`;
+          html += `<div class="lg-fields">${fields.map(([ic, label, value]) => `<div class="lg-field">
+            <div class="lg-kv-k"><i class="fas ${ic}"></i>${escapeHtml(label)}</div>
+            <div class="lg-t11">${escapeHtml(value)}</div>
+          </div>`).join('')}</div>`;
         }
         if (data.summary) {
-          html += `<div class="lg-mb8">
-            <div class="lg-kv-k" style="--c:#a78bfa"><i class="fas fa-align-left" style="margin-right:4px;"></i>Summary</div>
-            <div class="lg-t11" style="line-height:1.5;">${escapeHtml(data.summary)}</div>
-          </div>`;
+          html += `<div class="lg-sec spaced" style="--c:#a78bfa"><i class="fas fa-align-left"></i> Summary</div>
+            <div class="lg-blurb">${escapeHtml(data.summary)}</div>`;
+        }
+        const cited = String(data.sources || '').split(';').map((x) => x.trim()).filter(Boolean);
+        if (cited.length) {
+          html += `<div class="lg-sec spaced" style="--c:#a78bfa"><i class="fas fa-newspaper"></i> Reported by</div>
+            <div class="lg-chips lg-mb8">${cited.map((x) => `<span class="lg-tag" style="--c:#c4b5fd">${escapeHtml(x)}</span>`).join('')}</div>`;
         }
         const link = /^https:\/\//.test(data.link || '') ? data.link : 'https://ironsights.com.au/australian-data-breach-tracker';
-        html += `<div class="lg-mb8 lg-t10"><a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" style="color:#c4b5fd;">IronSights <i class="fas fa-arrow-up-right-from-square"></i></a> <span class="lg-dim">· AusAware is not affiliated with IronSights.</span></div>`;
+        const listed = data.published ? new Date(data.published).toLocaleDateString([], { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }) : '';
+        html += `<div class="lg-row lg-mb8 lg-t10" style="margin-top:10px;">
+          <span class="lg-dim">${listed ? `<i class="far fa-calendar"></i> Listed ${escapeHtml(listed)}` : ''}</span>
+          <a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" style="color:#c4b5fd;">View on IronSights <i class="fas fa-arrow-up-right-from-square"></i></a>
+        </div>
+        <div class="lg-mb8" style="font-size:10px; color:var(--text-muted);">AusAware is not affiliated with IronSights.</div>`;
       } else if (source === 'rfs') {
         // RFS extra details
         const extraFields = [];
