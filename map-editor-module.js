@@ -2266,7 +2266,11 @@
         instruction.style.display = 'none';
 
         const header = document.querySelector('#edit-header h4');
-        if (header) { header.textContent = 'Pager hits at this location'; header.style.color = '#22c55e'; }
+        if (header) {
+          const st = (clusterEntry.rawDetails || {}).isStation;
+          header.textContent = st ? 'FRNSW station pages' : 'Pager hits at this location';
+          header.style.color = st ? '#f87171' : '#22c55e';
+        }
 
         const idDisplay = document.getElementById('edit-id-display');
         if (idDisplay) idDisplay.textContent = '';
@@ -2298,12 +2302,15 @@
           clusterAliases: raw.clusterAliases || [],
           clusterAgencies: raw.clusterAgencies || [],
           incidentId: raw.incidentId || null,
-          incidentIds: raw.incidentIds || []
+          incidentIds: raw.incidentIds || [],
+          isStation: !!raw.isStation,
+          station: raw.station || null
         };
 
         const pagerBlock = document.createElement('div');
         pagerBlock.id = 'pager-read-only-data';
-        pagerBlock.innerHTML = renderPagerDetailsHtml(details);
+        pagerBlock.innerHTML = (details.isStation && typeof pagerStationNoteHtml === 'function'
+          ? pagerStationNoteHtml(details.station) : '') + renderPagerDetailsHtml(details);
 
         const logSection = document.getElementById('log-section');
         editorPanel.insertBefore(pagerBlock, logSection);
