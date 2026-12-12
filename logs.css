@@ -711,6 +711,12 @@ html, body {
   font-variant-numeric: tabular-nums;
 }
 
+/* A source or type with nothing in the current window: still pickable,
+   but it reads as empty at a glance. */
+.custom-dropdown-option.is-empty:not(.selected) {
+  opacity: 0.45;
+}
+
 .custom-dropdown-options::-webkit-scrollbar {
   width: 6px;
 }

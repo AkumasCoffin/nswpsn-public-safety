@@ -230,6 +230,14 @@ describe('buildSqlForTable — JSONB filters', () => {
     expect(q.params).toContain('%1410016%');
   });
 
+  it('search treats % and _ as the characters typed, not wildcards', () => {
+    const q = buildSqlForTable(
+      'archive_misc',
+      defaultParams({ search: '100%_a\\b' }),
+    );
+    expect(q.params).toContain('%100\\%\\_a\\\\b%');
+  });
+
 });
 
 describe('buildSqlForTable — time, geo, cursor', () => {
@@ -380,6 +388,17 @@ describe('buildSqlForTable — unique=1', () => {
     expect(q.sql).toMatch(/\(SELECT sl\.state FROM archive_traffic_latest sl/);
     const mentions = q.sql.match(/archive_traffic_latest/g) ?? [];
     expect(mentions).toHaveLength(1);
+  });
+
+  it('matches category and subcategory ignoring case, as the filter counts do', () => {
+    // /history/filters folds "Hazard" and "HAZARD" into one entry; an exact
+    // match here found 162 of the 238 incidents the dropdown showed.
+    const q = buildSqlForTable(
+      'archive_traffic',
+      defaultParams({ unique: true, sources: ['traffic_incident'], subcategory: ['Hazard'] }),
+    );
+    expect(q.sql).toMatch(/lower\(subcategory\) = \$\d+/);
+    expect(q.params).toContain('hazard');
   });
 
   it('cursor bounds top_keys AND seeks on effective_ts (not fetched_at)', () => {

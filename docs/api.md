@@ -313,7 +313,14 @@ be counted in time, and is not computed for a page fetched by cursor. A page
 that some part of the archive did not answer in time is not served: it is a
 `503 service_unavailable` naming the tables in `details.failed_tables`, so a
 short page never reads as the whole answer. `/history/filters` (public)
-lists the sources, categories, statuses and states there are to filter by.
+lists the sources, categories, statuses and states there are to filter by,
+with counts. It takes the same window parameters as `/history` (`since`,
+`until`, `date_from`, `date_to`, `hours`, `days`) and reads them the same
+way, so a count is the `total` the matching `/history?unique=1` search
+returns; with none of them it counts everything stored, as `/history` does.
+In `/history?unique=1`, `category`, `subcategory`, `status` and `severity`
+match ignoring case, as the filter counts fold them; `search`, `title` and
+`location` match the text as typed, with `%` and `_` taken literally.
 
 These were `/api/v1/data/history…` at first (the v1 twin of
 `/api/data/history`, which keeps its name). That old v1 name still answers for

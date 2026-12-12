@@ -56,7 +56,7 @@ import type { Context } from 'hono';
 import { z } from 'zod';
 import { describeRoute, resolver } from 'hono-openapi';
 import { HISTORY_SOURCES, historySourcesFor, scoped } from '../services/auth/apiKeyScopes.js';
-import type { FilterFacets } from '../store/filterCache.js';
+import type { FacetWindow, FilterFacets } from '../store/filterCache.js';
 import { fail, isV1, ok } from './v1/respond.js';
 import {
   assertShape,
@@ -972,30 +972,24 @@ function formatRecord(r: ArchiveQueryRow, includeData: boolean): FormattedRecord
 // ---------------------------------------------------------------------------
 
 // Resolves the time window for /filters from the same params /history
-// accepts: explicit since (epoch secs) > date_from (YYYY-MM-DD or ISO) >
-// hours > days. Missing all of them = "All" (filterCache defaults to
-// DATA_RETENTION_DAYS). Returns the window in hours so the cache key
-// stays simple.
-function parseWindowHours(q: URLSearchParams): number | null {
-  const since = intParam(q.get('since'));
+// accepts, with the same precedence, so a dropdown count is the total the
+// same search returns: since > date_from > hours > days for the start,
+// until > date_to for the end. A window given in hours stays relative (the
+// facet cache keys on it); one with a fixed start or end is absolute. None
+// of them = "All", every incident stored, as on /history.
+function parseFacetWindow(q: URLSearchParams): FacetWindow {
+  let since = intParam(q.get('since'));
+  let until = intParam(q.get('until'));
   const dateFrom = q.get('date_from');
+  const dateTo = q.get('date_to');
   const hours = intParam(q.get('hours'));
   const days = intParam(q.get('days'));
-  const nowSecs = Math.floor(Date.now() / 1000);
-  if (since !== null && since > 0) {
-    const h = Math.ceil((nowSecs - since) / 3600);
-    return h > 0 ? h : null;
-  }
-  if (dateFrom) {
-    const sinceFromDate = parseDateBoundary(dateFrom, false);
-    if (sinceFromDate !== null && sinceFromDate > 0) {
-      const h = Math.ceil((nowSecs - sinceFromDate) / 3600);
-      return h > 0 ? h : null;
-    }
-  }
-  if (hours !== null && hours > 0) return hours;
-  if (days !== null && days > 0) return days * 24;
-  return null;
+  if (since === null && dateFrom) since = parseDateBoundary(dateFrom, false);
+  if (until === null && dateTo) until = parseDateBoundary(dateTo, true);
+  if (since !== null && since > 0) return { since, until };
+  if (hours !== null && hours > 0) return { hours, until };
+  if (days !== null && days > 0) return { hours: days * 24, until };
+  return { until };
 }
 
 const Facet = z.object({ value: z.string(), count: z.number().int() });
@@ -1041,6 +1035,8 @@ const HistoryFiltersQuery = z.object({
   date_from: opt('The window starts on this date or time when since is not given (as /history reads it)'),
   hours: opt('The window is the last this many hours, when neither since nor date_from is given'),
   days: opt('The window is the last this many days, when no earlier parameter is given'),
+  until: opt(`The window ends at this time, ${UNIX}`),
+  date_to: opt('The window ends on this date or time when until is not given (as /history reads it)'),
 });
 
 dataHistoryRouter.get(
@@ -1050,15 +1046,15 @@ dataHistoryRouter.get(
     tags: ['History'],
     summary: 'What stored history can be filtered by',
     description:
-      "For each provider and archived source with records in the window, the categories, subcategories, statuses, severities and states found, with counts; and the oldest and newest record. The window is the server's whole retention when no parameter narrows it. No key is needed.",
+      "For each provider and archived source with records in the window, the categories, subcategories, statuses, severities and states found, with counts; and the oldest and newest record. The window is everything stored when no parameter narrows it, as on /history. No key is needed.",
     responses: okJson(envelope(HistoryFilters), 'The filter values'),
   }),
   queryValidator(HistoryFiltersQuery),
   async (c) => {
     const sourceFilter = c.req.query('source');
     const url = new URL(c.req.url);
-    const windowHours = parseWindowHours(url.searchParams);
-    const facets = await getFilterFacets(sourceFilter ?? null, windowHours);
+    const window = parseFacetWindow(url.searchParams);
+    const facets = await getFilterFacets(sourceFilter ?? null, window);
     if (!isV1(c)) return ok(c, facets);
     const range = facets.date_range;
     return ok(c, {

@@ -302,7 +302,7 @@
         <button class="action-btn secondary" onclick="clearFilters()"><i class="fas fa-times"></i> Clear</button>
         <button class="action-btn secondary" onclick="shareSearch()"><i class="fas fa-share-alt"></i> Share</button>
         <button class="action-btn secondary" onclick="exportJSON()"><i class="fas fa-download"></i> JSON</button>
-        <button class="action-btn secondary" onclick="clearViewed()" title="Clear viewed history"><i class="fas fa-eye-slash"></i> <span class="viewed-count"></span></button>
+        <button class="action-btn secondary" onclick="clearViewed()" title="Forget which incidents you have opened, so none show as viewed"><i class="fas fa-eye-slash"></i> Clear viewed <span class="viewed-count"></span></button>
       </div>
     </div>
 
@@ -453,7 +453,164 @@
     
     // Store providers data for hierarchical filtering
     let providersData = [];
-    
+    // States across every source, for the State list under "All Sources".
+    let allStatesFacet = [];
+
+    // The facets of some types, merged: each list adds up the counts of
+    // the same value across the types. Read from providersData, which
+    // loadFilters fetched for the current time window.
+    function facetsForSources(sources) {
+      const wanted = new Set(sources);
+      const dims = ['categories', 'subcategories', 'statuses', 'severities', 'states'];
+      const maps = Object.fromEntries(dims.map(d => [d, new Map()]));
+      for (const prov of providersData) {
+        for (const t of (prov.types || [])) {
+          if (!wanted.has(t.source)) continue;
+          for (const d of dims) {
+            for (const f of (t[d] || [])) {
+              if (!f || f.value == null || f.value === '') continue;
+              const key = d === 'states' ? String(f.value).toUpperCase() : f.value;
+              maps[d].set(key, (maps[d].get(key) || 0) + (Number(f.count) || 0));
+            }
+          }
+        }
+      }
+      const out = {};
+      for (const d of dims) {
+        out[d] = [...maps[d].entries()]
+          .map(([value, count]) => ({ value, count }))
+          .sort((a, b) => b.count - a.count || String(a.value).localeCompare(String(b.value)));
+      }
+      return out;
+    }
+
+    // === FILTER STATE ===
+    // One reading of the form, and one way of turning it into a query, for
+    // the search, the auto-refresh and the Share link. The refresh used to
+    // build its own copy, which had drifted: it left out the State filter
+    // and guessed the category field from a hardcoded list, so a minute
+    // after a search the results could quietly change under the user.
+    function readFilterState() {
+      return {
+        provider: document.getElementById('filter-provider').value,
+        source: document.getElementById('filter-source').value,
+        subcategory: document.getElementById('filter-subcategory').value,
+        status: document.getElementById('filter-incident-status').value,
+        level: document.getElementById('filter-alert-level').value,
+        states: [...selectedStates],
+        dateFrom: document.getElementById('filter-date-from').value,
+        dateTo: document.getElementById('filter-date-to').value,
+        search: document.getElementById('filter-search').value.trim(),
+        hours: currentQuickFilter,
+      };
+    }
+
+    // The filters of a search as /history params, pagination aside.
+    function buildFilterParams(st = readFilterState()) {
+      const params = new URLSearchParams();
+      // The type, or every type of the chosen provider.
+      let source = st.source;
+      if (!source && st.provider) {
+        const provider = providersData.find(p => p.name === st.provider);
+        if (provider) source = provider.types.map(t => t.source).join(',');
+      }
+      if (source) params.set('source', source);
+      // Endeavour's Category list is its category facet (PLANNED /
+      // UNPLANNED) and its Status list is its subcategory facet; every
+      // other source uses whichever facet populated the Category list.
+      const isEndeavour = !!source && source.includes('endeavour');
+      if (st.subcategory) params.set(isEndeavour ? 'category' : categoryFacetField, st.subcategory);
+      if (st.status) params.set(isEndeavour ? 'subcategory' : 'status', st.status);
+      if (st.level) params.set('severity', st.level);
+      // State is a sidecar column derived from each record's coordinate,
+      // so it works across every source.
+      if (st.states.length) params.set('state', st.states.join(','));
+      if (st.search) params.set('search', st.search);
+      for (const [k, v] of timeWindowParams(st)) params.set(k, v);
+      return params;
+    }
+
+    // The filters of the last search that ran, so the auto-refresh repeats
+    // that search rather than picking up a half-typed date or search box.
+    let appliedFilterParams = null;
+
+    // True while code (not the user) is setting the form, so the select*
+    // helpers don't each fire a search of their own.
+    let restoringFilters = false;
+    let autoSearchTimer = null;
+
+    // A filter changed: search again, once, shortly. Coalesces the bursts a
+    // provider change makes (provider, then its only type) into one query.
+    function autoSearch() {
+      if (restoringFilters) return;
+      clearTimeout(autoSearchTimer);
+      autoSearchTimer = setTimeout(() => performSearch(1), 150);
+    }
+
+    // Light the quick-time button that is in force: none while From/To
+    // are set, since those replace it.
+    function syncQuickButtons() {
+      const custom = !!(document.getElementById('filter-date-from').value || document.getElementById('filter-date-to').value);
+      document.querySelectorAll('.quick-btn').forEach(btn => {
+        btn.classList.toggle('active', !custom && parseInt(btn.dataset.hours, 10) === currentQuickFilter);
+      });
+    }
+
+    // Put a saved filter state back on the form. Each list is rebuilt from
+    // providersData on the way, so call this after loadFilters. A value the
+    // current window no longer offers is still applied, under its own name,
+    // so the filter the user chose never silently disappears.
+    async function applyFilterState(st) {
+      restoringFilters = true;
+      try {
+        const provider = st.provider ? providersData.find(p => p.name === st.provider) : null;
+        if (provider) {
+          const opt = document.querySelector(`#provider-options .custom-dropdown-option[data-value="${CSS.escape(provider.name)}"]`);
+          selectProvider(provider.name, provider.name, opt?.dataset?.icon || provider.icon || 'circle', opt?.dataset?.color || provider.color || '#64748b', true);
+        } else {
+          selectProvider('', 'All Sources', 'database', '#64748b', true);
+        }
+        // Auto-selects a provider's only type, and loads its facets.
+        await onProviderChange();
+        if (provider && st.source && document.getElementById('filter-source').value !== st.source) {
+          const t = provider.types.find(t => t.source === st.source);
+          if (t) {
+            const info = typeIcons[t.source] || { icon: 'circle-dot', color: '#94a3b8' };
+            selectType(t.source, t.name, info.icon, info.color, true);
+            await onSourceChange();
+          }
+        }
+        const pick = (listId, value, select) => {
+          if (!value) return;
+          const opt = document.querySelector(`#${listId} .custom-dropdown-option[data-value="${CSS.escape(value)}"]`);
+          if (opt) select(value, opt.querySelector('span')?.textContent || value, opt.dataset.icon, opt.dataset.color);
+          else select(value, formatSubcategory(value));
+        };
+        pick('subcategory-options', st.subcategory, selectSubcategory);
+        pick('status-options', st.status, selectStatus);
+        pick('alert-level-options', st.level, selectAlertLevel);
+        selectedStates.clear();
+        for (const s of (st.states || [])) selectedStates.add(String(s).toUpperCase());
+        syncStateDropdown();
+        document.getElementById('filter-date-from').value = st.dateFrom || '';
+        document.getElementById('filter-date-to').value = st.dateTo || '';
+        document.getElementById('filter-search').value = st.search || '';
+        currentQuickFilter = st.hours;
+        syncQuickButtons();
+      } finally {
+        restoringFilters = false;
+      }
+    }
+
+    // The time window changed: reload the dropdown counts for it, keep
+    // every choice the user made, and search again.
+    async function refreshForWindow() {
+      const st = readFilterState();
+      await loadFilters();
+      await applyFilterState(st);
+      performSearch(1);
+    }
+
     function markAsViewed(sourceId) {
       if (sourceId) {
         viewedIncidents.add(sourceId);
@@ -535,21 +692,24 @@
     }
     
     // === FILTER LOADING ===
-    function getHoursParam() {
-      // Returns the hours window matching the active quick-filter button,
-      // or null for "all time" (omit ?hours= on the request entirely so
-      // the backend falls back to DATA_RETENTION_DAYS).
-      // -1 = all time, 0/missing = treat as default 24h (matches initial
-      //  currentQuickFilter default at line 1175).
-      if (currentQuickFilter === -1) return null;
-      if (currentQuickFilter > 0) return currentQuickFilter;
-      return 24;
+    // The time window of the current search, as query params. The same
+    // window goes to /history (the results) and /history/filters (the
+    // dropdown counts), so a count in a dropdown is the total that
+    // picking it returns. From/To win over the quick buttons; "All"
+    // (-1) sends no window at all, which both endpoints read as
+    // everything stored.
+    function timeWindowParams(st = readFilterState()) {
+      const params = new URLSearchParams();
+      if (st.dateFrom) params.set('date_from', localInputToUtc(st.dateFrom));
+      if (st.dateTo) params.set('date_to', localInputToUtc(st.dateTo));
+      if (!st.dateFrom && !st.dateTo && st.hours > 0) params.set('hours', st.hours);
+      return params;
     }
-    
+
     async function loadFilters() {
       try {
-        const hours = getHoursParam();
-        const url = hours ? `${API_BASE}/api/v1/history/filters?hours=${hours}` : `${API_BASE}/api/v1/history/filters`;
+        const qs = timeWindowParams().toString();
+        const url = `${API_BASE}/api/v1/history/filters${qs ? `?${qs}` : ''}`;
         const res = await apiFetch(url);
         const data = (await res.json()).data;
 
@@ -602,11 +762,10 @@
             }
           }
         }
-        populateStateDropdown(
-          [...stateTotals.entries()]
-            .map(([value, count]) => ({ value, count }))
-            .sort((a, b) => b.count - a.count),
-        );
+        allStatesFacet = [...stateTotals.entries()]
+          .map(([value, count]) => ({ value, count }))
+          .sort((a, b) => b.count - a.count);
+        populateStateDropdown(allStatesFacet);
 
         // Populate custom provider dropdown
         const optionsContainer = document.getElementById('provider-options');
@@ -624,7 +783,10 @@
         
         providersData.forEach(p => {
           const opt = document.createElement('div');
-          opt.className = 'custom-dropdown-option';
+          // Dimmed, not hidden: a source with nothing in this window is
+          // still a real source, and hiding it would make the list jump
+          // about as the quick filters change.
+          opt.className = 'custom-dropdown-option' + (p.count ? '' : ' is-empty');
           opt.dataset.value = p.name;
           const iconName = safeIconName(p.icon, 'circle');
           const iconColor = safeIconColor(p.color, '#64748b');
@@ -635,9 +797,6 @@
           optionsContainer.appendChild(opt);
         });
         
-        // Reset type dropdown
-        const sourceSelect = document.getElementById('filter-source');
-        sourceSelect.innerHTML = '<option value="">All Types</option>';
       } catch (e) {
         console.error('Failed to load filters:', e);
       }
@@ -681,7 +840,7 @@
       // Close dropdown and trigger change
       closeProviderDropdown();
       if (!skipTrigger) {
-        onProviderChange();
+        Promise.resolve(onProviderChange()).then(autoSearch);
       }
     }
     
@@ -706,6 +865,13 @@
       const alertLevelDropdown = document.getElementById('alert-level-dropdown');
       if (alertLevelDropdown && !alertLevelDropdown.contains(e.target)) {
         closeAlertLevelDropdown();
+      }
+      // The State list stays open while ticking (its options stop the
+      // click), but it was missing here, so a click anywhere else left it
+      // open over the buttons below it.
+      const stateDropdown = document.getElementById('state-dropdown');
+      if (stateDropdown && !stateDropdown.contains(e.target)) {
+        closeStateDropdown();
       }
     });
     
@@ -748,7 +914,7 @@
       // Close dropdown and trigger change
       closeTypeDropdown();
       if (!skipTrigger) {
-        onSourceChange();
+        Promise.resolve(onSourceChange()).then(autoSearch);
       }
     }
     
@@ -789,6 +955,7 @@
       
       // Close dropdown
       closeSubcategoryDropdown();
+      autoSearch();
     }
     
     function resetSubcategoryDropdown(labelText = 'All Categories') {
@@ -869,7 +1036,7 @@
       syncStateDropdown();
       // Stay open so several states can be picked in one go; the query
       // runs on each change so the list keeps up.
-      performSearch(1);
+      autoSearch();
     }
 
     function resetStateDropdown() {
@@ -968,6 +1135,7 @@
         opt.classList.toggle('selected', opt.dataset.value === value);
       });
       closeStatusDropdown();
+      autoSearch();
     }
     
     function resetStatusDropdown() {
@@ -1010,6 +1178,7 @@
         opt.classList.toggle('selected', opt.dataset.value === value);
       });
       closeAlertLevelDropdown();
+      autoSearch();
     }
     
     function resetAlertLevelDropdown() {
@@ -1074,7 +1243,6 @@
       'act_ambulance': { icon: 'truck-medical', color: '#ec4899' },
       'pager': { icon: 'comment-dots', color: '#8b5cf6' },
       'user_incident': { icon: 'user-plus', color: '#a855f7' },
-      'radio_summary': { icon: 'microphone-lines', color: '#10b981' },
     };
 
     function onProviderChange(skipAutoSelect = false) {
@@ -1109,14 +1277,14 @@
       
       if (!providerName) {
         typeGroup.style.display = 'none';
-        return;
+        return onSourceChange();
       }
-      
+
       // Find the selected provider
       const provider = providersData.find(p => p.name === providerName);
       if (!provider) {
         typeGroup.style.display = 'none';
-        return;
+        return onSourceChange();
       }
       
       // Show type group and populate types
@@ -1137,7 +1305,7 @@
       provider.types.forEach(t => {
         const typeInfo = typeIcons[t.source] || { icon: 'circle-dot', color: '#94a3b8' };
         const opt = document.createElement('div');
-        opt.className = 'custom-dropdown-option';
+        opt.className = 'custom-dropdown-option' + (t.count ? '' : ' is-empty');
         opt.dataset.value = t.source;
         opt.dataset.icon = typeInfo.icon;
         opt.dataset.color = typeInfo.color;
@@ -1146,12 +1314,17 @@
         typeOptionsContainer.appendChild(opt);
       });
       
-      // If only one type, auto-select it (unless loading from URL params)
+      // If only one type, auto-select it (unless loading from URL params).
+      // Silently: the caller runs the search once the facets are in.
       if (provider.types.length === 1 && !skipAutoSelect) {
         const t = provider.types[0];
         const typeInfo = typeIcons[t.source] || { icon: 'circle-dot', color: '#94a3b8' };
-        selectType(t.source, t.name, typeInfo.icon, typeInfo.color);
+        selectType(t.source, t.name, typeInfo.icon, typeInfo.color, true);
       }
+      // Load the Category / Status / State options for the provider as a
+      // whole too: "All Types" of a multi-type provider used to leave
+      // them all empty.
+      return onSourceChange();
     }
     
     async function onSourceChange() {
@@ -1184,99 +1357,22 @@
         }
       }
       
-      if (!sourceToQuery) return;
+      if (!sourceToQuery) {
+        // All Sources: the union of every source's states.
+        populateStateDropdown(allStatesFacet);
+        return;
+      }
 
       try {
-        const hours = getHoursParam();
-        const hoursParam = hours ? `&hours=${hours}` : '';
-
-        // The /api/v1/history/filters response (in `data`) is provider/type-nested:
-        //   { providers: [{ types: [{ alert_type, categories, subcategories,
-        //                              statuses, severities, ... }] }] }
-        // Older flat top-level keys are gone. flattenFilterResponse() walks the
-        // single-source response (one provider, one type) into the flat shape
-        // the rest of this function expects.
-        const flattenFilterResponse = (d) => {
-          if (!d || typeof d !== 'object') return { categories: [], subcategories: [], statuses: [], severities: [], states: [] };
-          // Backwards-compat: if the backend ever returns flat keys, prefer them.
-          if (d.categories || d.subcategories || d.statuses || d.severities) {
-            return {
-              categories:    d.categories    || [],
-              subcategories: d.subcategories || [],
-              statuses:      d.statuses      || [],
-              severities:    d.severities    || [],
-              states:        d.states        || [],
-            };
-          }
-          const t = (d.providers && d.providers[0] && d.providers[0].types && d.providers[0].types[0]) || {};
-          return {
-            categories:    t.categories    || [],
-            subcategories: t.subcategories || [],
-            statuses:      t.statuses      || [],
-            severities:    t.severities    || [],
-            states:        t.states        || [],
-          };
-        };
-
-        // For combined Endeavour sources, fetch from all sources and combine
+        // The facets of the chosen type(s), from what loadFilters already
+        // fetched for this window: it carries every type's categories,
+        // subcategories, statuses, severities and states. This used to ask
+        // /history/filters again with ?source=a,b, which reads one source
+        // only, so "All Types" of LiveTraffic, QFD, DFES, BoM or Essential
+        // got nothing back and left every list below empty.
+        const data = facetsForSources(sourceToQuery.split(',').map(s => s.trim()).filter(Boolean));
         const isEndeavour = sourceToQuery.includes('endeavour');
-        let data;
 
-        if (isEndeavour && sourceToQuery.includes(',')) {
-          // Fetch from both endeavour sources and combine
-          const sources = sourceToQuery.split(',');
-          const flatResults = await Promise.all(
-            sources.map(s => apiFetch(`${API_BASE}/api/v1/history/filters?source=${s.trim()}${hoursParam}`)
-              .then(r => r.json()).then(j => flattenFilterResponse(j.data)))
-          );
-
-          // Combine categories
-          const catMap = new Map();
-          flatResults.forEach(d => {
-            (d.categories || []).forEach(c => {
-              const existing = catMap.get(c.value);
-              catMap.set(c.value, { value: c.value, count: (existing?.count || 0) + c.count });
-            });
-          });
-
-          // Combine subcategories
-          const subMap = new Map();
-          flatResults.forEach(d => {
-            (d.subcategories || []).forEach(s => {
-              const existing = subMap.get(s.value);
-              subMap.set(s.value, { value: s.value, count: (existing?.count || 0) + s.count });
-            });
-          });
-
-          // Combine statuses
-          const statusMap = new Map();
-          flatResults.forEach(d => {
-            (d.statuses || []).forEach(s => {
-              const existing = statusMap.get(s.value);
-              statusMap.set(s.value, { value: s.value, count: (existing?.count || 0) + s.count });
-            });
-          });
-
-          // Combine severities (rare but covered for completeness)
-          const sevMap = new Map();
-          flatResults.forEach(d => {
-            (d.severities || []).forEach(s => {
-              const existing = sevMap.get(s.value);
-              sevMap.set(s.value, { value: s.value, count: (existing?.count || 0) + s.count });
-            });
-          });
-
-          data = {
-            categories:    Array.from(catMap.values()).sort((a, b) => b.count - a.count),
-            subcategories: Array.from(subMap.values()).sort((a, b) => b.count - a.count),
-            statuses:      Array.from(statusMap.values()).sort((a, b) => b.count - a.count),
-            severities:    Array.from(sevMap.values()).sort((a, b) => b.count - a.count),
-          };
-        } else {
-          const res = await apiFetch(`${API_BASE}/api/v1/history/filters?source=${sourceToQuery}${hoursParam}`);
-          data = flattenFilterResponse((await res.json()).data);
-        }
-        
         // State options for whatever this source actually covers.
         populateStateDropdown(data.states || []);
 
@@ -1710,8 +1806,13 @@
     }
     
     // === SEARCH ===
+    // A search asked for while another (or a refresh) is in flight runs
+    // when that one finishes. It used to be dropped, which with filters
+    // that apply as they change would lose the user's last choice.
+    let queuedSearchPage = null;
+
     async function performSearch(page = 1) {
-      if (isLoading) return;
+      if (isLoading) { queuedSearchPage = page; return; }
       if (typeof umami !== 'undefined') umami.track('logs-search', { page: page });
       isLoading = true;
 
@@ -1738,70 +1839,10 @@
       // detail badges (pager message, endeavour suburb, etc.)
       params.set('full', '1');
       
-      // Get filter values - source can come from type dropdown or be derived from provider
-      let source = document.getElementById('filter-source').value;
-      const providerName = document.getElementById('filter-provider').value;
-      
-      // If no specific source but provider selected, get all sources for that provider
-      if (!source && providerName) {
-        const provider = providersData.find(p => p.name === providerName);
-        if (provider) {
-          source = provider.types.map(t => t.source).join(',');
-        }
-      }
-      
-      const typeFilter = document.getElementById('filter-subcategory').value;
-      const incidentStatus = document.getElementById('filter-incident-status').value;
-      const alertLevel = document.getElementById('filter-alert-level').value;
-      const dateFrom = document.getElementById('filter-date-from').value;
-      const dateTo = document.getElementById('filter-date-to').value;
-      const search = document.getElementById('filter-search').value;
-      
-      if (source) params.set('source', source);
-      
-      // Check if this is an Endeavour source
-      const isEndeavour = source && source.includes('endeavour');
-      
-      // Type filter - depends on source
-      if (typeFilter) {
-        // Endeavour's Type dropdown is its category facet (PLANNED /
-        // UNPLANNED); everything else uses whichever facet actually
-        // populated the dropdown, tracked when it was built.
-        params.set(isEndeavour ? 'category' : categoryFacetField, typeFilter);
-      }
-      
-      // Incident status filter
-      if (incidentStatus) {
-        // For Endeavour, status dropdown contains subcategory values (Under Investigation, etc.)
-        if (isEndeavour) {
-          params.set('subcategory', incidentStatus);
-        } else {
-          params.set('status', incidentStatus);
-        }
-      }
-      
-      // Alert level filter (e.g., Advice, Watch and Act, Emergency Warning)
-      if (alertLevel) {
-        params.set('severity', alertLevel);
-      }
-
-      // State filter — a sidecar column derived from each record's
-      // coordinate, so it works across every source rather than only the
-      // ones whose upstream happens to name a jurisdiction.
-      const stateFilter = document.getElementById('filter-state')?.value || '';
-      if (stateFilter) {
-        params.set('state', stateFilter);
-      }
-      
-      if (dateFrom) params.set('date_from', localInputToUtc(dateFrom));
-      if (dateTo) params.set('date_to', localInputToUtc(dateTo));
-      if (search) params.set('search', search);
-      
-      // Apply quick filter if no custom date set (-1 = all time, no filter)
-      if (!dateFrom && !dateTo && currentQuickFilter > 0) {
-        params.set('hours', currentQuickFilter);
-      }
-      // -1 = all time, don't add any time filter
+      // The filters, from the one builder the refresh and Share use too.
+      const filterParams = buildFilterParams();
+      for (const [k, v] of filterParams) params.set(k, v);
+      appliedFilterParams = filterParams;
       
       try {
         console.log('Searching with params:', params.toString());
@@ -1866,7 +1907,15 @@
         showEmpty('Failed to load incidents. Please try again.');
       } finally {
         isLoading = false;
+        runQueuedSearch();
       }
+    }
+
+    function runQueuedSearch() {
+      if (queuedSearchPage === null) return;
+      const next = queuedSearchPage;
+      queuedSearchPage = null;
+      performSearch(next);
     }
     
     function goToPage(page) {
@@ -3214,106 +3263,85 @@
     async function setQuickFilter(hours) {
       if (typeof umami !== 'undefined') umami.track('logs-quick-filter', { hours: hours });
       currentQuickFilter = hours;
-      
-      // Clear date inputs
+      // A quick window replaces a custom From/To.
       document.getElementById('filter-date-from').value = '';
       document.getElementById('filter-date-to').value = '';
-      
-      // Update button states
-      document.querySelectorAll('.quick-btn').forEach(btn => {
-        btn.classList.toggle('active', parseInt(btn.dataset.hours) === hours);
-      });
-      
-      // Save current provider selection
-      const currentProviderValue = document.getElementById('filter-provider').value;
-      
-      // Reload filter options to match new time period
-      await loadFilters();
-      
-      // Re-apply current provider selection if any
-      if (currentProviderValue) {
-        const provider = providersData.find(p => p.name === currentProviderValue);
-        if (provider) {
-          // Get icon from the option element which has the correct local mapping
-          const opt = document.querySelector(`#provider-options .custom-dropdown-option[data-value="${CSS.escape(provider.name)}"]`);
-          const icon = opt?.dataset?.icon || provider.icon || 'circle';
-          const color = opt?.dataset?.color || provider.color || '#64748b';
-          selectProvider(provider.name, provider.name, icon, color);
-        }
-      }
-      
-      await onSourceChange();
-      
-      performSearch(1);
+      syncQuickButtons();
+      await refreshForWindow();
     }
-    
-    function clearFilters() {
-      // Reset custom provider dropdown (icon without fa- prefix)
-      selectProvider('', 'All Sources', 'database', '#64748b');
-      
-      // Reset type dropdown
-      document.getElementById('filter-source').value = '';
-      const typeSelectedEl = document.querySelector('#type-dropdown .custom-dropdown-selected');
-      if (typeSelectedEl) {
-        typeSelectedEl.innerHTML = `<i class="fa-solid fa-layer-group provider-icon"></i><span id="type-selected-text">All Types</span><i class="fa-solid fa-chevron-down dropdown-arrow"></i>`;
-      }
-      const typeOptionsContainer = document.getElementById('type-options');
-      if (typeOptionsContainer) typeOptionsContainer.innerHTML = '';
-      
-      resetSubcategoryDropdown('All Categories');
-      resetStatusDropdown();
-      resetAlertLevelDropdown();
+
+    // From/To changed. datetime-local fires on every finished segment, so
+    // wait for the typing to settle before reloading counts and results.
+    let dateChangeTimer = null;
+    function onDateRangeChange() {
+      syncQuickButtons();
+      clearTimeout(dateChangeTimer);
+      dateChangeTimer = setTimeout(() => { refreshForWindow(); }, 500);
+    }
+
+    // Typing in the search box searches once the typing stops; Enter
+    // searches straight away.
+    let searchInputTimer = null;
+    function onSearchInput() {
+      clearTimeout(searchInputTimer);
+      searchInputTimer = setTimeout(() => {
+        const now = document.getElementById('filter-search').value.trim();
+        const applied = appliedFilterParams ? (appliedFilterParams.get('search') || '') : '';
+        if (now !== applied) performSearch(1);
+      }, 500);
+    }
+
+    const DEFAULT_FILTER_STATE = {
+      provider: '', source: '', subcategory: '', status: '', level: '',
+      states: [], dateFrom: '', dateTo: '', search: '', hours: 24,
+    };
+
+    async function clearFilters() {
+      clearTimeout(dateChangeTimer);
+      clearTimeout(searchInputTimer);
+      // Every filter back to the page's default, State included (it used
+      // to survive Clear), and the counts reloaded for the 24h window.
+      currentQuickFilter = DEFAULT_FILTER_STATE.hours;
       document.getElementById('filter-date-from').value = '';
       document.getElementById('filter-date-to').value = '';
-      document.getElementById('filter-search').value = '';
-      currentQuickFilter = 24;
-      
-      // Hide extra filter groups
-      document.getElementById('type-group').style.display = 'none';
-      document.getElementById('incident-status-group').style.display = 'none';
-      document.getElementById('alert-level-group').style.display = 'none';
-      
-      // Reset type label
+      await loadFilters();
+      await applyFilterState(DEFAULT_FILTER_STATE);
       const typeLabel = document.getElementById('type-filter-label');
       if (typeLabel) typeLabel.textContent = 'Category / Subtype';
-      
-      document.querySelectorAll('.quick-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.hours === '24');
-      });
-
-      // Re-fetch filter dropdowns so their counts reflect the reset
-      // 24h window (otherwise the previous window's numbers stay
-      // visible until the user triggers a different filter change).
-      loadFilters();
       performSearch(1);
     }
-    
+
     // === SHARE & EXPORT ===
     function shareSearch() {
       if (typeof umami !== 'undefined') umami.track('logs-share');
+      // Every filter on the form, so the link opens the same search. It
+      // used to keep only source, type, category, text and hours.
+      const st = readFilterState();
       const params = new URLSearchParams();
-      
-      const provider = document.getElementById('filter-provider').value;
-      const source = document.getElementById('filter-source').value;
-      const subcategory = document.getElementById('filter-subcategory').value;
-      const search = document.getElementById('filter-search').value;
+      if (st.provider) params.set('provider', st.provider);
+      if (st.source) params.set('source', st.source);
+      if (st.subcategory) params.set('subcategory', st.subcategory);
+      if (st.status) params.set('status', st.status);
+      if (st.level) params.set('level', st.level);
+      if (st.states.length) params.set('state', st.states.join(','));
+      if (st.search) params.set('search', st.search);
+      // Dates go as UTC so the link means the same moment in any timezone.
+      if (st.dateFrom) params.set('from', localInputToUtc(st.dateFrom));
+      if (st.dateTo) params.set('to', localInputToUtc(st.dateTo));
+      if (!st.dateFrom && !st.dateTo) {
+        if (st.hours > 0) params.set('hours', st.hours);
+        if (st.hours === -1) params.set('hours', 'all');
+      }
 
-      if (provider) params.set('provider', provider);
-      if (source) params.set('source', source);
-      if (subcategory) params.set('subcategory', subcategory);
-      if (search) params.set('search', search);
-      if (currentQuickFilter > 0) params.set('hours', currentQuickFilter);
-      if (currentQuickFilter === -1) params.set('hours', 'all');
-      
       const url = `${window.location.origin}${window.location.pathname}?${params}`;
-      
+
       navigator.clipboard.writeText(url).then(() => {
         uiAlert('Search URL copied to clipboard!');
       }).catch(() => {
         uiPrompt('Copy this URL:', {defaultValue: url});
       });
     }
-    
+
     function exportJSON() {
       if (typeof umami !== 'undefined') umami.track('logs-export-json');
       if (currentPageResults.length === 0) {
@@ -4299,101 +4327,65 @@
 
     
     // === URL PARAMS ===
-    async function applyUrlParams() {
-      const params = new URLSearchParams(window.location.search);
-      
-      
-      if (params.has('provider')) {
-        // 'Fires' was one provider covering four agencies until they were
-        // split out. Links shared before that still name it, and the
-        // lookup below would simply find nothing and silently apply no
-        // filter at all — so send them to the agency that grouping was
-        // mostly about.
-        const providerName = params.get('provider') === 'Fires' ? 'NSW RFS' : params.get('provider');
-        const provider = providersData.find(p => p.name === providerName);
-        if (provider) {
-          // Get icon from the option element which has the correct local mapping
-          const opt = document.querySelector(`#provider-options .custom-dropdown-option[data-value="${CSS.escape(provider.name)}"]`);
-          const icon = opt?.dataset?.icon || provider.icon || 'circle';
-          const color = opt?.dataset?.color || provider.color || '#64748b';
-          // Use skipTrigger=true to prevent immediate onProviderChange
-          selectProvider(provider.name, provider.name, icon, color, true);
-          // Manually call onProviderChange to populate Type dropdown (skipAutoSelect=true)
-          onProviderChange(true);
-        }
-        
-        if (params.has('source') && provider) {
-          const sourceParam = params.get('source');
-          // Find the matching type for this source
-          const matchingType = provider.types.find(t => t.source === sourceParam);
-          if (matchingType) {
-            const typeInfo = typeIcons[matchingType.source] || { icon: 'circle-dot', color: '#94a3b8' };
-            // Use skipTrigger=true to prevent immediate onSourceChange
-            selectType(sourceParam, matchingType.name, typeInfo.icon, typeInfo.color, true);
-          }
-          await onSourceChange();
-          if (params.has('subcategory')) {
-            const subcatValue = params.get('subcategory');
-            const subcatOpt = document.querySelector(`#subcategory-options .custom-dropdown-option[data-value="${CSS.escape(subcatValue)}"]`);
-            if (subcatOpt) {
-              selectSubcategory(subcatValue, subcatOpt.querySelector('span')?.textContent || subcatValue, subcatOpt.dataset.icon, subcatOpt.dataset.color);
-            } else {
-              document.getElementById('filter-subcategory').value = subcatValue;
-            }
-          }
-        }
-      } else if (params.has('source')) {
-        // Legacy support: try to find provider for the source
-        const sourceParam = params.get('source');
-        for (const provider of providersData) {
-          const matchingType = provider.types.find(t => t.source === sourceParam);
-          if (matchingType) {
-            // Get icon from the option element which has the correct local mapping
-            const opt = document.querySelector(`#provider-options .custom-dropdown-option[data-value="${CSS.escape(provider.name)}"]`);
-            const icon = opt?.dataset?.icon || provider.icon || 'circle';
-            const color = opt?.dataset?.color || provider.color || '#64748b';
-            // Use skipTrigger=true
-            selectProvider(provider.name, provider.name, icon, color, true);
-            onProviderChange(true);
-            
-            // Also select the type
-            const typeInfo = typeIcons[matchingType.source] || { icon: 'circle-dot', color: '#94a3b8' };
-            selectType(sourceParam, matchingType.name, typeInfo.icon, typeInfo.color, true);
-            break;
-          }
-        }
-        await onSourceChange();
-        if (params.has('subcategory')) {
-          const subcatValue = params.get('subcategory');
-          const subcatOpt = document.querySelector(`#subcategory-options .custom-dropdown-option[data-value="${CSS.escape(subcatValue)}"]`);
-          if (subcatOpt) {
-            selectSubcategory(subcatValue, subcatOpt.querySelector('span')?.textContent || subcatValue, subcatOpt.dataset.icon, subcatOpt.dataset.color);
-          } else {
-            document.getElementById('filter-subcategory').value = subcatValue;
-          }
-        }
-      }
-      if (params.has('search')) {
-        document.getElementById('filter-search').value = params.get('search');
-      }
-      if (params.has('hours')) {
-        const hoursParam = params.get('hours');
-        if (hoursParam === 'all') {
-          currentQuickFilter = -1;
-        } else {
-          const parsedHours = parseInt(hoursParam, 10);
-          // Ignore malformed/non-positive values (NaN, 0, negatives) and keep
-          // the existing default rather than corrupting the quick filter state.
-          if (Number.isFinite(parsedHours) && parsedHours > 0) {
-            currentQuickFilter = parsedHours;
-          }
-        }
-        document.querySelectorAll('.quick-btn').forEach(btn => {
-          btn.classList.toggle('active', parseInt(btn.dataset.hours, 10) === currentQuickFilter);
-        });
-      }
+    // The URL params a shared or linked search can carry.
+    const URL_FILTER_KEYS = ['provider', 'source', 'subcategory', 'status', 'level', 'state', 'search', 'from', 'to', 'hours', 'source_id'];
+
+    // A UTC time from a link, as the value a datetime-local input takes
+    // (local time, to the minute).
+    function utcToLocalInput(value) {
+      const d = new Date(value);
+      if (Number.isNaN(d.getTime())) return '';
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
     }
-    
+
+    // Read a shared link into a filter state. Call after a first
+    // loadFilters, since a type is matched to its provider by the list.
+    function filterStateFromUrl(params) {
+      const st = { ...DEFAULT_FILTER_STATE, states: [] };
+      // 'Fires' was one provider covering four agencies until they were
+      // split out. Links shared before that still name it, so send them
+      // to the agency that grouping was mostly about.
+      if (params.has('provider')) {
+        st.provider = params.get('provider') === 'Fires' ? 'NSW RFS' : params.get('provider');
+      }
+      if (params.has('source')) {
+        st.source = params.get('source');
+        // Older links (and Wire deep links) name only the type: find its provider.
+        const owner = providersData.find(p => p.types.some(t => t.source === st.source));
+        if (owner && (!st.provider || st.provider !== owner.name)) st.provider = owner.name;
+      }
+      st.subcategory = params.get('subcategory') || '';
+      st.status = params.get('status') || '';
+      st.level = params.get('level') || '';
+      st.states = (params.get('state') || '').split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+      st.search = params.get('search') || '';
+      st.dateFrom = params.has('from') ? utcToLocalInput(params.get('from')) : '';
+      st.dateTo = params.has('to') ? utcToLocalInput(params.get('to')) : '';
+      const hoursParam = params.get('hours');
+      if (hoursParam === 'all') {
+        st.hours = -1;
+      } else if (hoursParam) {
+        const parsedHours = parseInt(hoursParam, 10);
+        // Ignore malformed/non-positive values (NaN, 0, negatives) and keep
+        // the default rather than corrupting the quick filter state.
+        if (Number.isFinite(parsedHours) && parsedHours > 0) st.hours = parsedHours;
+      }
+      return st;
+    }
+
+    async function applyUrlParams() {
+      const st = filterStateFromUrl(new URLSearchParams(window.location.search));
+      // The counts are for the link's window, so reload them for it before
+      // the lists are rebuilt (the first loadFilters ran for 24h).
+      currentQuickFilter = st.hours;
+      document.getElementById('filter-date-from').value = st.dateFrom;
+      document.getElementById('filter-date-to').value = st.dateTo;
+      const defaultWindow = !st.dateFrom && !st.dateTo && st.hours === DEFAULT_FILTER_STATE.hours;
+      if (!defaultWindow) await loadFilters();
+      await applyFilterState(st);
+    }
+
     // === AUTO REFRESH ===
     function startAutoRefresh() {
       // Refresh every 1 minute when page is visible, 2 minutes when hidden
@@ -4434,57 +4426,10 @@
         params.set('full', '1');
         const { reverseDisplay: refreshReverseDisplay, usedCursor: refreshUsedCursor } = applyPaginationParams(params, currentPage);
 
-        // Apply current filters - source can come from type dropdown or be derived from provider
-        let source = document.getElementById('filter-source')?.value || '';
-        const providerName = document.getElementById('filter-provider')?.value || '';
-        
-        // If no specific source but provider selected, get all sources for that provider
-        if (!source && providerName) {
-          const provider = providersData.find(p => p.name === providerName);
-          if (provider) {
-            source = provider.types.map(t => t.source).join(',');
-          }
-        }
-        
-        const typeFilter = document.getElementById('filter-subcategory')?.value || '';
-        const dateFrom = document.getElementById('filter-date-from')?.value || '';
-        const dateTo = document.getElementById('filter-date-to')?.value || '';
-        const search = document.getElementById('filter-search')?.value?.trim() || '';
-        const incidentStatus = document.getElementById('filter-incident-status')?.value || '';
-        const alertLevel = document.getElementById('filter-alert-level')?.value || '';
-        
-        if (source) params.set('source', source);
-        
-        // Check if this is an Endeavour source
-        const isEndeavour = source && source.includes('endeavour');
-        
-        const categoryBasedSources = ['rfs', 'traffic_incident', 'traffic_roadwork', 'traffic_flood', 'traffic_fire', 'traffic_majorevent', 'user_incident'];
-        if (typeFilter) {
-          if (isEndeavour || (source && categoryBasedSources.includes(source))) {
-            params.set('category', typeFilter);
-          } else {
-            params.set('subcategory', typeFilter);
-          }
-        }
-        
-        // Incident status filter
-        if (incidentStatus) {
-          if (isEndeavour) {
-            params.set('subcategory', incidentStatus);
-          } else {
-            params.set('status', incidentStatus);
-          }
-        }
-        if (alertLevel) params.set('severity', alertLevel);
-        if (dateFrom) params.set('date_from', localInputToUtc(dateFrom));
-        if (dateTo) params.set('date_to', localInputToUtc(dateTo));
-        if (search) params.set('search', search);
-        
-        // Apply quick filter (-1 = all time, no filter)
-        if (!dateFrom && !dateTo && currentQuickFilter > 0) {
-          params.set('hours', currentQuickFilter);
-        }
-        // -1 = all time, don't add any time filter
+        // The filters of the last search, exactly: not whatever the form
+        // holds now, which may be a date or search the user is still typing.
+        if (!appliedFilterParams) return;
+        for (const [k, v] of appliedFilterParams) params.set(k, v);
         
         const res = await apiFetch(`${API_BASE}/api/v1/history?${params}`);
         if (!res.ok) return;
@@ -4546,6 +4491,7 @@
         console.warn('Silent refresh failed:', e);
       } finally {
         isLoading = false;
+        runQueuedSearch();
       }
     }
 
@@ -5028,7 +4974,9 @@
       // initial search, so run both API calls in parallel. With URL params
       // (deep link), applyUrlParams needs providersData from loadFilters first.
       const urlParams = new URLSearchParams(window.location.search);
-      const hasDeepLink = urlParams.has('provider') || urlParams.has('source') || urlParams.has('source_id');
+      // Any filter in the URL counts: a link with only ?search= or ?hours=
+      // used to skip this path and open the default search instead.
+      const hasDeepLink = URL_FILTER_KEYS.some(k => urlParams.has(k));
       if (hasDeepLink) {
         await loadFilters();
         await applyUrlParams();
@@ -5079,10 +5027,14 @@
         startAutoRefresh();
       });
       
-      // Search on Enter
-      document.getElementById('filter-search').addEventListener('keypress', (e) => {
-        if (e.key === 'Enter') performSearch(1);
+      // Search on Enter, and on its own once typing stops.
+      const searchBox = document.getElementById('filter-search');
+      searchBox.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') { clearTimeout(searchInputTimer); performSearch(1); }
       });
+      searchBox.addEventListener('input', onSearchInput);
+      document.getElementById('filter-date-from').addEventListener('change', onDateRangeChange);
+      document.getElementById('filter-date-to').addEventListener('change', onDateRangeChange);
 
       // If user deep-linked with #summaries, expand and load the panel
       if (location.hash === '#summaries') {

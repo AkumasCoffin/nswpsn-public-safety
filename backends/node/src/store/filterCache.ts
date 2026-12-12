@@ -125,7 +125,6 @@ const ALERT_TYPE_PROVIDER: Record<string, [string, string]> = {
   horizon: ['horizon', 'Outages'],
   pager: ['pager', 'Messages'],
   user_incident: ['user', 'User Incidents'],
-  radio_summary: ['rdio', 'Hourly Summaries'],
   act_ambulance: ['actas', 'Responses'],
   // Keyed by the archived source, as every other type is: the logs page
   // sends a type's key back as ?source=, and no archive row says
@@ -167,7 +166,6 @@ const PROVIDER_DISPLAY: Record<string, { name: string; icon: string; color: stri
   horizon: { name: 'Horizon Power', icon: 'bolt', color: '#fbbf24' },
   pager: { name: 'Pager', icon: 'pager', color: '#8b5cf6' },
   user: { name: 'User Submissions', icon: 'user', color: '#a855f7' },
-  rdio: { name: 'Radio Scanner', icon: 'radio', color: '#10b981' },
   actas: { name: 'ACT Ambulance Service', icon: 'truck-medical', color: '#ec4899' },
   // Cyan matches the beaches layer this feed is shown on.
   dorsal: { name: 'Dorsal Watch', icon: 'fish-fins', color: '#06b6d4' },
@@ -196,7 +194,6 @@ const PROVIDER_ORDER = [
   'horizon',
   'pager',
   'user',
-  'rdio',
   'actas',
   'dorsal',
   'ironsights',
@@ -494,6 +491,62 @@ const DEFAULT_RETENTION_DAYS = Math.max(
 const DEFAULT_WINDOW_HOURS = DEFAULT_RETENTION_DAYS * 24;
 
 /**
+ * The time window facets are counted over, read the way /history reads its
+ * own window so the dropdown counts and the search totals are the same
+ * numbers:
+ *   - `since` / `until` are absolute bounds (epoch seconds), from
+ *     since/date_from and until/date_to;
+ *   - `hours` is a window ending now, used when `since` is not given;
+ *   - nothing at all is "All": every incident stored, no lower bound.
+ * "All" used to mean DATA_RETENTION_DAYS here while /history put no bound
+ * on it, so every source's dropdown count came up short of its search
+ * total by the incidents published before the cut-off.
+ */
+export interface FacetWindow {
+  hours?: number | null;
+  since?: number | null;
+  until?: number | null;
+}
+
+/** Hours past which a window stops being meaningful (ten years); keeps
+ *  absurd values out of the SQL and the cache key. */
+const MAX_WINDOW_HOURS = 24 * 3650;
+
+interface ResolvedWindow {
+  hours: number | null;
+  since: number | null;
+  until: number | null;
+}
+
+function resolveWindow(w: number | FacetWindow | null | undefined): ResolvedWindow {
+  const raw: FacetWindow = typeof w === 'number' ? { hours: w } : (w ?? {});
+  const num = (v: number | null | undefined): number | null =>
+    v != null && Number.isFinite(v) && v > 0 ? Math.floor(v) : null;
+  const since = num(raw.since);
+  const until = num(raw.until);
+  const hoursRaw = num(raw.hours);
+  // since wins over hours, as on /history.
+  const hours =
+    since === null && hoursRaw !== null ? Math.min(Math.max(1, hoursRaw), MAX_WINDOW_HOURS) : null;
+  return { hours, since, until };
+}
+
+/** The lower bound of a window, in epoch seconds at the time of the query. */
+function windowSince(w: ResolvedWindow, nowSecs: number): number | null {
+  if (w.since !== null) return w.since;
+  if (w.hours !== null) return nowSecs - w.hours * 3600;
+  return null;
+}
+
+/** The window as whole hours back from now, for the day-bucketed fallbacks
+ *  that cannot take exact bounds. "All" becomes the retention window. */
+function windowAsHours(w: ResolvedWindow, nowSecs: number): number {
+  const since = windowSince(w, nowSecs);
+  if (since === null) return DEFAULT_WINDOW_HOURS;
+  return Math.min(Math.max(1, Math.ceil((nowSecs - since) / 3600)), MAX_WINDOW_HOURS);
+}
+
+/**
  * GROUP BY scan over the small archive_* tables. Bounded to the last
  * 7d so quiet sources (BOM warnings can go days without firing,
  * Ausgrid maintenance is sparse) still surface category options in
@@ -523,7 +576,7 @@ const DEFAULT_WINDOW_HOURS = DEFAULT_RETENTION_DAYS * 24;
  * Returns null if the sidecar is empty (boot before backfill, or no
  * data in the window) so the caller can fall back to filter_facets_daily.
  */
-async function archiveFacetsFromSidecar(windowHours: number): Promise<{
+async function archiveFacetsFromSidecar(window: ResolvedWindow): Promise<{
   typeCounts: Record<string, number>;
   perTypeDims: DimMap;
   oldestUnix: number | null;
@@ -555,6 +608,20 @@ async function archiveFacetsFromSidecar(windowHours: number): Promise<{
   // controlled / etc.) and BOM uses severity (severe / warning / watch /
   // advice). Both are bounded enums per source so the GROUP BY
   // cardinality is small (well under 100 distinct tuples per table).
+  // The same expression /history's unique=1 path filters on.
+  const tsExpr = `COALESCE(source_timestamp_unix, EXTRACT(EPOCH FROM last_seen_at)::bigint)`;
+  const since = windowSince(window, Math.floor(Date.now() / 1000));
+  const whereParts: string[] = [];
+  const whereParams: string[] = [];
+  if (since !== null) {
+    whereParams.push(String(since));
+    whereParts.push(`${tsExpr} >= $${whereParams.length}::bigint`);
+  }
+  if (window.until !== null) {
+    whereParams.push(String(window.until));
+    whereParts.push(`${tsExpr} <= $${whereParams.length}::bigint`);
+  }
+  const whereSql = whereParts.length ? `WHERE ${whereParts.join(' AND ')}` : '';
   const sqlFor = (table: ArchiveTable): string => `
     SELECT source,
            COALESCE(category, '')    AS category,
@@ -568,9 +635,7 @@ async function archiveFacetsFromSidecar(windowHours: number): Promise<{
            MAX(COALESCE(source_timestamp_unix,
                         EXTRACT(EPOCH FROM last_seen_at)::bigint))::bigint AS newest
       FROM ${table}_latest
-     WHERE COALESCE(source_timestamp_unix,
-                    EXTRACT(EPOCH FROM last_seen_at)::bigint)
-           >= EXTRACT(EPOCH FROM NOW() - ($1 || ' hours')::interval)::bigint
+     ${whereSql}
      GROUP BY 1, 2, 3, 4, 5, 6
   `;
 
@@ -598,7 +663,7 @@ async function archiveFacetsFromSidecar(windowHours: number): Promise<{
         await client.query('BEGIN');
         try {
           await client.query("SET LOCAL statement_timeout = '30s'");
-          const result = await client.query<ArchiveFacetRow>(sqlFor(table), [String(windowHours)]);
+          const result = await client.query<ArchiveFacetRow>(sqlFor(table), whereParams);
           await client.query('COMMIT');
           for (const row of result.rows) {
             const cnt = parseInt(row.cnt, 10);
@@ -752,7 +817,7 @@ async function archiveFacetsFromDaily(windowHours: number): Promise<{
   return { typeCounts, perTypeDims, oldestUnix, newestUnix };
 }
 
-async function archiveFacets(windowHours: number): Promise<{
+async function archiveFacets(window: ResolvedWindow): Promise<{
   typeCounts: Record<string, number>;
   perTypeDims: DimMap;
   oldestUnix: number | null;
@@ -760,13 +825,13 @@ async function archiveFacets(windowHours: number): Promise<{
 }> {
   // Preferred path: counts from the archive_*_latest sidecars so the
   // dropdown numbers match the unique=1 list. See migration 017.
-  const fromSidecar = await archiveFacetsFromSidecar(windowHours);
+  const fromSidecar = await archiveFacetsFromSidecar(window);
   if (fromSidecar) return fromSidecar;
 
   // Fallback: filter_facets_daily-based counts. These over-count
   // because the rollup is per-poll, not per-incident — but better
   // than empty dropdowns while the sidecar's backfilling.
-  const fast = await archiveFacetsFromDaily(windowHours);
+  const fast = await archiveFacetsFromDaily(windowAsHours(window, Math.floor(Date.now() / 1000)));
   if (fast) return fast;
 
   const typeCounts: Record<string, number> = {};
@@ -894,10 +959,10 @@ function computeFacets(): ComputedFacets {
  *  in the requested window. Without DB, falls back to a LiveStore walk
  *  for cold-start / test-without-DB scenarios; windowHours is ignored
  *  in that fallback because LiveStore has no historical depth. */
-async function computeFacetsAsync(windowHours: number): Promise<ComputedFacets> {
+async function computeFacetsAsync(window: ResolvedWindow): Promise<ComputedFacets> {
   const pool = await getPool();
   if (!pool) return computeFacetsLive();
-  return archiveFacets(windowHours);
+  return archiveFacets(window);
 }
 
 // ---------------------------------------------------------------------------
@@ -1180,13 +1245,13 @@ let lastRefreshAt: number = 0;
 let timer: NodeJS.Timeout | null = null;
 let refreshing = false;
 
-// 5 min: keeps the default (no-source, retention window) entry warm so
+// 5 min: keeps the default (no-source; 24h and "All") entries warm so
 // the most common request is always pre-computed. Other window/source
 // combinations are lazy-loaded with the 60s TTL.
 const DEFAULT_REFRESH_MS = 5 * 60_000;
 
-function cacheKey(sourceFilter: string | null | undefined, windowHours: number): string {
-  return `${windowHours}:${sourceFilter || '*'}`;
+function cacheKey(sourceFilter: string | null | undefined, w: ResolvedWindow): string {
+  return `h${w.hours ?? ''}|s${w.since ?? ''}|u${w.until ?? ''}:${sourceFilter || '*'}`;
 }
 
 function evictOldestIfFull(): void {
@@ -1200,21 +1265,16 @@ function evictOldestIfFull(): void {
 /**
  * Build and return the filter facets response for the given source +
  * window. Async — the sidecar query takes ~100ms cold, sub-ms warm
- * via the 60s TTL cache. windowHours defaults to DATA_RETENTION_DAYS
- * (the "All" case, since nothing exists beyond retention anyway).
+ * via the 60s TTL cache. A number is a window of that many hours; no
+ * window at all is "All", every incident stored, which is what /history
+ * returns for "All" too.
  */
 export async function getFilterFacets(
   sourceFilter?: string | null,
-  windowHours?: number | null,
+  window?: number | FacetWindow | null,
 ): Promise<FilterFacets> {
-  // Clamp to [1, DEFAULT_WINDOW_HOURS]. Nothing exists beyond retention,
-  // so a larger window is meaningless — and absurd values would otherwise
-  // build degenerate intervals / unbounded cache keys.
-  const effectiveHours =
-    windowHours == null || !Number.isFinite(windowHours)
-      ? DEFAULT_WINDOW_HOURS
-      : Math.min(Math.max(1, windowHours), DEFAULT_WINDOW_HOURS);
-  const key = cacheKey(sourceFilter, effectiveHours);
+  const resolved = resolveWindow(window);
+  const key = cacheKey(sourceFilter, resolved);
   const hit = facetsCache.get(key);
   const nowMs = Date.now();
   if (hit && nowMs - hit.ts < FACETS_TTL_MS) {
@@ -1222,7 +1282,7 @@ export async function getFilterFacets(
   }
   let computed: ComputedFacets;
   try {
-    computed = await computeFacetsAsync(effectiveHours);
+    computed = await computeFacetsAsync(resolved);
   } catch (err) {
     log.error({ err: (err as Error).message }, 'filterCache: compute failed, falling back to LiveStore');
     computed = computeFacetsLive();
@@ -1241,7 +1301,7 @@ export function getFilterFacetsLive(sourceFilter?: string | null): FilterFacets 
 }
 
 /**
- * Pre-warm the default cache entry (no source, retention window). Kept
+ * Pre-warm the default cache entries (no source; 24h and "All"). Kept
  * as a function so the scheduler + tests have a single trigger; lazy
  * loading via getFilterFacets is the production path.
  */
@@ -1249,8 +1309,11 @@ export async function refreshFilterCache(): Promise<void> {
   if (refreshing) return;
   refreshing = true;
   try {
-    facetsCache.delete(cacheKey(null, DEFAULT_WINDOW_HOURS));
-    await getFilterFacets(null, DEFAULT_WINDOW_HOURS);
+    // The two windows /logs asks for most: its default (24h) and "All".
+    for (const w of [24, null] as const) {
+      facetsCache.delete(cacheKey(null, resolveWindow(w)));
+      await getFilterFacets(null, w);
+    }
   } catch (err) {
     log.error({ err: (err as Error).message }, 'filterCache: refresh failed');
   } finally {

@@ -143,6 +143,15 @@ export function tableRank(table: ArchiveTable): number {
   return ALL_ARCHIVE_TABLES.indexOf(table);
 }
 
+/**
+ * A free-text filter as an ILIKE pattern that matches the text anywhere.
+ * `%` and `_` in what the user typed are escaped (backslash is Postgres's
+ * default LIKE escape), so "100%" finds "100%" and not every "100".
+ */
+function likeContains(text: string): string {
+  return `%${text.replace(/[\\%_]/g, '\\$&')}%`;
+}
+
 type RankRelation = 'equal' | 'after' | 'before';
 
 /**
@@ -299,6 +308,29 @@ function pushIn(acc: ConditionAcc, column: string, values: string[]): void {
   for (const v of values) acc.params.push(v);
 }
 
+/**
+ * `column` is one of `values`, ignoring case: for the unique=1 path's
+ * category / subcategory / status / severity, which read the sidecar.
+ *
+ * /history/filters counts those values case-insensitively ("Hazard" and
+ * "HAZARD" are one entry in the dropdown, under the commoner spelling), so
+ * an exact match here returned fewer incidents than the dropdown promised:
+ * LiveTraffic's "Hazard 238" found 162. The sidecar is one row per
+ * incident, so lower() on it costs little; the non-unique path over the
+ * parent tables keeps its exact match.
+ */
+function pushSidecarInCi(acc: ConditionAcc, column: string, values: string[]): void {
+  const lowered = values.map((v) => v.toLowerCase());
+  if (lowered.length === 1) {
+    acc.parts.push(`lower(${column}) = $${acc.params.length + 1}`);
+    acc.params.push(lowered[0]);
+    return;
+  }
+  const placeholders = lowered.map((_, i) => `$${acc.params.length + i + 1}`);
+  acc.parts.push(`lower(${column}) IN (${placeholders.join(',')})`);
+  for (const v of lowered) acc.params.push(v);
+}
+
 function pushJsonbIn(acc: ConditionAcc, jsonField: string, values: string[]): void {
   // (data->>'<field>') for indexed access is fine; we just don't have
   // an index on it. Still cheaper than the alternative of scanning every
@@ -403,50 +435,10 @@ function buildUniqueQuery(table: ArchiveTable, p: DataHistoryParams): BuiltQuery
   // sidecar columns directly (migrations 021 + 022). Applying them in
   // the CTE means the JOIN does less work and the planner can use the
   // partial indexes on (source, status / severity / is_active).
-  if (p.category && p.category.length > 0) {
-    const placeholders = p.category.map(
-      (_, i) => `$${sidecarAcc.params.length + i + 1}`,
-    );
-    sidecarAcc.parts.push(
-      p.category.length === 1
-        ? `category = ${placeholders[0]}`
-        : `category IN (${placeholders.join(',')})`,
-    );
-    for (const v of p.category) sidecarAcc.params.push(v);
-  }
-  if (p.subcategory && p.subcategory.length > 0) {
-    const placeholders = p.subcategory.map(
-      (_, i) => `$${sidecarAcc.params.length + i + 1}`,
-    );
-    sidecarAcc.parts.push(
-      p.subcategory.length === 1
-        ? `subcategory = ${placeholders[0]}`
-        : `subcategory IN (${placeholders.join(',')})`,
-    );
-    for (const v of p.subcategory) sidecarAcc.params.push(v);
-  }
-  if (p.status && p.status.length > 0) {
-    const placeholders = p.status.map(
-      (_, i) => `$${sidecarAcc.params.length + i + 1}`,
-    );
-    sidecarAcc.parts.push(
-      p.status.length === 1
-        ? `status = ${placeholders[0]}`
-        : `status IN (${placeholders.join(',')})`,
-    );
-    for (const v of p.status) sidecarAcc.params.push(v);
-  }
-  if (p.severity && p.severity.length > 0) {
-    const placeholders = p.severity.map(
-      (_, i) => `$${sidecarAcc.params.length + i + 1}`,
-    );
-    sidecarAcc.parts.push(
-      p.severity.length === 1
-        ? `severity = ${placeholders[0]}`
-        : `severity IN (${placeholders.join(',')})`,
-    );
-    for (const v of p.severity) sidecarAcc.params.push(v);
-  }
+  if (p.category && p.category.length > 0) pushSidecarInCi(sidecarAcc, 'category', p.category);
+  if (p.subcategory && p.subcategory.length > 0) pushSidecarInCi(sidecarAcc, 'subcategory', p.subcategory);
+  if (p.status && p.status.length > 0) pushSidecarInCi(sidecarAcc, 'status', p.status);
+  if (p.severity && p.severity.length > 0) pushSidecarInCi(sidecarAcc, 'severity', p.severity);
   if (p.state && p.state.length > 0) {
     const placeholders = p.state.map(
       (_, i) => `$${sidecarAcc.params.length + i + 1}`,
@@ -471,17 +463,17 @@ function buildUniqueQuery(table: ArchiveTable, p: DataHistoryParams): BuiltQuery
     sidecarAcc.parts.push(
       `(title ILIKE ${ph} OR location_text ILIKE ${ph} OR subcategory ILIKE ${ph})`,
     );
-    sidecarAcc.params.push(`%${p.search}%`);
+    sidecarAcc.params.push(likeContains(p.search));
   }
   if (p.title) {
     sidecarAcc.parts.push(`title ILIKE $${sidecarAcc.params.length + 1}`);
-    sidecarAcc.params.push(`%${p.title}%`);
+    sidecarAcc.params.push(likeContains(p.title));
   }
   if (p.location) {
     sidecarAcc.parts.push(
       `location_text ILIKE $${sidecarAcc.params.length + 1}`,
     );
-    sidecarAcc.params.push(`%${p.location}%`);
+    sidecarAcc.params.push(likeContains(p.location));
   }
   // Cursor pre-filter INSIDE top_keys. Unique-mode cursors encode the
   // boundary row's effective_ts (see the route's next_cursor emit).
@@ -705,15 +697,15 @@ export function buildSqlForTable(table: ArchiveTable, p: DataHistoryParams): Bui
       `((data->>'title') ILIKE ${ph} OR (data->>'location_text') ILIKE ${ph}` +
         ` OR subcategory ILIKE ${ph})`,
     );
-    acc.params.push(`%${p.search}%`);
+    acc.params.push(likeContains(p.search));
   }
   if (p.title) {
     acc.parts.push(`(data->>'title') ILIKE $${acc.params.length + 1}`);
-    acc.params.push(`%${p.title}%`);
+    acc.params.push(likeContains(p.title));
   }
   if (p.location) {
     acc.parts.push(`(data->>'location_text') ILIKE $${acc.params.length + 1}`);
-    acc.params.push(`%${p.location}%`);
+    acc.params.push(likeContains(p.location));
   }
 
   if (p.lat !== null && p.lng !== null) {
@@ -895,15 +887,15 @@ export function buildCountSqlForTable(
         ` OR (data->>'location_text') ILIKE $${acc.params.length + 1}` +
         ` OR subcategory ILIKE $${acc.params.length + 1})`,
     );
-    acc.params.push(`%${p.search}%`);
+    acc.params.push(likeContains(p.search));
   }
   if (p.title) {
     acc.parts.push(`(data->>'title') ILIKE $${acc.params.length + 1}`);
-    acc.params.push(`%${p.title}%`);
+    acc.params.push(likeContains(p.title));
   }
   if (p.location) {
     acc.parts.push(`(data->>'location_text') ILIKE $${acc.params.length + 1}`);
-    acc.params.push(`%${p.location}%`);
+    acc.params.push(likeContains(p.location));
   }
   if (p.lat !== null && p.lng !== null) {
     const latDelta = p.radiusKm / 111.0;
@@ -980,50 +972,10 @@ export function buildCountSqlForTable(
     // Apply the same post-JOIN-filter set the data query (buildUniqueQuery)
     // now applies on the sidecar — so `total` honours them instead of
     // always reporting the unfiltered roll-up.
-    if (p.category && p.category.length > 0) {
-      const placeholders = p.category.map(
-        (_, i) => `$${sidecarAcc.params.length + i + 1}`,
-      );
-      sidecarAcc.parts.push(
-        p.category.length === 1
-          ? `category = ${placeholders[0]}`
-          : `category IN (${placeholders.join(',')})`,
-      );
-      for (const v of p.category) sidecarAcc.params.push(v);
-    }
-    if (p.subcategory && p.subcategory.length > 0) {
-      const placeholders = p.subcategory.map(
-        (_, i) => `$${sidecarAcc.params.length + i + 1}`,
-      );
-      sidecarAcc.parts.push(
-        p.subcategory.length === 1
-          ? `subcategory = ${placeholders[0]}`
-          : `subcategory IN (${placeholders.join(',')})`,
-      );
-      for (const v of p.subcategory) sidecarAcc.params.push(v);
-    }
-    if (p.status && p.status.length > 0) {
-      const placeholders = p.status.map(
-        (_, i) => `$${sidecarAcc.params.length + i + 1}`,
-      );
-      sidecarAcc.parts.push(
-        p.status.length === 1
-          ? `status = ${placeholders[0]}`
-          : `status IN (${placeholders.join(',')})`,
-      );
-      for (const v of p.status) sidecarAcc.params.push(v);
-    }
-    if (p.severity && p.severity.length > 0) {
-      const placeholders = p.severity.map(
-        (_, i) => `$${sidecarAcc.params.length + i + 1}`,
-      );
-      sidecarAcc.parts.push(
-        p.severity.length === 1
-          ? `severity = ${placeholders[0]}`
-          : `severity IN (${placeholders.join(',')})`,
-      );
-      for (const v of p.severity) sidecarAcc.params.push(v);
-    }
+    if (p.category && p.category.length > 0) pushSidecarInCi(sidecarAcc, 'category', p.category);
+    if (p.subcategory && p.subcategory.length > 0) pushSidecarInCi(sidecarAcc, 'subcategory', p.subcategory);
+    if (p.status && p.status.length > 0) pushSidecarInCi(sidecarAcc, 'status', p.status);
+    if (p.severity && p.severity.length > 0) pushSidecarInCi(sidecarAcc, 'severity', p.severity);
     if (p.state && p.state.length > 0) {
       const placeholders = p.state.map(
         (_, i) => `$${sidecarAcc.params.length + i + 1}`,
@@ -1043,17 +995,17 @@ export function buildCountSqlForTable(
       sidecarAcc.parts.push(
         `(title ILIKE ${ph} OR location_text ILIKE ${ph} OR subcategory ILIKE ${ph})`,
       );
-      sidecarAcc.params.push(`%${p.search}%`);
+      sidecarAcc.params.push(likeContains(p.search));
     }
     if (p.title) {
       sidecarAcc.parts.push(`title ILIKE $${sidecarAcc.params.length + 1}`);
-      sidecarAcc.params.push(`%${p.title}%`);
+      sidecarAcc.params.push(likeContains(p.title));
     }
     if (p.location) {
       sidecarAcc.parts.push(
         `location_text ILIKE $${sidecarAcc.params.length + 1}`,
       );
-      sidecarAcc.params.push(`%${p.location}%`);
+      sidecarAcc.params.push(likeContains(p.location));
     }
     const sidecarWhere =
       sidecarAcc.parts.length > 0 ? `WHERE ${sidecarAcc.parts.join(' AND ')}` : '';

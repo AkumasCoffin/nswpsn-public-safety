@@ -10028,7 +10028,7 @@
           "History"
         ],
         "summary": "What stored history can be filtered by",
-        "description": "For each provider and archived source with records in the window, the categories, subcategories, statuses, severities and states found, with counts; and the oldest and newest record. The window is the server's whole retention when no parameter narrows it. No key is needed.",
+        "description": "For each provider and archived source with records in the window, the categories, subcategories, statuses, severities and states found, with counts; and the oldest and newest record. The window is everything stored when no parameter narrows it, as on /history. No key is needed.",
         "responses": {
           "200": {
             "description": "The filter values",
@@ -10090,6 +10090,22 @@
               "type": "string"
             },
             "description": "The window is the last this many days, when no earlier parameter is given"
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The window ends at this time, unix seconds"
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The window ends on this date or time when until is not given (as /history reads it)"
           }
         ],
         "security": []

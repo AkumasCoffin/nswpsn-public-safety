@@ -91,3 +91,36 @@ describe('getFilterFacets (sidecar path)', () => {
     expect(type?.statuses.map((s) => s.value)).toContain('Advice');
   });
 });
+
+describe('getFilterFacets window', () => {
+  /** The SQL and params the archive_rfs_latest aggregate was sent. */
+  function rfsCall(): { sql: string; params: unknown[] } {
+    const call = clientQuery.mock.calls.find((c) => String(c[0]).includes('FROM archive_rfs_latest'));
+    return { sql: String(call?.[0]), params: (call?.[1] as unknown[]) ?? [] };
+  }
+
+  it('puts no time bound on "All", as /history does', async () => {
+    // "All" used to mean the last DATA_RETENTION_DAYS here while /history
+    // had no bound, so every dropdown count fell short of its search total.
+    armSidecar([row()]);
+    await getFilterFacets(null, null);
+    const { sql, params } = rfsCall();
+    expect(sql).not.toMatch(/WHERE/);
+    expect(params).toEqual([]);
+  });
+
+  it('bounds an hours window from now, and a fixed range at both ends', async () => {
+    armSidecar([row()]);
+    const before = Math.floor(Date.now() / 1000);
+    await getFilterFacets(null, 24);
+    const hours = rfsCall();
+    expect(hours.sql).toMatch(/>= \$1::bigint/);
+    expect(Number(hours.params[0])).toBeGreaterThanOrEqual(before - 24 * 3600);
+
+    clientQuery.mockClear();
+    await getFilterFacets(null, { since: 1_760_000_000, until: 1_760_086_400 });
+    const range = rfsCall();
+    expect(range.sql).toMatch(/>= \$1::bigint AND .* <= \$2::bigint/s);
+    expect(range.params).toEqual(['1760000000', '1760086400']);
+  });
+});
