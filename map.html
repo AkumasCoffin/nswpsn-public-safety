@@ -402,6 +402,8 @@
     .pgr-tip-line > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
     .pgr-tip-line > span.pgr-tip-ids { display: flex; flex-wrap: wrap; gap: 2px 0; }
     .pgr-tip-units { color: #cbd5e1; }
+    .pgr-tip-line > span.pgr-tip-types { display: flex; flex-wrap: wrap; gap: 3px 4px; }
+    .pgr-tip-type { font-weight: 600; color: #fde68a; background: rgba(250, 204, 21, 0.1); border-radius: 5px; padding: 0 5px; }
     .pgr-tip-foot { margin-top: 6px; padding-top: 5px; border-top: 1px solid rgba(148, 163, 184, 0.15); font-size: 10px; color: #94a3b8; }
 
     .pgr-station-note {
@@ -7697,13 +7699,15 @@ function initPagerHoursFromStorage() {
         .sort((a, b) => (b.ms ?? 0) - (a.ms ?? 0));
       const lead = (rows.find(r => !r.f.isStop) || rows[0]);
       const L = lead.f;
-      const ids = Array.from(new Set(rows.map(r => r.f.incidentId).filter(Boolean)));
+      // Every incident type paged here, newest first; the lead one is the title.
+      const types = Array.from(new Set(rows.filter(r => !r.f.isStop).map(r => r.f.type).filter(Boolean)));
       const units = Array.from(new Set(rows.map(r => (r.hit.alias || r.hit.capcode || '').trim()).filter(Boolean)));
       const agencies = Array.from(new Set(rows.map(r => r.f.agency).filter(Boolean)));
       const anyStop = rows.some(r => r.f.isStop);
       const station = (details && details.isStation && details.station) || L.station;
       const address = L.address || ((rows.find(r => r.f.address) || {}).f?.address) || '';
-      const title = L.type || (anyStop ? 'Stop message' : 'Pager message');
+      const title = L.type || types[0] || (anyStop ? 'Stop message' : 'Pager message');
+      const otherTypes = types.filter(t => t !== title);
       const unitsText = units.length > 3 ? `${units.slice(0, 3).join(', ')} +${units.length - 3}` : units.join(', ');
       return `
         <div class="pgr-tip${linked ? ' is-linked' : ''}">
@@ -7715,7 +7719,7 @@ function initPagerHoursFromStorage() {
           </div>
           <div class="pgr-tip-title">${escapeHtml(title)}</div>
           ${address ? `<div class="pgr-tip-line" title="Location"><i class="fa-solid fa-location-dot"></i><span>${escapeHtml(pagerPrettyAddress(address))}</span></div>` : ''}
-          ${ids.length ? `<div class="pgr-tip-line" title="Incident number"><i class="fa-solid fa-hashtag"></i><span class="pgr-tip-ids">${ids.slice(0, 3).map(id => `<span class="pgr-id">${escapeHtml(id)}</span>`).join('')}${ids.length > 3 ? `<span class="pgr-dim">+${ids.length - 3}</span>` : ''}</span></div>` : ''}
+          ${otherTypes.length ? `<div class="pgr-tip-line" title="Other incident types"><i class="fa-solid fa-layer-group"></i><span class="pgr-tip-types">${otherTypes.map(t => `<span class="pgr-tip-type">${escapeHtml(t)}</span>`).join('')}</span></div>` : ''}
           ${unitsText ? `<div class="pgr-tip-line" title="Units paged"><i class="fa-solid fa-tower-broadcast"></i><span class="pgr-tip-units">${escapeHtml(unitsText)}</span></div>` : ''}
           <div class="pgr-tip-foot">${hits.length} page${hits.length === 1 ? '' : 's'} · ${escapeHtml(pagerAgo(lead.ms) || pagerDateTime(lead.ms))}</div>
         </div>`;
