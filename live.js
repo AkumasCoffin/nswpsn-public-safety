@@ -398,7 +398,7 @@
     const html = pr.html
       + figs([[rs.filter((r) => r.banToday).length, 'total fire bans today'], [rs.filter((r) => r.banTomorrow).length, 'tomorrow'], [rs.filter((r) => (FDR_RANK[r.today] || 0) >= 3).length, 'districts Extreme or above']])
       + `<div class="lv-table-wrap"><table class="lv-table"><thead><tr><th scope="col">District</th><th scope="col">Today</th><th scope="col">Ban today</th><th scope="col">Tomorrow</th><th scope="col">Ban tomorrow</th></tr></thead><tbody>${
-        shown.map((r) => `<tr><th scope="row" style="text-transform:none;letter-spacing:0;font-size:13px;color:inherit;border-bottom:1px solid var(--lv-line)">${esc(r.district)}</th><td>${fdr(r.today)}</td><td>${ban(r.banToday)}</td><td>${fdr(r.tomorrow)}</td><td>${ban(r.banTomorrow)}</td></tr>`).join('')
+        shown.map((r) => `<tr><th scope="row">${esc(r.district)}</th><td>${fdr(r.today)}</td><td>${ban(r.banToday)}</td><td>${fdr(r.tomorrow)}</td><td>${ban(r.banTomorrow)}</td></tr>`).join('')
       }</tbody></table></div>`
       + (rs.length > 7 ? `<button type="button" class="lv-more" data-act="more" data-arg="danger" aria-expanded="${open}">${open ? 'Show fewer' : `Show all ${rs.length} districts`}</button>` : '');
     set('danger', ['fdr'], html);
@@ -726,6 +726,8 @@
     const n = (st) => all.filter((b) => b.status === st).length;
     const label = (st) => (BREACH_STATUS[st] ? BREACH_STATUS[st].label : tidy(st));
     const cur = statuses.includes(ui.tab.breaches) ? ui.tab.breaches : statuses[0];
+    // Remember the fallback so its tab shows as the selected one.
+    ui.tab.breaches = cur;
     const html = pr.html
       + figs(statuses.map((st) => [n(st), label(st).toLowerCase()]))
       + tabs('breaches', statuses.map((st) => [st, label(st), n(st)]))
@@ -961,6 +963,31 @@
     if (ticker) { clearInterval(ticker); ticker = null; }
   }
 
+  // ----------------------------------------------------------------- layout
+
+  /**
+   * Packs the cards like a masonry wall. The grid has 1px rows and no row gap;
+   * each card spans as many rows as it is tall plus the gap, so a short card
+   * sits right under the one above it instead of leaving the row's leftover
+   * height empty. Cards are placed in page order (no dense packing), so the
+   * reading and tab order still follow the page, and a wide card still starts
+   * below everything before it. Card heights change with every refresh (the
+   * breaches card shows only the last 48 hours), so each card is watched.
+   * Without ResizeObserver the plain grid in live.css is left as it is.
+   */
+  function packGrid() {
+    const grid = document.querySelector('.lv-grid');
+    if (!grid || !('ResizeObserver' in window)) return;
+    const fit = (card) => {
+      if (card.hidden) return;
+      const gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
+      card.style.gridRowEnd = `span ${Math.max(1, Math.ceil(card.getBoundingClientRect().height + gap))}`;
+    };
+    const ro = new ResizeObserver((entries) => { for (const e of entries) fit(e.target); });
+    for (const card of grid.querySelectorAll('.lv-card')) { fit(card); ro.observe(card); }
+    grid.classList.add('is-packed');
+  }
+
   // ----------------------------------------------------------------- events
 
   document.addEventListener('click', (ev) => {
@@ -1004,6 +1031,7 @@
     if (STATES.includes(st)) ui.state = st;
     $('states').innerHTML = STATES.map((s) => `<button type="button" data-act="state" data-arg="${s}" aria-pressed="${s === ui.state}">${s === 'ALL' ? 'All states' : s}</button>`).join('');
     paint();
+    packGrid();
     // Mint the session token once, so the first burst of requests shares it.
     try { await window.AusApi.token(); } catch (_e) { /* each request reports its own failure */ }
     if (!document.hidden) start();
