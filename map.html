@@ -311,6 +311,103 @@
       white-space: pre-line;
     }
 
+    /* ---- Pager details (map drawer), all agencies ---- */
+    .pgr { font-size: 0.8rem; color: #e2e8f0; min-width: 0; }
+    .pgr-empty { color: var(--text-soft); font-size: 0.85rem; }
+    .pgr-head {
+      background: linear-gradient(180deg, rgba(30, 41, 59, 0.85), rgba(15, 23, 42, 0.9));
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 12px;
+      padding: 0.75rem 0.85rem 0.7rem;
+    }
+    .pgr-badges { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-bottom: 0.45rem; }
+    .pgr-agency, .pgr-stop {
+      display: inline-flex; align-items: center; gap: 0.3rem;
+      padding: 0.12rem 0.5rem; border-radius: 999px;
+      font-size: 0.66rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+      border: 1px solid transparent;
+    }
+    .pgr-ag-rfs   { background: rgba(249, 115, 22, 0.14); color: #fdba74; border-color: rgba(249, 115, 22, 0.35); }
+    .pgr-ag-frnsw { background: rgba(220, 38, 38, 0.14); color: #fca5a5; border-color: rgba(220, 38, 38, 0.4); }
+    .pgr-ag-ses   { background: rgba(234, 179, 8, 0.14); color: #fde047; border-color: rgba(234, 179, 8, 0.35); }
+    .pgr-ag-vra   { background: rgba(59, 130, 246, 0.14); color: #93c5fd; border-color: rgba(59, 130, 246, 0.35); }
+    .pgr-ag-amb, .pgr-ag-pol, .pgr-ag-other { background: rgba(148, 163, 184, 0.14); color: #cbd5e1; border-color: rgba(148, 163, 184, 0.3); }
+    .pgr-stop { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border-color: rgba(239, 68, 68, 0.45); }
+    .pgr-title { font-size: 1.05rem; font-weight: 700; line-height: 1.25; color: #f8fafc; overflow-wrap: anywhere; }
+    .pgr-sub { margin-top: 0.15rem; font-size: 0.72rem; color: var(--text-soft); }
+    .pgr-facts {
+      display: grid; grid-template-columns: auto minmax(0, 1fr);
+      gap: 0.3rem 0.8rem; margin: 0.65rem 0 0; padding-top: 0.6rem;
+      border-top: 1px solid rgba(148, 163, 184, 0.15);
+    }
+    .pgr-facts dt {
+      color: var(--text-soft); font-size: 0.64rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.07em; padding-top: 0.15rem; white-space: nowrap;
+    }
+    .pgr-facts dd { margin: 0; line-height: 1.4; overflow-wrap: anywhere; min-width: 0; }
+    .pgr-dim { color: var(--text-soft); font-size: 0.72rem; font-weight: 400; }
+    .pgr-id {
+      display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.72rem; font-weight: 600; color: #86efac;
+      background: rgba(34, 197, 94, 0.12); border-radius: 5px; padding: 0.05rem 0.4rem; margin: 0 0.2rem 0.15rem 0;
+    }
+    .pgr-section {
+      display: flex; align-items: center; gap: 0.5rem;
+      font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.09em;
+      color: var(--text-soft); margin: 0.95rem 0 0.45rem;
+    }
+    .pgr-section::after { content: ''; flex: 1; height: 1px; background: rgba(148, 163, 184, 0.2); }
+    .pgr-list { list-style: none; margin: 0; padding: 0 0 0 0.55rem; border-left: 2px solid rgba(148, 163, 184, 0.18); }
+    .pgr-msg { position: relative; padding: 0.15rem 0 0.7rem 0.75rem; min-width: 0; }
+    .pgr-msg::before {
+      content: ''; position: absolute; left: -0.98rem; top: 0.42rem;
+      width: 0.55rem; height: 0.55rem; border-radius: 50%;
+      background: #0f172a; border: 2px solid #64748b;
+    }
+    .pgr-msg:first-child::before { border-color: #22c55e; background: #14532d; }
+    .pgr-msg.is-stop::before { border-color: #ef4444; background: #450a0a; }
+    .pgr-msg-top { display: flex; align-items: baseline; gap: 0.5rem; flex-wrap: wrap; }
+    .pgr-time { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.7rem; color: #94a3b8; white-space: nowrap; }
+    .pgr-msg-bits { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.4rem; min-width: 0; }
+    .pgr-msg-type { font-weight: 600; color: #fde68a; overflow-wrap: anywhere; }
+    .pgr-msg-stop { font-size: 0.66rem; font-weight: 700; text-transform: uppercase; color: #f87171; }
+    .pgr-msg-loc { margin-top: 0.2rem; line-height: 1.4; overflow-wrap: anywhere; color: #cbd5e1; }
+    .pgr-units { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.3rem; }
+    .pgr-unit {
+      font-size: 0.68rem; font-weight: 600; color: #7dd3fc;
+      background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 5px; padding: 0.04rem 0.4rem; overflow-wrap: anywhere;
+    }
+    .pgr-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.66rem;
+      color: #cbd5e1; background: rgba(148, 163, 184, 0.12); border-radius: 5px; padding: 0.04rem 0.4rem;
+    }
+    .pgr-raw { margin-top: 0.3rem; font-size: 0.68rem; color: var(--text-soft); }
+    .pgr-raw summary { cursor: pointer; user-select: none; width: max-content; }
+    .pgr-raw summary:hover { color: #cbd5e1; }
+    .pgr-raw code {
+      display: block; margin-top: 0.3rem; padding: 0.4rem 0.55rem; border-radius: 6px;
+      background: rgba(0, 0, 0, 0.32); color: #94a3b8; font-size: 0.68rem; line-height: 1.45;
+      white-space: pre-wrap; overflow-wrap: anywhere;
+    }
+    .pgr-foot { margin: 0.6rem 0 0; font-size: 0.7rem; color: var(--text-soft); line-height: 1.45; }
+    .pgr-tip { max-width: 300px; font-family: 'Inter', system-ui, -apple-system, sans-serif; font-size: 12px; line-height: 1.4; color: #e2e8f0; white-space: normal; }
+    .pgr-tip.is-linked { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(148, 163, 184, 0.2); }
+    .pgr-tip-kicker { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #4ade80; margin-bottom: 6px; }
+    .pgr-tip-kicker i { margin-right: 4px; }
+    .pgr-tip .pgr-badges { margin-bottom: 4px; }
+    .pgr-tip-title { font-size: 14px; font-weight: 700; color: #f8fafc; margin-bottom: 4px; overflow-wrap: anywhere; }
+    .pgr-tip-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; margin-top: 3px; overflow-wrap: anywhere; }
+    .pgr-tip-line > i { color: #94a3b8; font-size: 10px; width: 12px; }
+    .pgr-tip-foot { margin-top: 6px; padding-top: 5px; border-top: 1px solid rgba(148, 163, 184, 0.15); font-size: 10px; color: #94a3b8; }
+
+    .pgr-station-note {
+      display: flex; gap: 0.45rem; align-items: flex-start;
+      background: rgba(220, 38, 38, 0.1); border: 1px solid rgba(220, 38, 38, 0.35); color: #fecaca;
+      border-radius: 8px; padding: 0.45rem 0.6rem; margin-bottom: 0.55rem; font-size: 0.72rem; line-height: 1.4;
+    }
+    .pgr-station-note i { color: #f87171; margin-top: 0.15rem; }
+    .pgr-station-note b { color: #fff; font-weight: 600; }
     /* Redesigned pager details (summary + grouped message cards) */
     .pager-summary-card {
       background: rgba(15, 23, 42, 0.9);
@@ -6196,6 +6293,7 @@ function initPagerHoursFromStorage() {
           // Structured fields from the backend parser (fall back to '' / false).
           type: f.properties.type || '',
           call_class: f.properties.call_class || '',
+          address_text: f.properties.address_text || '',
           is_stop: f.properties.is_stop === true,
           incident_time: f.properties.incident_time,
           lat: f.properties.lat,
@@ -7206,196 +7304,191 @@ function initPagerHoursFromStorage() {
       return null;
     }
 
+    // ---- Pager details (map drawer) -------------------------------------
+    // One renderer for every agency. The backend's parse (sources/pager.ts:
+    // type, call_class, incident_id, address_text, station) is the source of
+    // truth; the local parsePagerMessage only fills gaps for older cached hits
+    // in the RFS CAD layout. Raw text is never used as a field: an FRNSW
+    // `FRINC TYPE: X TURNOUT: N INC: id` body used to land in the "code" chip.
+    const _PGR_SMALL_WORDS = new Set(['AND', 'OF', 'THE', 'IN', 'ON', 'TO', 'FOR', 'AT', 'BY', 'OR']);
+    function pagerTitleCase(s) {
+      const t = String(s || '').trim();
+      if (!t || t !== t.toUpperCase()) return t; // already mixed case (RFS)
+      return t.split(/\s+/).map((w, i) => {
+        if (/\d/.test(w)) return w.toLowerCase().replace(/^(\d+)(st|nd|rd|th)$/, '$1$2');
+        if (w.length <= 3 && !(i > 0 && _PGR_SMALL_WORDS.has(w))) return w; // AFA, MVA, CFR
+        if (i > 0 && _PGR_SMALL_WORDS.has(w)) return w.toLowerCase();
+        return w.charAt(0) + w.slice(1).toLowerCase();
+      }).join(' ');
+    }
+
+    // CAD address "347 KANGAROO CREEK RD,COUTTS CROSSING,CLARENCE VALLEY (NSW),2460"
+    // reads as "347 Kangaroo Creek Rd, Coutts Crossing": the council and the
+    // postcode have their own line, and AFA panel references are dropped.
+    function pagerPrettyAddress(addr) {
+      const parts = String(addr || '').split(',').map(s => s.trim()).filter(Boolean)
+        .filter(s => !/\(NSW\)$/i.test(s) && !/^\d{4}$/.test(s) && !/^AFA\d+$/i.test(s));
+      const word = (w) => /\d/.test(w) || w.length < 2 ? w : w.charAt(0) + w.slice(1).toLowerCase();
+      return parts.map(p => p === p.toUpperCase() ? p.split(/\s+/).map(word).join(' ') : p).join(', ');
+    }
+
+    const _PGR_CAD_RE = /^\s*([A-Z0-9]{2,10})\s+-\s+(\d{2}-\d{6}|\d{4}-\d{4})\s+-\s+/;
+    function pagerHitFields(hit) {
+      const msg = String(hit.message || hit.raw_message || '');
+      const cad = msg.match(_PGR_CAD_RE);
+      const p = cad ? parsePagerMessage(msg) : null;
+      const rawId = String(hit.incident_id || '');
+      const incidentId = rawId && !/^noid-/.test(rawId) ? rawId : (p && p.incidentId) || '';
+      const address = String(hit.address_text || (p && p.locationStr) || '').replace(/\s*-\s*$/, '').trim();
+      // Council: the "<NAME> (NSW)" segment of a CAD address.
+      const councilSeg = address.split(',').map(s => s.trim()).find(s => /\(NSW\)$/i.test(s)) || '';
+      const council = councilSeg ? pagerTitleCase(councilSeg.replace(/\s*\(NSW\)$/i, '')) : '';
+      const isStop = hit.is_stop === true ||
+        /\bstop\s*(?:message|msg)\b|\bstand\s*down\b|\bnnta\b/i.test(msg);
+      const turnout = (msg.match(/\bTURNOUT:\s*(\d{1,3})\b/i) || [])[1] || '';
+      return {
+        type: pagerTitleCase(hit.type || (p && !isStop ? p.typeDisplay : '') || ''),
+        callClass: String(hit.call_class || '').trim(),
+        incidentId,
+        address,
+        council,
+        unitCode: cad ? cad[1] : '',
+        isStop,
+        agency: String(hit.agency || '').toUpperCase(),
+        station: hit.location === 'station' ? (hit.station || null) : null,
+        turnout,
+        message: msg.replace(/\s*\[[\d.,\-\s]*\]?\s*$/, '').trim(),
+      };
+    }
+
+    const _PGR_AGENCY = {
+      NSWRFS: { label: 'NSW RFS', cls: 'rfs' },
+      RFS: { label: 'NSW RFS', cls: 'rfs' },
+      FRNSW: { label: 'Fire & Rescue NSW', cls: 'frnsw' },
+      SES: { label: 'NSW SES', cls: 'ses' },
+      VRA: { label: 'VRA Rescue', cls: 'vra' },
+      NSWAS: { label: 'NSW Ambulance', cls: 'amb' },
+      POLICE: { label: 'NSW Police', cls: 'pol' },
+    };
+    function pagerAgencyBadge(code) {
+      const a = _PGR_AGENCY[code] || (code ? { label: code, cls: 'other' } : null);
+      return a ? `<span class="pgr-agency pgr-ag-${a.cls}">${escapeHtml(a.label)}</span>` : '';
+    }
+
+    function pagerAgo(ms) {
+      if (ms == null) return '';
+      const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+      if (s < 60) return 'just now';
+      const m = Math.round(s / 60);
+      if (m < 60) return `${m} min ago`;
+      const h = Math.floor(m / 60);
+      if (h < 24) return `${h} h ${m % 60} min ago`;
+      return `${Math.floor(h / 24)} d ago`;
+    }
+    const pagerClock = (ms) => ms == null ? '' :
+      new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+    const pagerDateTime = (ms) => ms == null ? '' :
+      new Date(ms).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
     function renderPagerDetailsHtml(details, opts) {
       const withHeading = !!(opts && opts.heading);
       const hits = (details && details.hits) ? details.hits : [];
-      const aliases = (details && details.clusterAliases) ? details.clusterAliases : [];
-      const agencies = (details && details.clusterAgencies) ? details.clusterAgencies : [];
-
       if (!hits.length) {
-        return `
-          <div style="margin-bottom:0.5rem;">
-            <span class="pill pill-agency-rfs">NSW PSN Pager</span>
-            <span class="pill pill-blue">Pager cluster</span>
-          </div>
-          <p style="color:var(--text-soft); font-size:0.85rem;">No pager messages found for this location.</p>
-        `;
+        return `<div class="pgr"><p class="pgr-empty">No pager messages for this location.</p></div>`;
       }
 
-      // Parse every hit once, newest first — the newest message drives the
-      // shared summary fields (roads, council, type).
-      const enriched = hits.map(h => ({
-        hit: h,
-        parsed: parsePagerMessage(h.message || h.raw_message || ''),
-        ms: getPagerHitTimestampMs(h),
-      })).sort((a, b) => (b.ms ?? 0) - (a.ms ?? 0));
-      const firstParsed = enriched[0].parsed;
+      const rows = hits.map(h => ({ hit: h, f: pagerHitFields(h), ms: getPagerHitTimestampMs(h) }))
+        .sort((a, b) => (b.ms ?? 0) - (a.ms ?? 0));
+      const lead = rows.find(r => !r.f.isStop) || rows[0];
+      const L = lead.f;
 
-      // Aliases = distinct devices that paged
-      const aliasSet = new Set();
-      hits.forEach(h => {
-        const label = (h.alias || h.capcode || h.address || 'Unknown??').trim();
-        if (label) aliasSet.add(label);
-      });
+      const uniq = (arr) => Array.from(new Set(arr.filter(Boolean)));
+      const incidentIds = uniq([
+        ...rows.map(r => r.f.incidentId),
+        ...((details && details.incidentIds) || []),
+      ].filter(id => id && !/^noid-/.test(id)));
+      const agencies = uniq(rows.map(r => r.f.agency));
+      const units = uniq(rows.map(r => (r.hit.alias || r.hit.capcode || '').trim()));
+      const anyStop = rows.some(r => r.f.isStop);
+      const station = (details && details.isStation && details.station) || L.station;
+      const address = L.address || ((rows.find(r => r.f.address) || {}).f?.address) || '';
+      const council = L.council || ((rows.find(r => r.f.council) || {}).f?.council) || '';
 
-      const deviceCount = aliasSet.size;
-      const totalHits = hits.length;
+      const title = L.type || (anyStop ? 'Stop message' : 'Pager message');
+      const sub = [
+        L.callClass && L.callClass.toUpperCase() !== title.toUpperCase() ? pagerTitleCase(L.callClass) : '',
+        `${hits.length} page${hits.length === 1 ? '' : 's'}`,
+        `${units.length} unit${units.length === 1 ? '' : 's'}`,
+      ].filter(Boolean).join(' · ');
 
-      // Agencies / regions – from cluster or from hits
-      const agencySet = new Set();
-      if (agencies && agencies.length) {
-        agencies.forEach(a => agencySet.add(a));
-      } else {
-        hits.forEach(h => {
-          if (h.agency) agencySet.add(h.agency);
-        });
-      }
-
-      const agenciesText = agencySet.size
-        ? Array.from(agencySet).join(', ')
-        : 'Unknown';
-
-      // Incident IDs (from cluster + individual hits)
-      const incidentIdSet = new Set();
-      if (details && Array.isArray(details.incidentIds)) {
-        details.incidentIds.forEach(id => { if (id) incidentIdSet.add(id); });
-      }
-      if (details && details.incidentId) {
-        incidentIdSet.add(details.incidentId);
-      }
-      hits.forEach(h => {
-        if (h.incident_id) incidentIdSet.add(h.incident_id);
-      });
-      const incidentIds = Array.from(incidentIdSet);
-      const incidentIdsText = incidentIds.length ? incidentIds.join(', ') : '';
-
-      // --- SUMMARY CARD -------------------------------------------------
-      const titleCase = (s) => String(s || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
-      const councilDisplay = firstParsed.council ? titleCase(firstParsed.council) : '';
-      const typeDisplay = firstParsed.typeDisplay || '';
-      // The parsed "incident message type" usually just echoes the type in
-      // a different case (MVA vs Mva) — only show it when it adds info.
-      const messageTypeDisplay =
-        firstParsed.incidentMessageType &&
-        firstParsed.incidentMessageType.toLowerCase() !== (typeDisplay || '').toLowerCase()
-          ? firstParsed.incidentMessageType
-          : '';
-
-      const isStop = /stop message/i.test(typeDisplay);
-      // Stop received across the cluster — prefer the backend's structured
-      // is_stop flag, fall back to message text for older cached hits.
-      const anyStop = hits.some(h => h && (h.is_stop === true ||
-        /\bstop\s*(?:message|msg)\b|\bstand\s*down\b|\bnnta\b/i.test(h.message || h.raw_message || '')));
-      const stopPill = anyStop
-        ? `<span class="pager-chip pager-chip-stop"><i class="fa-solid fa-hand" style="margin-right:3px;"></i>Stop message received</span>`
-        : '';
-      const summaryTimeStr = enriched[0].ms !== null ? new Date(enriched[0].ms).toLocaleString() : '';
-
-      const idChips = incidentIds
-        .map(id => `<span class="pager-chip pager-chip-id">${escapeHtml(id)}</span>`)
-        .join('');
-
-      const kvRow = (label, value) => value
-        ? `<div class="k">${label}</div><div class="v">${escapeHtml(value)}</div>`
+      const fact = (k, v, cls) => v ? `<dt>${k}</dt><dd${cls ? ` class="${cls}"` : ''}>${v}</dd>` : '';
+      const idsHtml = incidentIds.map(id => `<span class="pgr-id">${escapeHtml(id)}</span>`).join(' ');
+      const stationHtml = station
+        ? `${escapeHtml(station.number || '')} ${escapeHtml(station.name || '')}${station.zone ? ` <span class="pgr-dim">${escapeHtml(station.zone)}</span>` : ''}`
         : '';
 
-      const metaBits = [
-        `${totalHits} pager hit${totalHits === 1 ? '' : 's'}`,
-        `${deviceCount} unit${deviceCount === 1 ? '' : 's'} paged`,
-      ];
-      if (agencySet.size) metaBits.push(escapeHtml(agenciesText));
-
-      const summaryHtml = `
-        ${withHeading ? '<div class="pager-section-h">Pager activity</div>' : ''}
-        <div class="pager-summary-card">
-          <div class="pager-chip-row">
-            ${stopPill}
-            ${typeDisplay ? `<span class="pager-chip ${isStop ? 'pager-chip-stop' : 'pager-chip-type'}">${escapeHtml(typeDisplay)}</span>` : ''}
-            ${idChips}
+      const head = `
+        ${withHeading ? '<div class="pgr-section">Pager activity</div>' : ''}
+        <div class="pgr-head">
+          <div class="pgr-badges">
+            ${agencies.map(pagerAgencyBadge).join('')}
+            ${anyStop ? '<span class="pgr-stop"><i class="fa-solid fa-hand"></i> Stop received</span>' : ''}
           </div>
-          <div class="pager-kv">
-            ${kvRow('Latest', summaryTimeStr)}
-            ${kvRow('Location', firstParsed.closestRoad || firstParsed.locationStr || '')}
-            ${kvRow('Council', councilDisplay)}
-            ${kvRow('Msg type', messageTypeDisplay)}
-          </div>
-          <div class="pager-meta-line">${metaBits.join(' · ')}</div>
-        </div>
-      `;
+          <div class="pgr-title">${escapeHtml(title)}</div>
+          <div class="pgr-sub">${escapeHtml(sub)}</div>
+          <dl class="pgr-facts">
+            ${fact(incidentIds.length > 1 ? 'Incidents' : 'Incident', idsHtml)}
+            ${fact('Location', escapeHtml(pagerPrettyAddress(address)))}
+            ${fact('Council', escapeHtml(council))}
+            ${fact('Station', stationHtml)}
+            ${fact('Latest', `${escapeHtml(pagerDateTime(lead.ms))} <span class="pgr-dim">${escapeHtml(pagerAgo(lead.ms))}</span>`)}
+          </dl>
+        </div>`;
 
-      // --- MESSAGE CARDS ------------------------------------------------
-      // Each transmission is addressed to ONE capcode, so every (capcode,
-      // message) pair is its own card. Dedup is on that pair only — which
-      // collapses the SAME message re-reported for the same capcode (multiple
-      // receiving nodes / repeated polls) into one card, while keeping separate
-      // pages to different units visible as separate entries.
+      // Messages: one row per (capcode, text), repeat receptions collapsed.
       const groups = new Map();
-      enriched.forEach(({ hit, parsed, ms }) => {
-        const msgKey = (parsed.messageNoCoords || '')
-          .toUpperCase().replace(/\s+/g, ' ').replace(/\s*-\s*$/, '').trim();
-        // Identity of the RECIPIENT is the CAPCODE (the feed's `address`
-        // column) — every hit has one, and it's what makes two pages to
-        // different units distinct. Deliberately NOT keyed on the alias:
-        // aliases are optional, so the same page arriving from two nodes with
-        // the alias resolved on only one of them would split into two cards.
-        // Same capcode + same text = one page re-reported, which we collapse.
-        const capKey = String(hit.capcode ?? hit.address ?? '').trim().toUpperCase();
-        const key = capKey + '|' + msgKey;
+      rows.forEach(r => {
+        const key = String(r.hit.capcode || '').toUpperCase() + '|' + r.f.message.toUpperCase().replace(/\s+/g, ' ');
         let g = groups.get(key);
-        if (!g) {
-          g = { parsed, ms, aliases: [] };
-          groups.set(key, g);
-        }
-        if (ms !== null && (g.ms === null || ms > g.ms)) { g.ms = ms; g.parsed = parsed; }
-        const alias = (hit.alias || hit.capcode || hit.address || 'Unknown').trim();
-        if (alias && !g.aliases.includes(alias)) g.aliases.push(alias);
+        if (!g) { g = { f: r.f, ms: r.ms, units: [] }; groups.set(key, g); }
+        const u = (r.hit.alias || r.hit.capcode || '').trim();
+        if (u && !g.units.includes(u)) g.units.push(u);
       });
-
-      const cardsHtml = Array.from(groups.values()).map(g => {
-        const timeStr = g.ms !== null ? new Date(g.ms).toLocaleString() : '';
-        const p = g.parsed;
-        const gStop = /stop message/i.test(p.typeDisplay || '');
-        const chips = [
-          p.typeDisplay ? `<span class="pager-chip ${gStop ? 'pager-chip-stop' : 'pager-chip-type'}">${escapeHtml(p.typeDisplay)}</span>` : '',
-          p.incidentId ? `<span class="pager-chip pager-chip-id">${escapeHtml(p.incidentId)}</span>` : '',
-          p.code ? `<span class="pager-chip pager-chip-code">${escapeHtml(p.code)}</span>` : '',
+      const items = Array.from(groups.values()).map(g => {
+        const f = g.f;
+        const bits = [
+          f.isStop ? '<span class="pgr-msg-stop">Stop</span>' : '',
+          f.type ? `<span class="pgr-msg-type">${escapeHtml(f.type)}</span>` : '',
+          f.incidentId ? `<span class="pgr-id">${escapeHtml(f.incidentId)}</span>` : '',
         ].join('');
-        const aliasChips = g.aliases
-          .map(a => `<span class="pager-unit-chip">${escapeHtml(a)}</span>`)
-          .join('');
-        // Structured location when the parse worked; otherwise fall back to
-        // the cleaned message text (normal wrapping — no forced "-" lines).
-        const bodyHtml = p.locationStr
-          ? `<div class="pager-hit-location">${escapeHtml(p.locationStr.replace(/\s*-\s*$/, ''))}</div>`
-          : `<div class="pager-hit-location">${escapeHtml((p.messageNoCoords || '').replace(/\s*-\s*$/, ''))}</div>`;
-        const raw = (p.messageNoCoords || '').trim();
+        const loc = f.address && f.address !== address ? `<div class="pgr-msg-loc">${escapeHtml(pagerPrettyAddress(f.address))}</div>` : '';
+        const unitHtml = [
+          ...g.units.map(u => `<span class="pgr-unit">${escapeHtml(u)}</span>`),
+          f.unitCode ? `<span class="pgr-code">${escapeHtml(f.unitCode)}</span>` : '',
+          f.turnout && !(station && Number(station.number) === Number(f.turnout))
+            ? `<span class="pgr-code">Turnout ${escapeHtml(f.turnout)}</span>` : '',
+        ].join('');
         return `
-          <div class="pager-hit-card">
-            <div class="pager-hit-head">
-              <div class="pager-chip-row" style="margin-bottom:0;">${chips}</div>
-              <span class="pager-hit-time">${escapeHtml(timeStr)}</span>
+          <li class="pgr-msg${f.isStop ? ' is-stop' : ''}">
+            <div class="pgr-msg-top">
+              <time class="pgr-time">${escapeHtml(pagerClock(g.ms))}</time>
+              <div class="pgr-msg-bits">${bits}</div>
             </div>
-            ${bodyHtml}
-            <div class="pager-hit-paged">Unit: ${aliasChips}</div>
-            ${raw ? `
-              <details class="pager-raw">
-                <summary>Raw message</summary>
-                <code>${escapeHtml(raw)}</code>
-              </details>` : ''}
-          </div>
-        `;
+            ${loc}
+            <div class="pgr-units">${unitHtml}</div>
+            <details class="pgr-raw"><summary>Raw message</summary><code>${escapeHtml(f.message)}</code></details>
+          </li>`;
       }).join('');
 
       return `
-        ${summaryHtml}
-        <div class="pager-section-h">Messages${groups.size !== totalHits ? ` (${groups.size} unique of ${totalHits})` : ''}</div>
-        <div class="pager-hit-list">
-          ${cardsHtml}
-        </div>
-        <div class="pager-footnote">
-          Hits are grouped by GPS location; each page is listed per unit, with repeat receptions of the same message collapsed. Map shows pager calls from the last ${pagerHours} hours.
-        </div>
-      `;
+        <div class="pgr">
+          ${head}
+          <div class="pgr-section">Messages${groups.size !== hits.length ? ` <span class="pgr-dim">${groups.size} unique of ${hits.length}</span>` : ''}</div>
+          <ol class="pgr-list">${items}</ol>
+          <p class="pgr-foot">${station
+            ? 'Pages to this station in the last ' + pagerHours + ' hours. The pin is the station, not where the incidents are.'
+            : 'Pages for this incident in the last ' + pagerHours + ' hours, one row per unit; repeat receptions are merged.'}</p>
+        </div>`;
     }
 
     // Editor reroute guard: the editor panel is USER-layer-gated, so
@@ -7588,72 +7681,41 @@ function initPagerHoursFromStorage() {
 
 
     // Build a compact pager summary block for tooltips (used when incidents are merged with pager hits)
+    // Hover card for a pager pin (standalone) or the pager part of an incident
+    // pin (linked). Same fields as the drawer, at a glance.
+    function pagerTooltipCardHtml(details, linked) {
+      const hits = (details && details.hits) ? details.hits : [];
+      if (!hits.length) return '';
+      const rows = hits.map(h => ({ hit: h, f: pagerHitFields(h), ms: getPagerHitTimestampMs(h) }))
+        .sort((a, b) => (b.ms ?? 0) - (a.ms ?? 0));
+      const lead = (rows.find(r => !r.f.isStop) || rows[0]);
+      const L = lead.f;
+      const ids = Array.from(new Set(rows.map(r => r.f.incidentId).filter(Boolean)));
+      const units = Array.from(new Set(rows.map(r => (r.hit.alias || r.hit.capcode || '').trim()).filter(Boolean)));
+      const agencies = Array.from(new Set(rows.map(r => r.f.agency).filter(Boolean)));
+      const anyStop = rows.some(r => r.f.isStop);
+      const station = (details && details.isStation && details.station) || L.station;
+      const address = L.address || ((rows.find(r => r.f.address) || {}).f?.address) || '';
+      const title = L.type || (anyStop ? 'Stop message' : 'Pager message');
+      const unitsText = units.length > 3 ? `${units.slice(0, 3).join(', ')} +${units.length - 3}` : units.join(', ');
+      return `
+        <div class="pgr-tip${linked ? ' is-linked' : ''}">
+          ${linked ? '<div class="pgr-tip-kicker"><i class="fa-solid fa-pager"></i> Linked pager</div>' : ''}
+          ${station && !linked ? pagerStationNoteHtml(station) : ''}
+          <div class="pgr-badges">
+            ${agencies.map(pagerAgencyBadge).join('')}
+            ${anyStop ? '<span class="pgr-stop"><i class="fa-solid fa-hand"></i> Stop</span>' : ''}
+          </div>
+          <div class="pgr-tip-title">${escapeHtml(title)}</div>
+          ${address ? `<div class="pgr-tip-line"><i class="fa-solid fa-location-dot"></i>${escapeHtml(pagerPrettyAddress(address))}</div>` : ''}
+          ${ids.length ? `<div class="pgr-tip-line">${ids.slice(0, 3).map(id => `<span class="pgr-id">${escapeHtml(id)}</span>`).join('')}${ids.length > 3 ? `<span class="pgr-dim">+${ids.length - 3}</span>` : ''}</div>` : ''}
+          ${unitsText ? `<div class="pgr-tip-line pgr-dim"><i class="fa-solid fa-tower-broadcast"></i>${escapeHtml(unitsText)}</div>` : ''}
+          <div class="pgr-tip-foot">${hits.length} page${hits.length === 1 ? '' : 's'} · ${escapeHtml(pagerAgo(lead.ms) || pagerDateTime(lead.ms))}</div>
+        </div>`;
+    }
+
     function buildPagerTooltipBlock(pagerDetails) {
-      if (!pagerDetails || !pagerDetails.hits || !pagerDetails.hits.length) return '';
-      const firstHit = pagerDetails.hits[0];
-      const parsed = parsePagerMessage(firstHit.message || firstHit.raw_message || '');
-      const aliasesText = (pagerDetails.clusterAliases && pagerDetails.clusterAliases.length)
-        ? pagerDetails.clusterAliases.join(', ')
-        : 'Unknown';
-
-      // Incident IDs for merged pager block
-      const idSet = new Set();
-      if (Array.isArray(pagerDetails.incidentIds)) {
-        pagerDetails.incidentIds.forEach(id => { if (id) idSet.add(id); });
-      }
-      if (pagerDetails.incidentId) {
-        idSet.add(pagerDetails.incidentId);
-      }
-      pagerDetails.hits.forEach(h => {
-        if (h.incident_id) idSet.add(h.incident_id);
-      });
-      const idsArr = Array.from(idSet);
-      const incidentIdsText = idsArr.length ? idsArr.join(', ') : '';
-
-      // Find latest timestamp from hits
-      let latestTimeStr = '';
-      try {
-        let bestMs = null;
-        pagerDetails.hits.forEach(h => {
-          const ms = getPagerHitTimestampMs(h);
-          if (ms !== null && (bestMs === null || ms > bestMs)) bestMs = ms;
-        });
-        if (bestMs !== null) {
-          latestTimeStr = new Date(bestMs).toLocaleString();
-        }
-      } catch (e) {}
-
-      // Compact styled block
-      let html = '<div style="margin-top:10px; border-top:1px solid rgba(148,163,184,0.2); padding-top:10px;">';
-      
-      // Compact header
-      html += '<div style="display:flex; align-items:center; gap:6px; margin-bottom:8px;">';
-      html += '<span style="color:#4ade80; font-size:12px; font-weight:600;"><i class="fa-solid fa-pager" style="margin-right:4px;"></i>Linked Pager</span>';
-      html += '<span style="background:#22c55e; color:#fff; font-size:9px; padding:2px 6px; border-radius:3px; font-weight:600;">' + pagerDetails.hits.length + '</span>';
-      html += '</div>';
-      
-      // Details - styled box like standalone pager tooltip
-      html += '<div style="margin-bottom:8px; padding:8px 10px; background:rgba(59,130,246,0.1); border-radius:5px; border-left:2px solid #3b82f6;">';
-      html += '<div style="color:#e2e8f0; font-size:11px;">';
-      html += '<span style="color:#7dd3fc;">Type:</span> ' + escapeHtml(parsed.typeDisplay || 'Unknown');
-      if (parsed.incidentMessageType) {
-        html += ' - <span style="color:#7dd3fc;">Msg:</span> ' + escapeHtml(parsed.incidentMessageType);
-      }
-      html += '</div>';
-      if (incidentIdsText) {
-        html += '<div style="color:#e2e8f0; font-size:11px; margin-top:2px;"><span style="color:#7dd3fc;">ID:</span> ' + escapeHtml(incidentIdsText) + '</div>';
-      }
-      html += '</div>';
-      
-      // Units paged - compact
-      html += '<div style="color:#a78bfa; font-weight:600; font-size:10px; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:3px;"><i class="fa-solid fa-truck-medical" style="margin-right:4px;"></i>Units</div>';
-      html += '<div style="color:#e2e8f0; font-size:11px;">' + escapeHtml(aliasesText) + '</div>';
-      if (latestTimeStr) {
-        html += '<div style="color:#64748b; font-size:10px; margin-top:4px;">Latest: ' + escapeHtml(latestTimeStr) + '</div>';
-      }
-      
-      html += '</div>';
-      return html;
+      return pagerTooltipCardHtml(pagerDetails, true);
     }
 
     // Standalone pager tooltip (for pure pager pins / clusters)
@@ -7661,111 +7723,12 @@ function initPagerHoursFromStorage() {
     // sits on the station that turned out. Say so wherever the pin is shown.
     function pagerStationNoteHtml(station) {
       const name = station && station.name ? escapeHtml(station.name) : 'the FRNSW station';
-      const zone = station && station.zone ? ` (${escapeHtml(station.zone)})` : '';
-      return `<div style="background:rgba(220,38,38,0.12); border:1px solid rgba(220,38,38,0.45); color:#fecaca; border-radius:6px; padding:6px 8px; margin-bottom:8px; font-size:11px; line-height:1.35;">`
-        + `<i class="fa-solid fa-building-flag" style="margin-right:5px; color:#f87171;"></i>`
-        + `Pinned at ${name}${zone}, the station that turned out. This is not the incident location.`
-        + `</div>`;
+      return `<div class="pgr-station-note"><i class="fa-solid fa-building-flag"></i>`
+        + `<span>Pinned at <b>${name}</b>, the station that turned out. Not the incident location.</span></div>`;
     }
 
     function buildStandalonePagerTooltip(rawDetails) {
-      const hits = (rawDetails && rawDetails.hits) ? rawDetails.hits : [];
-      if (!hits.length) return '';
-      const firstParsed = parsePagerMessage(hits[0].message || hits[0].raw_message || '');
-      const aliasesText = (rawDetails.clusterAliases && rawDetails.clusterAliases.length)
-        ? rawDetails.clusterAliases.join(', ')
-        : 'Unknown';
-
-      // Incident IDs from rawDetails + hits
-      const idSet = new Set();
-      if (rawDetails && rawDetails.incidentId) {
-        idSet.add(rawDetails.incidentId);
-      }
-      if (rawDetails && Array.isArray(rawDetails.incidentIds)) {
-        rawDetails.incidentIds.forEach(id => { if (id) idSet.add(id); });
-      }
-      hits.forEach(h => {
-        if (h.incident_id) idSet.add(h.incident_id);
-      });
-      const idsArr = Array.from(idSet);
-      const incidentIdsText = idsArr.length ? idsArr.join(', ') : '';
-
-      // Find latest timestamp from hits
-      let latestTimeStr = '';
-      try {
-        let bestMs = null;
-        hits.forEach(h => {
-          const ms = getPagerHitTimestampMs(h);
-          if (ms !== null && (bestMs === null || ms > bestMs)) bestMs = ms;
-        });
-        if (bestMs !== null) {
-          latestTimeStr = new Date(bestMs).toLocaleString();
-        }
-      } catch (e) {}
-
-      const hitCount = hits.length;
-      // Stop received if the backend flagged any hit (is_stop), with a text
-      // fallback for older cached rows without the structured field.
-      const anyStop = hits.some(h => h && (h.is_stop === true ||
-        /\bstop\s*(?:message|msg)\b|\bstand\s*down\b|\bnnta\b/i.test(h.message || '')));
-      let html = `<div style="max-width:320px; font-family:'Inter', system-ui, -apple-system, sans-serif; line-height:1.4;">`;
-
-      if (rawDetails && rawDetails.isStation) {
-        html += pagerStationNoteHtml(rawDetails.station);
-      }
-
-      // Compact header row
-      html += `<div style="display:flex; align-items:center; gap:6px; margin-bottom:8px; flex-wrap:wrap;">`;
-      html += `<span style="color:#22c55e; font-size:13px; font-weight:600;"><i class="fa-solid fa-pager" style="margin-right:4px;"></i>PSN Pager</span>`;
-      html += `<span style="background:#f97316; color:#fff; font-size:9px; padding:2px 6px; border-radius:3px; font-weight:600; text-transform:uppercase; letter-spacing:0.3px;">${escapeHtml(firstParsed.typeDisplay || (hits[0] && hits[0].type) || 'Incident')}</span>`;
-      if (hitCount > 1) {
-        html += `<span style="background:#22c55e; color:#fff; font-size:9px; padding:2px 6px; border-radius:3px; font-weight:600;">${hitCount} hits</span>`;
-      }
-      if (anyStop) {
-        html += `<span style="background:#ef4444; color:#fff; font-size:9px; padding:2px 6px; border-radius:3px; font-weight:600; text-transform:uppercase; letter-spacing:0.3px;"><i class="fa-solid fa-hand" style="margin-right:3px;"></i>Stop message received</span>`;
-      }
-      html += `</div>`;
-      
-      // Location - cleaner styling
-      if (firstParsed.closestRoad) {
-        html += `<div style="margin-bottom:10px;">`;
-        html += `<div style="color:#f59e0b; font-weight:600; font-size:10px; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:3px;"><i class="fa-solid fa-location-dot" style="margin-right:4px;"></i>Location</div>`;
-        html += `<div style="color:#fff; font-size:13px; font-weight:600;">${escapeHtml(firstParsed.closestRoad)}</div>`;
-        if (firstParsed.council) {
-          html += `<div style="color:#94a3b8; font-size:10px; margin-top:2px;"><i class="fa-solid fa-building-columns" style="margin-right:3px;"></i>${escapeHtml(firstParsed.council)}</div>`;
-        }
-        html += `</div>`;
-      }
-      
-      // Incident details - compact presentation
-      if (firstParsed.incidentMessageType || incidentIdsText) {
-        html += `<div style="margin-bottom:10px; padding:8px 10px; background:rgba(59,130,246,0.1); border-radius:5px; border-left:2px solid #3b82f6;">`;
-        html += `<div style="color:#60a5fa; font-weight:600; font-size:10px; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:2px;"><i class="fa-solid fa-circle-exclamation" style="margin-right:4px;"></i>Details</div>`;
-        if (firstParsed.incidentMessageType) {
-          html += `<div style="color:#e2e8f0; font-size:11px;"><span style="color:#7dd3fc;">Message:</span> ${escapeHtml(firstParsed.incidentMessageType)}</div>`;
-        }
-        if (incidentIdsText) {
-          html += `<div style="color:#e2e8f0; font-size:11px;${firstParsed.incidentMessageType ? ' margin-top:2px;' : ''}"><span style="color:#7dd3fc;">ID:</span> ${escapeHtml(incidentIdsText)}</div>`;
-        }
-        html += `</div>`;
-      }
-      
-      // Units paged - cleaner styling
-      html += `<div style="margin-bottom:10px;">`;
-      html += `<div style="color:#a78bfa; font-weight:600; font-size:10px; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:3px;"><i class="fa-solid fa-truck-medical" style="margin-right:4px;"></i>Units Paged</div>`;
-      html += `<div style="color:#e2e8f0; font-size:12px;">${escapeHtml(aliasesText)}</div>`;
-      html += `</div>`;
-      
-      // Timing - compact footer
-      if (latestTimeStr) {
-        html += `<div style="border-top:1px solid rgba(148,163,184,0.2); padding-top:8px; margin-top:4px;">`;
-        html += `<div style="color:#64748b; font-weight:600; font-size:9px; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:4px;"><i class="fa-regular fa-clock" style="margin-right:4px;"></i>Timing</div>`;
-        html += `<div style="color:#4ade80; font-size:11px;">Latest Page: ${escapeHtml(latestTimeStr)}</div>`;
-        html += `</div>`;
-      }
-      
-      html += `</div>`;
-      return html;
+      return pagerTooltipCardHtml(rawDetails, false);
     }
 
     // User-incident tooltip, optionally with merged pager summary

@@ -43,6 +43,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   22,297 pages in a Sep-Dec 2026 sample); parses SES rescue callouts
   (`GLR`/`VR`/`RCR` ... `at <address>.`) for type and address; reads the
   location of `Stop Message // <location>` notices.
+- **map:** pager drawer and tooltips restyled for every agency: a header card
+  (agency badge, incident type, call class, page and unit counts), fact rows
+  (incident numbers, tidied location, council, station, latest page) and a
+  message timeline with the raw text collapsed. FRNSW pages now show their
+  incident type and incident number as fields instead of the raw `FRINC`
+  text.
+- **backend:** `/api/pager/hits` and `/api/v1/pager/hits` features also carry
+  `address_text` (the raw parsed address).
 
 ## [Unreleased] — Pager capcode picker, incident type and agency filters
 

@@ -97,6 +97,8 @@ interface PagerFeature {
     type: string;
     /** Call class ("FIRECALL"/"INCIDENT CALL"/…); '' when absent. */
     call_class: string;
+    /** Address / location read from the message; '' when there is none. */
+    address_text: string;
     /** True when this page is a Stop Message / Stand Down (flag only). */
     is_stop: boolean;
     incident_time: string | null;
@@ -145,6 +147,9 @@ const PagerHitProperties = z.object({
   call_class: z
     .string()
     .describe('The call class that follows the type, e.g. FIRECALL or INCIDENT CALL; empty when there is none'),
+  address_text: z
+    .string()
+    .describe('The address or location read from the message, coordinates removed; empty when it names none (FRNSW turnout pages, for example)'),
   is_stop: z.boolean().describe('true when the message is a stop message or stand-down (STOP MESSAGE, STAND DOWN, NNTA)'),
   incident_time: z
     .string()
@@ -255,6 +260,7 @@ function snapshotFallback(
         message: m.message,
         type: m.type ?? '',
         call_class: m.call_class ?? '',
+        address_text: m.address_text ?? '',
         is_stop: m.is_stop === true,
         incident_time: m.incident_time,
         fetched_at: m.timestamp ?? Math.floor(Date.now() / 1000),
@@ -417,6 +423,7 @@ async function fetchPagerHitsFromDb(opts: {
         message: rawMessage ? stripLeadingPagerDate(rawMessage) : '',
         type: typeof data['type'] === 'string' ? data['type'] : '',
         call_class: typeof data['call_class'] === 'string' ? data['call_class'] : '',
+        address_text: typeof data['address_text'] === 'string' ? data['address_text'] : '',
         is_stop: data['is_stop'] === true,
         incident_time:
           typeof data['incident_time'] === 'string' ? data['incident_time'] : null,
