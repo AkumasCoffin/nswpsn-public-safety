@@ -9863,7 +9863,15 @@
             "schema": {
               "type": "string"
             },
-            "description": "Only these subcategories, comma-separated"
+            "description": "Only these subcategories, comma-separated. For pager-only queries these are capcodes, matched with or without leading zeros"
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only pager messages of these incident types (MVA, Bush Fire, ...), comma-separated; case and spacing are ignored"
           },
           {
             "in": "query",

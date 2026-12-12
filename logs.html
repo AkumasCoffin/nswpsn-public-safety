@@ -26,7 +26,7 @@
   <meta name="twitter:image" content="https://ausaware.forcequit.xyz/assets/AusAware_filled_background.jpg">
 
   <link rel="stylesheet" href="styles.css?v=20251230b" />
-  <link rel="stylesheet" href="logs.css?v=3" />
+  <link rel="stylesheet" href="logs.css?v=4" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -43,6 +43,7 @@
   <script src="auth-common.js"></script>
   <script src="api-session.js"></script>
   <script src="ui-dialogs.js"></script>
+  <script src="pager-capcode-picker.js"></script>
 </head>
 <body>
   <!-- Mobile Header -->
@@ -222,6 +223,47 @@
           </div>
         </div>
         <input type="hidden" id="filter-subcategory" value="">
+      </div>
+
+      <!-- Pager only: capcode picker, agency and incident type. Each is a
+           set (any picked value matches); set filters combine with AND. -->
+      <div class="filter-group" id="pager-capcode-group" style="display: none;">
+        <label class="filter-label">Capcode</label>
+        <div class="custom-dropdown" id="pager-capcode-dropdown">
+          <div class="custom-dropdown-selected" tabindex="0" onclick="togglePagerDropdown('capcode')" onkeydown="handlePagerDropdownKeydown(event, 'capcode')">
+            <i class="fa-solid fa-hashtag provider-icon"></i>
+            <span id="pager-capcode-selected-text">All Capcodes</span>
+            <i class="fa-solid fa-chevron-down dropdown-arrow"></i>
+          </div>
+          <div class="custom-dropdown-options pager-wide-options" id="pager-capcode-options"></div>
+        </div>
+      </div>
+
+      <div class="filter-group" id="pager-agency-group" style="display: none;">
+        <label class="filter-label">Agency</label>
+        <div class="custom-dropdown" id="pager-agency-dropdown">
+          <div class="custom-dropdown-selected" tabindex="0" onclick="togglePagerDropdown('agency')" onkeydown="handlePagerDropdownKeydown(event, 'agency')">
+            <i class="fa-solid fa-building-shield provider-icon"></i>
+            <span id="pager-agency-selected-text">All Agencies</span>
+            <i class="fa-solid fa-chevron-down dropdown-arrow"></i>
+          </div>
+          <div class="custom-dropdown-options" id="pager-agency-options"></div>
+        </div>
+      </div>
+
+      <div class="filter-group" id="pager-type-group" style="display: none;">
+        <label class="filter-label">Incident Type</label>
+        <div class="custom-dropdown" id="pager-type-dropdown">
+          <div class="custom-dropdown-selected" tabindex="0" onclick="togglePagerDropdown('type')" onkeydown="handlePagerDropdownKeydown(event, 'type')">
+            <i class="fa-solid fa-triangle-exclamation provider-icon"></i>
+            <span id="pager-type-selected-text">All Incident Types</span>
+            <i class="fa-solid fa-chevron-down dropdown-arrow"></i>
+          </div>
+          <div class="custom-dropdown-options pager-type-options" id="pager-type-options">
+            <input type="search" id="pager-type-search" class="filter-input pager-type-search" placeholder="Search incident types" aria-label="Search incident types">
+            <div id="pager-type-list"></div>
+          </div>
+        </div>
       </div>
       
       <div class="filter-group" id="state-group">
@@ -502,6 +544,9 @@
         dateTo: document.getElementById('filter-date-to').value,
         search: document.getElementById('filter-search').value.trim(),
         hours: currentQuickFilter,
+        capcodes: [...pagerSel.capcodes],
+        agencies: [...pagerSel.agencies],
+        types: [...pagerSel.types],
       };
     }
 
@@ -521,6 +566,12 @@
       const isEndeavour = !!source && source.includes('endeavour');
       if (st.subcategory) params.set(isEndeavour ? 'category' : categoryFacetField, st.subcategory);
       if (st.status) params.set(isEndeavour ? 'subcategory' : 'status', st.status);
+      // Pager: capcodes (any of), agencies (category) and incident types.
+      if (isPagerOnlySource(source)) {
+        if (st.capcodes && st.capcodes.length) params.set('subcategory', st.capcodes.join(','));
+        if (st.agencies && st.agencies.length) params.set('category', st.agencies.join(','));
+        if (st.types && st.types.length) params.set('type', st.types.join(','));
+      }
       if (st.level) params.set('severity', st.level);
       // State is a sidecar column derived from each record's coordinate,
       // so it works across every source.
@@ -589,6 +640,7 @@
         pick('subcategory-options', st.subcategory, selectSubcategory);
         pick('status-options', st.status, selectStatus);
         pick('alert-level-options', st.level, selectAlertLevel);
+        setPagerSelection(st);
         selectedStates.clear();
         for (const s of (st.states || [])) selectedStates.add(String(s).toUpperCase());
         syncStateDropdown();
@@ -1044,6 +1096,235 @@
       syncStateDropdown();
     }
 
+    // === PAGER FILTERS ===
+    // Shown in place of the single-capcode Category list when the source is
+    // the pager: a capcode picker (search, agency tabs, drag select, from
+    // Pagermon's full list), Agency, and Incident Type. Within one filter
+    // any picked value matches; filters that are set all have to match.
+    // The choices come from /api/pager/filter-options for the window shown.
+    const pagerSel = { capcodes: new Set(), agencies: new Set(), types: new Set() };
+    let pagerOptions = { types: [], agencies: [], capcodes: [] };
+    let pagerOptionsKey = null;
+    let pagerOptionsPromise = null;
+    let pagerPicker = null;
+    const pagerPickerView = { q: '', agency: '', selectedOnly: false, scroll: 0 };
+    const pagerTypeKey = (v) => String(v).replace(/\s+/g, ' ').trim().toUpperCase();
+
+    function isPagerOnlySource(src) {
+      const list = String(src || '').split(',').map(s => s.trim()).filter(Boolean);
+      return list.length > 0 && list.every(s => s === 'pager');
+    }
+
+    function loadPagerOptions() {
+      const qs = timeWindowParams().toString();
+      if (pagerOptionsPromise && pagerOptionsKey === qs) return pagerOptionsPromise;
+      pagerOptionsKey = qs;
+      pagerOptionsPromise = apiFetch(`${API_BASE}/api/pager/filter-options${qs ? `?${qs}` : ''}`)
+        .then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+        .then(d => {
+          pagerOptions = {
+            types: Array.isArray(d.types) ? d.types : [],
+            agencies: Array.isArray(d.agencies) ? d.agencies : [],
+            capcodes: Array.isArray(d.capcodes) ? d.capcodes : [],
+          };
+          return pagerOptions;
+        })
+        .catch(err => {
+          console.warn('[logs] pager filter options failed:', err);
+          pagerOptionsPromise = null;
+          return null;
+        });
+      return pagerOptionsPromise;
+    }
+
+    function togglePagerDropdown(which) {
+      const dd = document.getElementById(`pager-${which}-dropdown`);
+      const open = !dd.classList.contains('open');
+      closePagerDropdowns();
+      if (open) {
+        dd.classList.add('open');
+        if (which === 'type') document.getElementById('pager-type-search').focus();
+        if (which === 'capcode' && pagerPicker) pagerPicker.focus();
+      }
+    }
+    function closePagerDropdowns(except) {
+      for (const w of ['capcode', 'agency', 'type']) {
+        const dd = document.getElementById(`pager-${w}-dropdown`);
+        if (dd && dd !== except) dd.classList.remove('open');
+      }
+    }
+    function handlePagerDropdownKeydown(e, which) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); togglePagerDropdown(which); }
+      else if (e.key === 'Escape') closePagerDropdowns();
+    }
+    document.addEventListener('click', (e) => {
+      for (const w of ['capcode', 'agency', 'type']) {
+        const dd = document.getElementById(`pager-${w}-dropdown`);
+        if (dd && !dd.contains(e.target)) dd.classList.remove('open');
+      }
+    });
+    document.addEventListener('DOMContentLoaded', () => {
+      for (const id of ['pager-agency-options', 'pager-type-options', 'pager-capcode-options']) {
+        const n = document.getElementById(id);
+        if (n) n.addEventListener('click', (e) => e.stopPropagation());
+      }
+      const ts = document.getElementById('pager-type-search');
+      if (ts) ts.addEventListener('input', renderPagerTypeOptions);
+    });
+
+    function setPagerSummary(which, icon, text, color) {
+      const el = document.querySelector(`#pager-${which}-dropdown .custom-dropdown-selected`);
+      if (!el) return;
+      el.innerHTML = `<i class="fa-solid fa-${icon} provider-icon" style="color: ${safeIconColor(color, '#64748b')};"></i><span id="pager-${which}-selected-text">${escapeHtml(text)}</span><i class="fa-solid fa-chevron-down dropdown-arrow"></i>`;
+    }
+
+    function syncPagerSummaries() {
+      const P = window.PagerCapcodePicker;
+      const cc = pagerSel.capcodes;
+      let ccText = 'All Capcodes';
+      if (cc.size === 1) {
+        const only = [...cc][0];
+        const row = pagerOptions.capcodes.find(r => P.normCapcode(r.capcode) === only);
+        ccText = row && row.alias ? `${only} ${row.alias}` : only;
+      } else if (cc.size > 1) ccText = `${cc.size} capcodes`;
+      setPagerSummary('capcode', 'hashtag', ccText, cc.size ? '#f97316' : '#64748b');
+
+      const ag = [...pagerSel.agencies];
+      setPagerSummary('agency', 'building-shield',
+        ag.length === 0 ? 'All Agencies' : ag.length === 1 ? P.agencyLabel(ag[0]) : `${ag.length} agencies`,
+        ag.length === 1 ? P.agencyColor(ag[0]) : (ag.length ? '#f97316' : '#64748b'));
+
+      const ty = [...pagerSel.types];
+      setPagerSummary('type', 'triangle-exclamation',
+        ty.length === 0 ? 'All Incident Types' : ty.length === 1 ? ty[0] : `${ty.length} types`,
+        ty.length ? '#f97316' : '#64748b');
+    }
+
+    function renderPagerAgencyOptions() {
+      const P = window.PagerCapcodePicker;
+      const box = document.getElementById('pager-agency-options');
+      if (!box) return;
+      box.innerHTML = '';
+      const offered = pagerOptions.agencies.map(o => ({ value: o.value, count: o.count }));
+      for (const a of pagerSel.agencies) if (!offered.some(o => o.value === a)) offered.push({ value: a, count: 0 });
+      const mk = (value, label, count, color) => {
+        const chosen = value === '' ? pagerSel.agencies.size === 0 : pagerSel.agencies.has(value);
+        const opt = document.createElement('div');
+        opt.className = 'custom-dropdown-option' + (chosen ? ' selected' : '') + (value && !count ? ' is-empty' : '');
+        opt.dataset.value = value;
+        opt.innerHTML = `<i class="state-check fa-solid ${chosen ? 'fa-square-check' : 'fa-square'}" style="color: ${color};"></i><span style="color: ${value ? color : 'inherit'};">${escapeHtml(label)}</span>${value ? `<span class="option-count">${Number(count || 0).toLocaleString()}</span>` : ''}`;
+        opt.onclick = () => {
+          if (!value) pagerSel.agencies.clear();
+          else if (pagerSel.agencies.has(value)) pagerSel.agencies.delete(value);
+          else pagerSel.agencies.add(value);
+          renderPagerAgencyOptions();
+          syncPagerSummaries();
+          autoSearch();
+        };
+        box.appendChild(opt);
+      };
+      mk('', 'All Agencies', 0, '#64748b');
+      for (const o of offered) mk(o.value, P.agencyLabel(o.value), o.count, P.agencyColor(o.value));
+    }
+
+    function renderPagerTypeOptions() {
+      const list = document.getElementById('pager-type-list');
+      if (!list) return;
+      const q = pagerTypeKey(document.getElementById('pager-type-search').value || '');
+      const isPicked = (v) => [...pagerSel.types].some(t => pagerTypeKey(t) === pagerTypeKey(v));
+      // Picked ones first (even if not seen in this window), then most common.
+      const all = [];
+      const seen = new Set();
+      for (const t of pagerSel.types) { seen.add(pagerTypeKey(t)); all.push({ value: t, count: null }); }
+      for (const o of pagerOptions.types) {
+        const k = pagerTypeKey(o.value);
+        if (seen.has(k)) { const hit = all.find(x => pagerTypeKey(x.value) === k); if (hit) hit.count = o.count; continue; }
+        seen.add(k);
+        all.push(o);
+      }
+      const shown = all.filter(o => !q || pagerTypeKey(o.value).includes(q));
+      list.innerHTML = '';
+      const add = (value, label, count) => {
+        const chosen = value === '' ? pagerSel.types.size === 0 : isPicked(value);
+        const opt = document.createElement('div');
+        opt.className = 'custom-dropdown-option' + (chosen ? ' selected' : '');
+        opt.innerHTML = `<i class="state-check fa-solid ${chosen ? 'fa-square-check' : 'fa-square'}"></i><span>${escapeHtml(label)}</span>${count != null && value ? `<span class="option-count">${Number(count).toLocaleString()}</span>` : ''}`;
+        opt.onclick = () => {
+          if (!value) pagerSel.types.clear();
+          else {
+            const hit = [...pagerSel.types].find(t => pagerTypeKey(t) === pagerTypeKey(value));
+            if (hit) pagerSel.types.delete(hit); else pagerSel.types.add(value);
+          }
+          renderPagerTypeOptions();
+          syncPagerSummaries();
+          autoSearch();
+        };
+        list.appendChild(opt);
+      };
+      if (!q) add('', 'All Incident Types', null);
+      for (const o of shown) add(o.value, o.value, o.count);
+      if (!shown.length) {
+        const empty = document.createElement('div');
+        empty.className = 'custom-dropdown-option is-empty';
+        empty.textContent = all.length ? 'No incident type matches.' : 'No incident types in this window.';
+        list.appendChild(empty);
+      }
+    }
+
+    function renderPagerCapcodePicker() {
+      const box = document.getElementById('pager-capcode-options');
+      if (!box || !window.PagerCapcodePicker) return;
+      if (!pagerPicker) {
+        pagerPicker = window.PagerCapcodePicker.create({
+          selected: [...pagerSel.capcodes],
+          view: pagerPickerView,
+          countText: (n) => (n ? `${n} selected: messages to any of them show` : 'None selected: any capcode'),
+          onChange: (codes) => {
+            pagerSel.capcodes = new Set(codes);
+            syncPagerSummaries();
+            autoSearch();
+          },
+        });
+        box.appendChild(pagerPicker.el);
+      }
+      pagerPicker.setRows(pagerOptions.capcodes);
+      pagerPicker.setSelected([...pagerSel.capcodes]);
+    }
+
+    // Show or hide the pager filters for the source(s) being queried, and
+    // fill them for the current window. Picks survive a window change.
+    async function updatePagerFilters(sourceToQuery) {
+      const on = isPagerOnlySource(sourceToQuery);
+      for (const id of ['pager-capcode-group', 'pager-agency-group', 'pager-type-group']) {
+        document.getElementById(id).style.display = on ? 'flex' : 'none';
+      }
+      if (!on) {
+        closePagerDropdowns();
+        pagerSel.capcodes.clear(); pagerSel.agencies.clear(); pagerSel.types.clear();
+        if (pagerPicker) pagerPicker.setSelected([]);
+        return;
+      }
+      // The capcode picker replaces the single-capcode list.
+      document.getElementById('subcategory-group').style.display = 'none';
+      syncPagerSummaries();
+      await loadPagerOptions();
+      renderPagerAgencyOptions();
+      renderPagerTypeOptions();
+      renderPagerCapcodePicker();
+      syncPagerSummaries();
+    }
+
+    function setPagerSelection(st) {
+      const P = window.PagerCapcodePicker;
+      pagerSel.capcodes = new Set((st.capcodes || []).map(c => P ? P.normCapcode(c) : String(c)).filter(Boolean));
+      pagerSel.agencies = new Set((st.agencies || []).map(a => String(a).toUpperCase()).filter(Boolean));
+      pagerSel.types = new Set((st.types || []).filter(Boolean));
+      if (pagerPicker) pagerPicker.setSelected([...pagerSel.capcodes]);
+      renderPagerAgencyOptions();
+      renderPagerTypeOptions();
+      syncPagerSummaries();
+    }
+
     // Full names for the codes the API returns.
     // One colour per jurisdiction, so the pill on each incident is
     // recognisable without reading it.
@@ -1327,7 +1608,23 @@
       return onSourceChange();
     }
     
+    // The source(s) a search covers: the type, or every type of the provider.
+    function currentSourceToQuery() {
+      let src = document.getElementById('filter-source').value;
+      const providerName = document.getElementById('filter-provider').value;
+      if (!src && providerName) {
+        const provider = providersData.find(p => p.name === providerName);
+        if (provider) src = provider.types.map(t => t.source).join(',');
+      }
+      return src;
+    }
+
     async function onSourceChange() {
+      await onSourceChangeBase();
+      await updatePagerFilters(currentSourceToQuery());
+    }
+
+    async function onSourceChangeBase() {
       const source = document.getElementById('filter-source').value;
       const subcategoryOptionsContainer = document.getElementById('subcategory-options');
       const statusOptionsContainer = document.getElementById('status-options');
@@ -3294,6 +3591,7 @@
     const DEFAULT_FILTER_STATE = {
       provider: '', source: '', subcategory: '', status: '', level: '',
       states: [], dateFrom: '', dateTo: '', search: '', hours: 24,
+      capcodes: [], agencies: [], types: [],
     };
 
     async function clearFilters() {
@@ -3324,6 +3622,9 @@
       if (st.status) params.set('status', st.status);
       if (st.level) params.set('level', st.level);
       if (st.states.length) params.set('state', st.states.join(','));
+      if (st.capcodes.length) params.set('capcode', st.capcodes.join(','));
+      if (st.agencies.length) params.set('agency', st.agencies.join(','));
+      if (st.types.length) params.set('type', st.types.join(','));
       if (st.search) params.set('search', st.search);
       // Dates go as UTC so the link means the same moment in any timezone.
       if (st.dateFrom) params.set('from', localInputToUtc(st.dateFrom));
@@ -4342,7 +4643,7 @@
     // Read a shared link into a filter state. Call after a first
     // loadFilters, since a type is matched to its provider by the list.
     function filterStateFromUrl(params) {
-      const st = { ...DEFAULT_FILTER_STATE, states: [] };
+      const st = { ...DEFAULT_FILTER_STATE, states: [], capcodes: [], agencies: [], types: [] };
       // 'Fires' was one provider covering four agencies until they were
       // split out. Links shared before that still name it, so send them
       // to the agency that grouping was mostly about.
@@ -4359,6 +4660,17 @@
       st.status = params.get('status') || '';
       st.level = params.get('level') || '';
       st.states = (params.get('state') || '').split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+      const list = (k) => (params.get(k) || '').split(',').map(s => s.trim()).filter(Boolean);
+      st.capcodes = list('capcode');
+      st.agencies = list('agency').map(s => s.toUpperCase());
+      st.types = list('type');
+      // Older pager links carry one capcode as the subcategory.
+      const linkSources = st.source
+        || (providersData.find(p => p.name === st.provider)?.types || []).map(t => t.source).join(',');
+      if (st.subcategory && !st.capcodes.length && isPagerOnlySource(linkSources)) {
+        st.capcodes = [st.subcategory];
+        st.subcategory = '';
+      }
       st.search = params.get('search') || '';
       st.dateFrom = params.has('from') ? utcToLocalInput(params.get('from')) : '';
       st.dateTo = params.has('to') ? utcToLocalInput(params.get('to')) : '';

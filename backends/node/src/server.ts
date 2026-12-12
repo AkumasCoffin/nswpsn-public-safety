@@ -22,6 +22,7 @@ import { beachRouter } from './api/beach.js';
 import { dorsalRouter } from './api/dorsal.js';
 import { weatherRouter } from './api/weather.js';
 import { pagerRouter } from './api/pager.js';
+import { pagerFiltersRouter } from './api/pagerFilters.js';
 import { firmsRouter } from './api/firms.js';
 import { adsbRouter } from './api/adsb.js';
 import { radioPublicRouter } from './api/radio-public.js';
@@ -419,6 +420,7 @@ export function createApp() {
     '/api/weather/current', '/api/weather/radar', '/api/weather/grid/manifest', '/api/weather/grid', '/api/weather/point',
   ]);
   app.route('/', pagerRouter);
+  app.route('/', pagerFiltersRouter);
   mirror(app, pagerRouter, ['/api/pager/hits']);
   app.route('/', firmsRouter);
   mirror(app, firmsRouter, ['/api/firms/hotspots']);

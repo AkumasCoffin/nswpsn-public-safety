@@ -26,6 +26,7 @@
  */
 import type { ArchiveTable } from '../store/archive.js';
 import type { DecodedCursor } from './cursorPagination.js';
+import { expandAgencySpellings } from '../lib/pagerAgency.js';
 
 // Canonical source-name -> archive table mapping. Source is provided by
 // the caller as a comma-separated list; we resolve each to its family.
@@ -243,6 +244,9 @@ export interface DataHistoryParams {
   severity: string[] | null;
   /** State/territory codes (NSW, VIC, ...). Sidecar-only column. */
   state: string[] | null;
+  /** Pager incident types (data->>'type'), compared case- and
+   *  spacing-insensitively. Optional: null/undefined = no type filter. */
+  type?: string[] | null;
 
   /** Time window — epoch seconds. */
   since: number | null;
@@ -329,6 +333,69 @@ function pushSidecarInCi(acc: ConditionAcc, column: string, values: string[]): v
   const placeholders = lowered.map((_, i) => `$${acc.params.length + i + 1}`);
   acc.parts.push(`lower(${column}) IN (${placeholders.join(',')})`);
   for (const v of lowered) acc.params.push(v);
+}
+
+/** The incident-type compare key, in SQL and in JS: trimmed, runs of
+ *  whitespace collapsed, lower-cased. Matches the bot and /logs choices. */
+function typeKeySql(col: string): string {
+  return `lower(regexp_replace(btrim(${col}), '[[:space:]]+', ' ', 'g'))`;
+}
+function typeKey(v: string): string {
+  return v.replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+/** `data->>'type'` (pager incident type) is one of `values`, on a query over
+ *  the parent table itself. */
+function pushTypeIn(acc: ConditionAcc, column: string, values: string[]): void {
+  const keys = [...new Set(values.map(typeKey).filter(Boolean))];
+  if (!keys.length) return;
+  const placeholders = keys.map((_, i) => `$${acc.params.length + i + 1}`);
+  acc.parts.push(`${typeKeySql(column)} IN (${placeholders.join(',')})`);
+  for (const k of keys) acc.params.push(k);
+}
+
+/** Sidecar version: the type lives in the parent row's data, so test the
+ *  incident's latest stored row (the one the unique query joins to). */
+function pushSidecarTypeExists(acc: ConditionAcc, table: ArchiveTable, values: string[]): void {
+  const keys = [...new Set(values.map(typeKey).filter(Boolean))];
+  if (!keys.length) return;
+  const placeholders = keys.map((_, i) => `$${acc.params.length + i + 1}`);
+  acc.parts.push(
+    `EXISTS (SELECT 1 FROM ${table} tp
+        WHERE tp.source = ${table}_latest.source
+          AND tp.source_id = ${table}_latest.source_id
+          AND tp.fetched_at = ${table}_latest.latest_fetched_at
+          AND ${typeKeySql("tp.data->>'type'")} IN (${placeholders.join(',')}))`,
+  );
+  for (const k of keys) acc.params.push(k);
+}
+
+/** Pager capcodes are stored as Pagermon sends them (often zero-padded);
+ *  the capcode list and the bot use them without leading zeros. When the
+ *  query is pager-only, compare subcategory that way. */
+function isPagerOnly(p: DataHistoryParams): boolean {
+  return !!p.sources && p.sources.length > 0 && p.sources.every((s) => s === 'pager');
+}
+/** Category values to match: for a pager-only query the category is the
+ *  agency, so a canonical code also matches its older spellings. */
+function categoryValues(p: DataHistoryParams): string[] {
+  const vals = p.category ?? [];
+  return isPagerOnly(p) ? expandAgencySpellings(vals) : vals;
+}
+function normCapcode(v: string): string {
+  const s = v.trim().toLowerCase();
+  const t = s.replace(/^0+/, '');
+  return t || (s ? '0' : '');
+}
+function pushCapcodeIn(acc: ConditionAcc, column: string, values: string[]): void {
+  const keys = [...new Set(values.map(normCapcode).filter(Boolean))];
+  if (!keys.length) return;
+  const placeholders = keys.map((_, i) => `$${acc.params.length + i + 1}`);
+  // ltrim leaves '' for an all-zero capcode; map that back to '0'.
+  acc.parts.push(
+    `COALESCE(NULLIF(ltrim(lower(${column}), '0'), ''), CASE WHEN coalesce(${column}, '') = '' THEN '' ELSE '0' END) IN (${placeholders.join(',')})`,
+  );
+  for (const k of keys) acc.params.push(k);
 }
 
 function pushJsonbIn(acc: ConditionAcc, jsonField: string, values: string[]): void {
@@ -435,8 +502,12 @@ function buildUniqueQuery(table: ArchiveTable, p: DataHistoryParams): BuiltQuery
   // sidecar columns directly (migrations 021 + 022). Applying them in
   // the CTE means the JOIN does less work and the planner can use the
   // partial indexes on (source, status / severity / is_active).
-  if (p.category && p.category.length > 0) pushSidecarInCi(sidecarAcc, 'category', p.category);
-  if (p.subcategory && p.subcategory.length > 0) pushSidecarInCi(sidecarAcc, 'subcategory', p.subcategory);
+  if (p.category && p.category.length > 0) pushSidecarInCi(sidecarAcc, 'category', categoryValues(p));
+  if (p.subcategory && p.subcategory.length > 0) {
+    if (isPagerOnly(p)) pushCapcodeIn(sidecarAcc, 'subcategory', p.subcategory);
+    else pushSidecarInCi(sidecarAcc, 'subcategory', p.subcategory);
+  }
+  if (p.type && p.type.length > 0) pushSidecarTypeExists(sidecarAcc, table, p.type);
   if (p.status && p.status.length > 0) pushSidecarInCi(sidecarAcc, 'status', p.status);
   if (p.severity && p.severity.length > 0) pushSidecarInCi(sidecarAcc, 'severity', p.severity);
   if (p.state && p.state.length > 0) {
@@ -641,11 +712,13 @@ export function buildSqlForTable(table: ArchiveTable, p: DataHistoryParams): Bui
   }
 
   if (p.category && p.category.length > 0) {
-    pushIn(acc, 'category', p.category);
+    pushIn(acc, 'category', categoryValues(p));
   }
   if (p.subcategory && p.subcategory.length > 0) {
-    pushIn(acc, 'subcategory', p.subcategory);
+    if (isPagerOnly(p)) pushCapcodeIn(acc, 'subcategory', p.subcategory);
+    else pushIn(acc, 'subcategory', p.subcategory);
   }
+  if (p.type && p.type.length > 0) pushTypeIn(acc, "data->>'type'", p.type);
 
   // status / severity / title / location / source_timestamp_unix all live
   // inside the JSONB blob in the new schema. Use ->> '...' predicates;
@@ -844,9 +917,12 @@ export function buildCountSqlForTable(
     acc.parts.push(`source_id = $${acc.params.length + 1}`);
     acc.params.push(p.sourceId);
   }
-  if (p.category && p.category.length > 0) pushIn(acc, 'category', p.category);
-  if (p.subcategory && p.subcategory.length > 0)
-    pushIn(acc, 'subcategory', p.subcategory);
+  if (p.category && p.category.length > 0) pushIn(acc, 'category', categoryValues(p));
+  if (p.subcategory && p.subcategory.length > 0) {
+    if (isPagerOnly(p)) pushCapcodeIn(acc, 'subcategory', p.subcategory);
+    else pushIn(acc, 'subcategory', p.subcategory);
+  }
+  if (p.type && p.type.length > 0) pushTypeIn(acc, "data->>'type'", p.type);
   if (p.status && p.status.length > 0) pushJsonbIn(acc, 'status', p.status);
   if (p.severity && p.severity.length > 0)
     pushJsonbIn(acc, 'severity', p.severity);
@@ -972,8 +1048,12 @@ export function buildCountSqlForTable(
     // Apply the same post-JOIN-filter set the data query (buildUniqueQuery)
     // now applies on the sidecar — so `total` honours them instead of
     // always reporting the unfiltered roll-up.
-    if (p.category && p.category.length > 0) pushSidecarInCi(sidecarAcc, 'category', p.category);
-    if (p.subcategory && p.subcategory.length > 0) pushSidecarInCi(sidecarAcc, 'subcategory', p.subcategory);
+    if (p.category && p.category.length > 0) pushSidecarInCi(sidecarAcc, 'category', categoryValues(p));
+    if (p.subcategory && p.subcategory.length > 0) {
+      if (isPagerOnly(p)) pushCapcodeIn(sidecarAcc, 'subcategory', p.subcategory);
+      else pushSidecarInCi(sidecarAcc, 'subcategory', p.subcategory);
+    }
+    if (p.type && p.type.length > 0) pushSidecarTypeExists(sidecarAcc, table, p.type);
     if (p.status && p.status.length > 0) pushSidecarInCi(sidecarAcc, 'status', p.status);
     if (p.severity && p.severity.length > 0) pushSidecarInCi(sidecarAcc, 'severity', p.severity);
     if (p.state && p.state.length > 0) {

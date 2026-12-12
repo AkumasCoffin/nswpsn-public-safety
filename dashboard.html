@@ -650,40 +650,11 @@
     .pager-capcodes label {
       display: block; font-size: var(--fs-1); color: var(--text-soft); margin-bottom: 0.25rem;
     }
-    .cc-toolbar { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; margin: 0.35rem 0; }
-    .cc-spacer { flex: 1; }
-    .cc-search { flex: 1; min-width: 180px; max-width: 360px; font-size: var(--fs-1); padding: 0.35rem 0.55rem; }
-    .cc-add { flex: 1; min-width: 180px; max-width: 420px; font-size: var(--fs-1); padding: 0.35rem 0.55rem; }
-    .cc-count { font-size: var(--fs-1); color: var(--text-soft); }
-    .cc-tabs { gap: 0.3rem; }
-    .cc-list {
-      max-height: 320px; overflow-y: auto; border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-sm); background: var(--surface-inset); user-select: none;
-    }
-    .cc-empty { padding: 0.6rem 0.7rem; }
-    .cc-row {
-      display: grid; grid-template-columns: 1.1rem 7.5rem 1fr auto; align-items: center; gap: 0.55rem;
-      padding: 0.3rem 0.6rem; font-size: var(--fs-1); cursor: pointer;
-      border-bottom: 1px solid var(--border-subtle); color: var(--text-muted);
-    }
-    .cc-row:last-child { border-bottom: 0; }
-    .cc-row:hover { background: rgba(249,115,22,0.08); color: var(--text-main); }
-    .cc-row.active { background: rgba(249,115,22,0.16); color: var(--text-main); }
-    .cc-box {
-      width: 0.9rem; height: 0.9rem; border-radius: 3px; border: 1px solid var(--border-subtle);
-      background: var(--surface-inset);
-    }
-    .cc-row.active .cc-box { background: var(--accent); border-color: var(--accent); }
-    .cc-code { font-family: var(--font-mono); }
-    .cc-alias { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .cc-agency { color: var(--text-soft); }
-    @media (max-width: 600px) {
-      .cc-row { grid-template-columns: 1.1rem 5.5rem 1fr; }
-      .cc-agency { display: none; }
-    }
     .pager-filters { margin-top: 0.6rem; display: flex; flex-direction: column; gap: 0.35rem; }
     .pager-filters label { margin: 0.35rem 0 0; }
     .pager-filters .chip-row { gap: 0.3rem; }
+    .agency-chip { border-left: 3px solid var(--agency-c); }
+    .agency-chip.active { border-color: var(--agency-c); background: color-mix(in srgb, var(--agency-c) 20%, transparent); }
     .pager-type-search { max-width: 260px; font-size: var(--fs-1); padding: 0.35rem 0.55rem; }
     .pager-filter-note, .pager-filter-summary { font-size: var(--fs-1); color: var(--text-soft); }
     .pager-filter-summary { margin-top: 0.15rem; font-style: italic; }
@@ -1665,6 +1636,7 @@
   <div class="toasts" id="toasts"></div>
 
 <script src="ui-dialogs.js"></script>
+<script src="pager-capcode-picker.js"></script>
 <script>
 /* =========================================================
    AusAware Dashboard (preset-based)
@@ -3195,11 +3167,8 @@ function fetchPagerCapcodeList() {
 }
 
 // Same key the backend and the bot compare on: upper-case, no leading zeros.
-function _normCapcode(v) {
-  const s = String(v == null ? '' : v).trim().toUpperCase();
-  const t = s.replace(/^0+/, '');
-  return t || (s ? '0' : '');
-}
+// The picker itself lives in pager-capcode-picker.js (shared with /logs).
+const _normCapcode = (v) => window.PagerCapcodePicker.normCapcode(v);
 
 // Picker view state per preset, kept across repaints (a save repaints the
 // sources card, which would otherwise lose the search and scroll position).
@@ -3212,230 +3181,30 @@ function _pagerCapcodes(preset) {
 
   const parseSaved = (p) => String((p && p.pager_capcodes) || '')
     .split(',').map(_normCapcode).filter(Boolean);
-  const selected = new Set(parseSaved(preset));
 
   let saveTimer = null;
-  const save = () => {
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      const cur = presetById(preset.id) || preset;
-      const next = Array.from(selected).join(',');
-      if (next === parseSaved(cur).join(',')) return;
-      patchPreset(preset.id, { pager_capcodes: next || null });
-    }, 400);
-  };
+  const picker = window.PagerCapcodePicker.create({
+    selected: parseSaved(preset),
+    view,
+    loadRows: fetchPagerCapcodeList,
+    countText: (n) => n
+      ? `${n} selected: messages to any of them are posted`
+      : 'None selected: any capcode',
+    onChange: (codes) => {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => {
+        const cur = presetById(preset.id) || preset;
+        const next = codes.join(',');
+        if (next === parseSaved(cur).join(',')) return;
+        patchPreset(preset.id, { pager_capcodes: next || null });
+      }, 400);
+    },
+  });
 
   const stop = (e) => e.stopPropagation();
-  const search = el('input', {
-    type: 'search', class: 'form-input cc-search',
-    placeholder: 'Search capcode or name', 'aria-label': 'Search capcodes',
-    onclick: stop,
-  });
-  search.value = view.q;
-  const tabs = el('div', { class: 'chip-row cc-tabs' });
-  const countEl = el('span', { class: 'cc-count' });
-  const selAllBtn = el('button', { type: 'button', class: 'btn btn-ghost btn-xs' }, 'Select all shown');
-  const clearShownBtn = el('button', { type: 'button', class: 'btn btn-ghost btn-xs' }, 'Clear shown');
-  const onlyBtn = el('button', { type: 'button', class: 'chip cc-only' + (view.selectedOnly ? ' active' : '') }, 'Selected only');
-  const clearAllBtn = el('button', { type: 'button', class: 'btn btn-ghost btn-xs' }, 'Clear all');
-  const list = el('div', { class: 'cc-list', role: 'listbox', 'aria-multiselectable': 'true' },
-    el('div', { class: 'pager-filter-note cc-empty' }, 'Loading capcodes…'));
-  const addInput = el('input', {
-    type: 'text', class: 'form-input cc-add',
-    placeholder: 'Add capcodes not in the list, comma-separated', onclick: stop,
-  });
-  const addBtn = el('button', { type: 'button', class: 'btn btn-ghost btn-xs' }, 'Add');
-
-  let all = [];          // [{capcode, alias, agency}]
-  let shown = [];        // rows currently drawn, in order
-  let lastIdx = null;    // anchor for shift-click
-
-  const agencyLabel = (a) => a ? (_PAGER_AGENCY_LABELS[a] || a) : 'No agency';
-  const refreshCount = () => {
-    countEl.textContent = selected.size
-      ? `${selected.size} selected: messages to any of them are posted`
-      : 'None selected: any capcode';
-  };
-
-  const rowsFor = () => {
-    const q = view.q.trim().toUpperCase();
-    const qn = _normCapcode(q);
-    // Saved capcodes that the list doesn't know still show, so they can be cleared.
-    const known = new Set(all.map(r => r.capcode));
-    const extra = Array.from(selected).filter(c => !known.has(c))
-      .map(c => ({ capcode: c, alias: '', agency: null, unknown: true }));
-    return extra.concat(all).filter(r => {
-      if (view.selectedOnly && !selected.has(r.capcode)) return false;
-      if (view.agency && (r.agency || '-') !== view.agency) return false;
-      if (q && !(r.capcode.includes(qn) || r.alias.toUpperCase().includes(q))) return false;
-      return true;
-    });
-  };
-
-  const paintRow = (row, on) => {
-    row.classList.toggle('active', on);
-    row.setAttribute('aria-selected', on ? 'true' : 'false');
-  };
-
-  const drawTabs = () => {
-    tabs.innerHTML = '';
-    const counts = new Map();
-    for (const r of all) counts.set(r.agency || '-', (counts.get(r.agency || '-') || 0) + 1);
-    const mk = (key, label, n) => {
-      const b = el('button', { type: 'button', class: 'chip' + (view.agency === key ? ' active' : '') },
-        [label, el('span', { class: 'mono' }, String(n))]);
-      b.addEventListener('click', (e) => { e.stopPropagation(); view.agency = key; drawTabs(); drawList(); });
-      return b;
-    };
-    tabs.appendChild(mk('', 'All', all.length));
-    for (const [k, n] of Array.from(counts.entries()).sort((a, b) => b[1] - a[1])) {
-      tabs.appendChild(mk(k, k === '-' ? 'No agency' : agencyLabel(k), n));
-    }
-  };
-
-  const drawList = () => {
-    shown = rowsFor();
-    lastIdx = null;
-    list.innerHTML = '';
-    selAllBtn.textContent = `Select all shown (${shown.length})`;
-    if (!shown.length) {
-      list.appendChild(el('div', { class: 'pager-filter-note cc-empty' },
-        all.length || selected.size ? 'No capcode matches.' : 'No capcodes known yet.'));
-      return;
-    }
-    const frag = document.createDocumentFragment();
-    shown.forEach((r, i) => {
-      const row = el('div', {
-        class: 'cc-row', role: 'option', 'data-i': String(i),
-        title: r.unknown ? 'Not in the Pagermon capcode list' : `${r.capcode} ${r.alias}`,
-      }, [
-        el('span', { class: 'cc-box', 'aria-hidden': 'true' }),
-        el('span', { class: 'cc-code' }, r.capcode),
-        el('span', { class: 'cc-alias' }, r.unknown ? 'Not in the Pagermon list' : (r.alias || '')),
-        el('span', { class: 'cc-agency' }, r.unknown ? '' : agencyLabel(r.agency)),
-      ]);
-      paintRow(row, selected.has(r.capcode));
-      frag.appendChild(row);
-    });
-    list.appendChild(frag);
-  };
-
-  const setRow = (i, on) => {
-    const r = shown[i];
-    if (!r) return;
-    if (on) selected.add(r.capcode); else selected.delete(r.capcode);
-    const row = list.querySelector(`.cc-row[data-i="${i}"]`);
-    if (row) paintRow(row, on);
-  };
-  const rowIndexAt = (target) => {
-    const row = target && target.closest ? target.closest('.cc-row') : null;
-    return row && list.contains(row) ? Number(row.getAttribute('data-i')) : null;
-  };
-
-  // Drag select (mouse) / tap toggle (touch, pen). Rows between two pointer
-  // samples are filled in, so a fast drag doesn't skip any.
-  let drag = null; // { mode: bool, last: index }
-  list.addEventListener('pointerdown', (e) => {
-    e.stopPropagation();
-    const i = rowIndexAt(e.target);
-    if (i === null || e.button !== 0) return;
-    if (e.shiftKey && lastIdx !== null) {
-      e.preventDefault();
-      const on = !selected.has(shown[i].capcode) || selected.has(shown[lastIdx].capcode);
-      const [a, b] = i < lastIdx ? [i, lastIdx] : [lastIdx, i];
-      for (let k = a; k <= b; k++) setRow(k, on);
-      lastIdx = i; refreshCount(); save();
-      return;
-    }
-    const mode = !selected.has(shown[i].capcode);
-    setRow(i, mode);
-    lastIdx = i;
-    refreshCount();
-    if (e.pointerType === 'mouse') {
-      e.preventDefault(); // no text selection while dragging
-      drag = { mode, last: i };
-      document.addEventListener('pointerup', endDrag, { once: true });
-    } else {
-      save();
-    }
-  });
-  list.addEventListener('pointermove', (e) => {
-    if (!drag) return;
-    const i = rowIndexAt(document.elementFromPoint(e.clientX, e.clientY));
-    if (i === null || i === drag.last) return;
-    const [a, b] = i < drag.last ? [i, drag.last] : [drag.last, i];
-    for (let k = a; k <= b; k++) setRow(k, drag.mode);
-    drag.last = i; lastIdx = i;
-    refreshCount();
-  });
-  const endDrag = () => {
-    if (!drag) return;
-    drag = null;
-    save();
-  };
-  list.addEventListener('click', stop);
-  list.addEventListener('scroll', () => { view.scroll = list.scrollTop; });
-
-  search.addEventListener('input', () => { view.q = search.value; drawList(); });
-  selAllBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    for (const r of shown) selected.add(r.capcode);
-    drawList(); refreshCount(); save();
-  });
-  clearShownBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    for (const r of shown) selected.delete(r.capcode);
-    drawList(); refreshCount(); save();
-  });
-  onlyBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    view.selectedOnly = !view.selectedOnly;
-    onlyBtn.classList.toggle('active', view.selectedOnly);
-    drawList();
-  });
-  clearAllBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (!selected.size) return;
-    selected.clear();
-    drawList(); refreshCount(); save();
-  });
-  const addTyped = () => {
-    const codes = addInput.value.split(',').map(_normCapcode).filter(Boolean);
-    if (!codes.length) return;
-    for (const c of codes) selected.add(c);
-    addInput.value = '';
-    drawList(); refreshCount(); save();
-  };
-  addBtn.addEventListener('click', (e) => { e.stopPropagation(); addTyped(); });
-  addInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addTyped(); } });
-
-  fetchPagerCapcodeList().then((rows) => {
-    if (rows === null) {
-      list.innerHTML = '';
-      list.appendChild(el('div', { class: 'pager-filter-note cc-empty' },
-        'Could not load the capcode list. Capcodes already picked are kept; reload to try again.'));
-      all = [];
-    } else {
-      all = rows.map(r => ({
-        capcode: _normCapcode(r.capcode),
-        alias: String(r.alias || ''),
-        agency: r.agency || null,
-      }));
-    }
-    if (view.agency && !all.some(r => (r.agency || '-') === view.agency)) view.agency = '';
-    drawTabs();
-    drawList();
-    list.scrollTop = view.scroll;
-  });
-
-  refreshCount();
   return el('div', { class: 'pager-capcodes', onclick: stop }, [
     el('label', {}, 'Capcodes. A message to any selected capcode matches. None selected means any capcode.'),
-    el('div', { class: 'cc-toolbar' }, [search, onlyBtn]),
-    tabs,
-    el('div', { class: 'cc-toolbar' }, [countEl, el('span', { class: 'cc-spacer' }), selAllBtn, clearShownBtn, clearAllBtn]),
-    list,
-    el('div', { class: 'cc-toolbar' }, [addInput, addBtn]),
+    picker.el,
     _pagerTypeAgencyFilters(preset),
   ]);
 }
@@ -3540,9 +3309,12 @@ function _pagerTypeAgencyFilters(preset) {
     for (const a of agencies) if (!offered.includes(a)) offered.push(a);
     if (!offered.length) agencyBox.appendChild(el('span', { class: 'pager-filter-note' }, 'No agencies recorded yet.'));
     for (const a of offered) {
-      agencyBox.appendChild(chip(_PAGER_AGENCY_LABELS[a] || a, a, () => agencies.has(a), () => {
+      const ac = chip(_PAGER_AGENCY_LABELS[a] || a, a, () => agencies.has(a), () => {
         if (agencies.has(a)) agencies.delete(a); else agencies.add(a);
-      }));
+      });
+      ac.classList.add('agency-chip');
+      ac.style.setProperty('--agency-c', window.PagerCapcodePicker.agencyColor(a));
+      agencyBox.appendChild(ac);
     }
 
     // Types: saved picks first (even if not seen lately), then most common.

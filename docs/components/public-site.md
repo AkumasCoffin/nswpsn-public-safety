@@ -87,6 +87,7 @@ describes the public surface as audio-free.
 | `adsb-radar.js`, `adsb-lightcone.js` | A receiver's polar track plot and its 3D coverage "lightcone", on `/feeder` and `/staff` |
 | `analytics.js` | Umami event tracking |
 | `scroll-indicator.js`, `ui-dialogs.js`, `idle-guard.js` | UI helpers |
+| `pager-capcode-picker.js` | The pager capcode picker (search, agency tabs, drag select, agency colours) used by `dashboard.html` and the `/logs` filter bar |
 | `agencies.js`, `fire-vocab.js`, `fleet-vocab.js`, `livetraffic-vocab.js` | Vocabulary and label tables |
 | `config.sample.js` | Config template — copy to `config.js` |
 | `agency-data.json` | Agency directory `agency.html` reads |
@@ -253,7 +254,8 @@ live.html ──►  per-source counts, /api/rfs/incidents, /api/v1/bom/warnings
                /api/heartbeat
 
 logs.html ──►  /api/v1/history, /api/v1/history/filters,
-               /api/v1/pager/hits, /api/v1/summaries
+               /api/v1/pager/hits, /api/v1/summaries,
+               /api/pager/filter-options (pager filter choices)
 ```
 
 The feeds on `/api/v1/` answer as they do on `/api/`, except that a non-GeoJSON

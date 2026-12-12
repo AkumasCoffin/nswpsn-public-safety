@@ -85,9 +85,11 @@ import {
 } from '../services/sourceHealth.js';
 import { SwrCache } from '../services/swrCache.js';
 import { getPool } from '../db/pool.js';
-import { normaliseAgency } from '../lib/pagerAgency.js';
-import { learnedAliasMap } from '../services/capcodeAliasSync.js';
-import { capcodeAliases } from './node-data.js';
+import {
+  pagerCapcodeList,
+  pagerFilterOptions,
+  type PagerFilterOptions,
+} from '../services/pagerFilterOptions.js';
 
 export const dashboardRouter = new Hono();
 
@@ -568,17 +570,12 @@ dashboardRouter.get('/api/dashboard/alert-catalog', (c) =>
 );
 
 // Choices for a preset's pager incident-type and agency filters
-// (filters.pager, read by discord-bot/pager_filters.py). Types are the parsed
-// `type` of pager messages archived in the last 14 days, most common first;
-// agencies are those messages' agencies plus every agency Pagermon has tagged
-// on a capcode alias (pager_capcode_aliases), normalised to the codes the feed
-// carries. Cached for ten minutes: the lists change slowly and the archive
-// scan is not free.
+// (filters.pager, read by discord-bot/pager_filters.py): types and agencies
+// from the last 14 days of archived pages, plus every agency Pagermon tags a
+// capcode with (services/pagerFilterOptions.ts). Cached for ten minutes: the
+// lists change slowly and the archive scan is not free.
 const PAGER_FILTER_OPTIONS_TTL_MS = 10 * 60 * 1000;
-let pagerFilterOptionsCache: {
-  at: number;
-  value: { types: Array<{ value: string; count: number }>; agencies: Array<{ value: string; count: number }> };
-} | null = null;
+let pagerFilterOptionsCache: { at: number; value: PagerFilterOptions } | null = null;
 
 dashboardRouter.get('/api/dashboard/pager-filter-options', async (c) => {
   const session = await requireSession(c);
@@ -588,102 +585,23 @@ dashboardRouter.get('/api/dashboard/pager-filter-options', async (c) => {
   }
   const pool = await getPool();
   if (!pool) return dashErr(c, 'unavailable', 'The archive database is not configured.', 503);
-  const client = await pool.connect();
   try {
-    await client.query('BEGIN');
-    await client.query("SET LOCAL statement_timeout = '15s'");
-    const typeRows = await client.query<{ v: string; n: string }>(
-      `SELECT btrim(data->>'type') AS v, count(DISTINCT source_id) AS n
-         FROM archive_misc
-        WHERE source = 'pager'
-          AND fetched_at >= now() - interval '14 days'
-          AND coalesce(btrim(data->>'type'), '') <> ''
-        GROUP BY 1
-        ORDER BY 2 DESC, 1
-        LIMIT 300`,
-    );
-    const agencyRows = await client.query<{ v: string; n: string }>(
-      `SELECT category AS v, count(DISTINCT source_id) AS n
-         FROM archive_misc
-        WHERE source = 'pager'
-          AND fetched_at >= now() - interval '14 days'
-          AND coalesce(category, '') <> ''
-        GROUP BY 1`,
-    );
-    await client.query('COMMIT');
-    let aliasAgencies: string[] = [];
-    try {
-      const r = await pool.query<{ agency: string }>(
-        "SELECT DISTINCT agency FROM pager_capcode_aliases WHERE coalesce(agency, '') <> ''",
-      );
-      aliasAgencies = r.rows.map((row) => row.agency);
-    } catch (err) {
-      log.debug({ err }, 'pager filter options: alias agencies unavailable');
-    }
-
-    // Same type spelled differently (case/spacing) collapses into its most
-    // common spelling, the bot compares them that way.
-    const types = new Map<string, { value: string; count: number }>();
-    for (const row of typeRows.rows) {
-      const key = row.v.replace(/\s+/g, ' ').toUpperCase();
-      const cur = types.get(key);
-      if (cur) cur.count += Number(row.n) || 0;
-      else types.set(key, { value: row.v.replace(/\s+/g, ' '), count: Number(row.n) || 0 });
-    }
-    const agencies = new Map<string, number>();
-    for (const row of agencyRows.rows) {
-      const a = normaliseAgency(row.v).toUpperCase();
-      if (a) agencies.set(a, (agencies.get(a) ?? 0) + (Number(row.n) || 0));
-    }
-    for (const raw of aliasAgencies) {
-      const a = normaliseAgency(raw).toUpperCase();
-      if (a && !agencies.has(a)) agencies.set(a, 0);
-    }
-    const value = {
-      types: [...types.values()].sort((a, b) => b.count - a.count || a.value.localeCompare(b.value)),
-      agencies: [...agencies.entries()]
-        .map(([v, n]) => ({ value: v, count: n }))
-        .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value)),
-    };
+    const now = Math.floor(Date.now() / 1000);
+    const value = await pagerFilterOptions(pool, now - 14 * 86400, now);
     pagerFilterOptionsCache = { at: Date.now(), value };
     return c.json(value);
   } catch (err) {
-    await client.query('ROLLBACK').catch(() => undefined);
     log.error({ err }, 'dashboard pager_filter_options error');
     return dbErr(c, err);
-  } finally {
-    client.release();
   }
 });
 
-// Every capcode the dashboard's pager capcode picker can offer: Pagermon's
-// list as synced into pager_capcode_aliases (services/capcodeAliasSync.ts),
-// over the operator's exported CSV. Agency is normalised to the codes the
-// pager feed carries so the picker's agency tabs line up with the agency
-// filter. Capcodes are stored normalised (leading zeros stripped).
+// Every capcode the dashboard's pager capcode picker can offer, with alias
+// and agency (services/pagerFilterOptions.ts pagerCapcodeList).
 dashboardRouter.get('/api/dashboard/pager-capcodes', async (c) => {
   const session = await requireSession(c);
   if (session instanceof Response) return session;
-  const merged = new Map<string, { alias: string; agency: string | null }>();
-  try {
-    for (const [k, v] of capcodeAliases()) merged.set(k, v);
-  } catch (err) {
-    log.debug({ err }, 'pager capcodes: CSV unavailable');
-  }
-  const pool = await getPool();
-  if (pool) for (const [k, v] of await learnedAliasMap(pool)) merged.set(k, v);
-  const capcodes = [...merged.entries()]
-    .map(([capcode, v]) => ({
-      capcode,
-      alias: v.alias || '',
-      agency: normaliseAgency(v.agency ?? '').toUpperCase() || null,
-    }))
-    .sort((a, b) =>
-      (a.agency ?? '~').localeCompare(b.agency ?? '~') ||
-      a.alias.localeCompare(b.alias) ||
-      a.capcode.localeCompare(b.capcode),
-    );
-  return c.json({ capcodes });
+  return c.json({ capcodes: await pagerCapcodeList(await getPool()) });
 });
 
 dashboardRouter.get('/api/dashboard/me', async (c) => {

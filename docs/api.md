@@ -116,6 +116,7 @@ request cannot ask for `read`.
 | Weather | `GET /api/v1/weather/{current,radar,point}` · `/weather/grid/manifest` · `/weather/grid` | `weather:live` |
 | Beaches & sharks | `GET /api/v1/beachwatch` · `/beachsafe` · `/beachsafe/beach/{slug}` · `/dorsal/reports` | `beaches:live` |
 | Pager | `GET /api/v1/pager/hits` | `pager:live` |
+| Pager | `GET /api/pager/filter-options` | `pager:history` |
 | Radio summaries | `GET /api/v1/summaries` · `/summaries/latest` | `summaries:history` |
 | History | `GET /api/v1/history` · `/history/incident/{source}/{source_id}` | the history of at least one stored feed (`*:history`) — see [Stored history](#stored-history) |
 | History | `GET /api/v1/history/filters` | none — public |
@@ -321,6 +322,17 @@ returns; with none of them it counts everything stored, as `/history` does.
 In `/history?unique=1`, `category`, `subcategory`, `status` and `severity`
 match ignoring case, as the filter counts fold them; `search`, `title` and
 `location` match the text as typed, with `%` and `_` taken literally.
+
+Pager messages have three more filters. `type` takes incident types
+(`MVA,Bush Fire`), ignoring case and spacing. When the search is pager-only
+(`source=pager`), `subcategory` is the capcode and matches without leading
+zeros, and `category` is the agency (`NSWRFS`, `FRNSW`, `SES`, `VRA`, ...),
+which also matches older rows that kept Pagermon's own wording. Each takes a
+comma-separated list, where any value matches; filters that are set must all
+match. `GET /api/pager/filter-options` lists the choices for a window (`hours`,
+or `date_from`/`date_to`; with neither, the last 31 days): incident types and
+agencies with message counts, and every capcode Pagermon knows, with alias and
+agency.
 
 These were `/api/v1/data/history…` at first (the v1 twin of
 `/api/data/history`, which keeps its name). That old v1 name still answers for

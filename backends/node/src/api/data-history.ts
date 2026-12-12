@@ -130,7 +130,7 @@ function floatParam(v: string | null | undefined): number | null {
  * 23:59:59 (for `date_to` — Python special-cases this). Anything with
  * a `T` or space is parsed as ISO.
  */
-function parseDateBoundary(v: string | null | undefined, endOfDay: boolean): number | null {
+export function parseDateBoundary(v: string | null | undefined, endOfDay: boolean): number | null {
   if (!v) return null;
   const trimmed = v.trim();
   if (!trimmed) return null;
@@ -206,6 +206,8 @@ function parseQuery(url: URL): ParsedQuery | { error: string; status: number; me
   const sourceId = q.get('source_id') || null;
   const category = commaList(q.get('category'));
   const subcategory = commaList(q.get('subcategory'));
+  // ?type=MVA,Bush Fire: pager incident types (data->>'type').
+  const type = commaList(q.get('type'));
   const status = commaList(q.get('status'));
   const severity = commaList(q.get('severity'));
   // ?state=NSW,QLD — uppercased so the query string is forgiving, and
@@ -260,6 +262,7 @@ function parseQuery(url: URL): ParsedQuery | { error: string; status: number; me
     sourceId,
     category,
     subcategory,
+    type,
     status,
     severity,
     state: state && state.length > 0 ? state : null,
@@ -296,6 +299,7 @@ function parseQuery(url: URL): ParsedQuery | { error: string; status: number; me
   if (sources) rawFilters['source'] = sources;
   if (category) rawFilters['category'] = category;
   if (subcategory) rawFilters['subcategory'] = subcategory;
+  if (type) rawFilters['type'] = type;
   if (status) rawFilters['status'] = status;
   if (severity) rawFilters['severity'] = severity;
   if (params.search) rawFilters['search'] = params.search;
@@ -508,7 +512,8 @@ const HistoryQuery = z.object({
   ),
   source_id: opt("Only the incident with this id (the source's own)"),
   category: opt('Only these categories, comma-separated'),
-  subcategory: opt('Only these subcategories, comma-separated'),
+  subcategory: opt('Only these subcategories, comma-separated. For pager-only queries these are capcodes, matched with or without leading zeros'),
+  type: opt('Only pager messages of these incident types (MVA, Bush Fire, ...), comma-separated; case and spacing are ignored'),
   status: opt('Only these statuses, comma-separated'),
   severity: opt('Only these severities, comma-separated'),
   state: opt('Only these states or territories, comma-separated codes (NSW, VIC, …); unknown codes are ignored'),

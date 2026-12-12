@@ -1362,3 +1362,21 @@ details.lg-panel[open] > summary .lg-panel-caret {
   margin-top: 0.6rem;
   flex-wrap: wrap;
 }
+
+/* Pager filters: the capcode picker needs more room than the group's width,
+   and the incident type list has a search box pinned at its top. */
+.custom-dropdown-options.pager-wide-options {
+  right: auto;
+  width: min(620px, 92vw);
+  max-height: 75vh;
+  padding: 0.6rem;
+}
+.custom-dropdown-options.pager-type-options { min-width: 240px; padding-top: 0; }
+.pager-type-search {
+  position: sticky; top: 0; z-index: 1;
+  width: 100%; box-sizing: border-box; margin: 0 0 0.25rem;
+  background: var(--bg-elevated);
+}
+@media (max-width: 700px) {
+  .custom-dropdown-options.pager-wide-options { position: fixed; left: 4vw; right: 4vw; top: 12vh; width: auto; }
+}

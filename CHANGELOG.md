@@ -81,6 +81,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `PAGERMON_INGEST_API_KEY`, but only when `PAGERMON_INGEST_URL` is the same
   Pagermon host. Pagermon's "Volunteer Rescue Association" agency now
   normalises to `VRA`.
+- **site:** the `/logs` filter bar gains pager filters when the source is the
+  pager: a Capcode picker (the same one as the dashboard, now shared as
+  `pager-capcode-picker.js`), an Agency list and an Incident Type list with
+  search. Any picked value in a filter matches; filters that are set must all
+  match. Picks go into Share links (`capcode`, `agency`, `type`); an older
+  link with one capcode as `subcategory` still opens. Choices come from the
+  new public `GET /api/pager/filter-options` for the window shown.
+- **site:** agencies are colour coded in the capcode picker and the agency
+  lists: FRNSW red, RFS orange, VRA green, SES yellow.
+- **backend:** `/history` (and `/api/data/history`) take `type=` for pager
+  incident types. On a pager-only search, `subcategory` (capcode) matches
+  without leading zeros, and an agency in `category` also matches older
+  spellings (`Volunteer Rescue Association` for `VRA`).
 
 ### Changed
 - **discord-bot:** pager posts use the backend's parsed incident `type` and

@@ -18,3 +18,28 @@ export function normaliseAgency(a: string): string {
   if (/\bVRA\b|VOLUNTEER RESCUE/.test(u)) return 'VRA';
   return s;
 }
+
+/** Spellings older pager rows may carry for each canonical code (rows
+ *  archived before a mapping existed keep Pagermon's own wording). The
+ *  history filter sends these too, so an agency pick finds those rows. */
+const AGENCY_SPELLINGS: Record<string, string[]> = {
+  NSWRFS: ['RFS', 'Rural Fire Service', 'NSW Rural Fire Service'],
+  FRNSW: ['Fire and Rescue NSW', 'Fire & Rescue NSW', 'FIRE'],
+  NSWAS: ['Ambulance', 'NSW Ambulance'],
+  SES: ['State Emergency Service', 'NSW SES'],
+  POLICE: ['NSW Police', 'NSWPF'],
+  VRA: ['Volunteer Rescue Association'],
+};
+
+/** The canonical codes of `values` plus their older spellings. */
+export function expandAgencySpellings(values: readonly string[]): string[] {
+  const out = new Set<string>();
+  for (const v of values) {
+    if (!v) continue;
+    out.add(v);
+    const code = normaliseAgency(v).toUpperCase();
+    if (code) out.add(code);
+    for (const s of AGENCY_SPELLINGS[code] ?? []) out.add(s);
+  }
+  return [...out];
+}
