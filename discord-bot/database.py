@@ -892,6 +892,26 @@ class Database:
             conn.close()
         logger.info(f"clear_preset_type_override preset={preset_id} type={alert_type}")
 
+    def set_preset_pager_filters(self, preset_id: int, block: Dict[str, Any]):
+        """Write filters.pager (pager_filters.build_pager_filters), leaving the
+        preset's other filters alone. An empty block removes the key."""
+        self._require_postgres()
+        conn = self._connect()
+        try:
+            c = conn.cursor()
+            if block:
+                c.execute(
+                    "UPDATE alert_presets SET filters = jsonb_set(coalesce(filters, '{}'::jsonb), '{pager}', %s::jsonb, true) WHERE id = %s",
+                    (json.dumps(block), preset_id),
+                )
+            else:
+                c.execute("UPDATE alert_presets SET filters = coalesce(filters, '{}'::jsonb) - 'pager' WHERE id = %s",
+                          (preset_id,))
+            conn.commit()
+        finally:
+            conn.close()
+        logger.info(f"set_preset_pager_filters preset={preset_id} block={block}")
+
     def delete_preset(self, preset_id: int) -> bool:
         """Delete one preset by id. Returns True if a row was deleted."""
         self._require_postgres()

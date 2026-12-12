@@ -19,6 +19,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [Unreleased] — Pager incident type and agency filters
+
+### Added
+- **discord-bot:** pager subscriptions can filter by incident type and agency
+  as well as capcode, combined with **All** (and, the default) or **Any**
+  (or). Stored in the preset's `filters.pager`, so no schema change. `/pager`
+  gains `types`, `agencies` and `match` options (`none` clears one); matching
+  lives in `discord-bot/pager_filters.py`.
+- **dashboard:** the Pager source row gets agency and incident-type chips
+  and an All/Any toggle under the capcode box, fed by the new
+  `GET /api/dashboard/pager-filter-options` (types from the last 14 days of
+  archived pages, agencies from the archive and `pager_capcode_aliases`).
+
+### Changed
+- **discord-bot:** pager posts use the backend's parsed incident `type` and
+  `call_class` from `/api/pager/hits`, falling back to the bot's own regex
+  only when the backend has none, so the type shown and filtered on matches
+  the map and logs.
+- **backend:** `validateFilters` accepts and normalises `filters.pager`;
+  agency normalisation moved to `src/lib/pagerAgency.ts` so the validator
+  and the pager source share it.
+
 ## [2026-12-06] — Pager-node cold-crystal PPM fix
 
 ### Changed

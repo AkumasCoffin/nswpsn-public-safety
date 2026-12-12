@@ -84,6 +84,8 @@ import {
   getSourceHealthSnapshot,
 } from '../services/sourceHealth.js';
 import { SwrCache } from '../services/swrCache.js';
+import { getPool } from '../db/pool.js';
+import { normaliseAgency } from '../lib/pagerAgency.js';
 
 export const dashboardRouter = new Hono();
 
@@ -562,6 +564,95 @@ dashboardRouter.post('/api/dashboard/auth/logout', async (c) => {
 dashboardRouter.get('/api/dashboard/alert-catalog', (c) =>
   c.json(catalogForClient()),
 );
+
+// Choices for a preset's pager incident-type and agency filters
+// (filters.pager, read by discord-bot/pager_filters.py). Types are the parsed
+// `type` of pager messages archived in the last 14 days, most common first;
+// agencies are those messages' agencies plus every agency Pagermon has tagged
+// on a capcode alias (pager_capcode_aliases), normalised to the codes the feed
+// carries. Cached for ten minutes: the lists change slowly and the archive
+// scan is not free.
+const PAGER_FILTER_OPTIONS_TTL_MS = 10 * 60 * 1000;
+let pagerFilterOptionsCache: {
+  at: number;
+  value: { types: Array<{ value: string; count: number }>; agencies: Array<{ value: string; count: number }> };
+} | null = null;
+
+dashboardRouter.get('/api/dashboard/pager-filter-options', async (c) => {
+  const session = await requireSession(c);
+  if (session instanceof Response) return session;
+  if (pagerFilterOptionsCache && Date.now() - pagerFilterOptionsCache.at < PAGER_FILTER_OPTIONS_TTL_MS) {
+    return c.json(pagerFilterOptionsCache.value);
+  }
+  const pool = await getPool();
+  if (!pool) return dashErr(c, 'unavailable', 'The archive database is not configured.', 503);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SET LOCAL statement_timeout = '15s'");
+    const typeRows = await client.query<{ v: string; n: string }>(
+      `SELECT btrim(data->>'type') AS v, count(DISTINCT source_id) AS n
+         FROM archive_misc
+        WHERE source = 'pager'
+          AND fetched_at >= now() - interval '14 days'
+          AND coalesce(btrim(data->>'type'), '') <> ''
+        GROUP BY 1
+        ORDER BY 2 DESC, 1
+        LIMIT 300`,
+    );
+    const agencyRows = await client.query<{ v: string; n: string }>(
+      `SELECT category AS v, count(DISTINCT source_id) AS n
+         FROM archive_misc
+        WHERE source = 'pager'
+          AND fetched_at >= now() - interval '14 days'
+          AND coalesce(category, '') <> ''
+        GROUP BY 1`,
+    );
+    await client.query('COMMIT');
+    let aliasAgencies: string[] = [];
+    try {
+      const r = await pool.query<{ agency: string }>(
+        "SELECT DISTINCT agency FROM pager_capcode_aliases WHERE coalesce(agency, '') <> ''",
+      );
+      aliasAgencies = r.rows.map((row) => row.agency);
+    } catch (err) {
+      log.debug({ err }, 'pager filter options: alias agencies unavailable');
+    }
+
+    // Same type spelled differently (case/spacing) collapses into its most
+    // common spelling, the bot compares them that way.
+    const types = new Map<string, { value: string; count: number }>();
+    for (const row of typeRows.rows) {
+      const key = row.v.replace(/\s+/g, ' ').toUpperCase();
+      const cur = types.get(key);
+      if (cur) cur.count += Number(row.n) || 0;
+      else types.set(key, { value: row.v.replace(/\s+/g, ' '), count: Number(row.n) || 0 });
+    }
+    const agencies = new Map<string, number>();
+    for (const row of agencyRows.rows) {
+      const a = normaliseAgency(row.v).toUpperCase();
+      if (a) agencies.set(a, (agencies.get(a) ?? 0) + (Number(row.n) || 0));
+    }
+    for (const raw of aliasAgencies) {
+      const a = normaliseAgency(raw).toUpperCase();
+      if (a && !agencies.has(a)) agencies.set(a, 0);
+    }
+    const value = {
+      types: [...types.values()].sort((a, b) => b.count - a.count || a.value.localeCompare(b.value)),
+      agencies: [...agencies.entries()]
+        .map(([v, n]) => ({ value: v, count: n }))
+        .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value)),
+    };
+    pagerFilterOptionsCache = { at: Date.now(), value };
+    return c.json(value);
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    log.error({ err }, 'dashboard pager_filter_options error');
+    return dbErr(c, err);
+  } finally {
+    client.release();
+  }
+});
 
 dashboardRouter.get('/api/dashboard/me', async (c) => {
   const session = await requireSession(c);

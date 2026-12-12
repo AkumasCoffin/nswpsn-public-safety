@@ -1088,8 +1088,17 @@ class AlertPoller:
         # Check if it's a stop message
         is_stop = 'stop message' in message_text.lower()
         
-        # Parse type and category from message
+        # Parse type and category from message. The backend's parsed `type`
+        # (sources/pager.ts parsePagerType) wins: it is what the map and logs
+        # show and what the incident-type filter is chosen from. The local
+        # regex is only a fallback for messages the backend could not parse.
         msg_type, category = self._extract_incident_type_and_category(message_text)
+        api_type = str(msg.get('type') or '').strip()
+        if api_type:
+            msg_type = api_type
+        api_call_class = str(msg.get('call_class') or '').strip().upper()
+        if api_call_class:
+            category = api_call_class
         if is_stop:
             msg_type = 'STOP MESSAGE'
             category = 'STOP'

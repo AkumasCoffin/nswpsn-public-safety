@@ -254,6 +254,18 @@ filter. The dashboard's filters card offers the states as a tick-list, and the
 API keeps them as upper-case codes in a fixed order
 (`services/dashboardFilterValidator.ts`).
 
+Pager presets have their own filters, separate from the ones above:
+capcodes (`pager_capcodes`), incident types and agencies
+(`filters.pager.types` / `filters.pager.agencies`). Each one set is a
+condition, and `filters.pager.match` combines them: `all` (default) or `any`.
+Unlike the filters above, a pager message with no type or agency does **not**
+pass a type or agency filter. The type is the backend's parsed `type` from
+`/api/pager/hits`; the agency is the backend's `agency` (Pagermon's capcode
+alias tag, normalised to NSWRFS / FRNSW / NSWAS / SES / POLICE / VRA). Matching
+is `pager_filters.pager_message_matches`; `/pager` and the dashboard's Pager
+row both edit them, the dashboard's choices coming from
+`GET /api/dashboard/pager-filter-options`.
+
 Muting is a **four-tier hierarchy with inheritance**: guild → channel → preset →
 per-alert-type.
 
@@ -265,7 +277,7 @@ These 14 are the complete registered set — every `.command()` in
 |---|---|
 | `/setup` | Interactive wizard for alerts and/or pager hits |
 | `/alert`, `/alert-remove`, `/alert-list` | Manage alert subscriptions |
-| `/pager`, `/pager-remove` | Manage pager subscriptions |
+| `/pager`, `/pager-remove` | Manage pager subscriptions and their capcode / type / agency filters |
 | `/mute` | Stop role pings, keep the embeds |
 | `/smute` | Silence entirely — no embed, no ping — without unsubscribing |
 | `/unmute` | Re-enable |

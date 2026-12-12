@@ -15,6 +15,7 @@
 
 import { ALERT_TYPE_DEFS, severityTokens, canonicalAlertType } from './alertCatalog.js';
 import { AU_STATES } from '../lib/stateMask.js';
+import { normaliseAgency } from '../lib/pagerAgency.js';
 
 export class FilterValidationError extends Error {
   constructor(message: string) {
@@ -51,7 +52,11 @@ const KNOWN_KEYS: ReadonlySet<string> = new Set([
   'severity_min', 'subtype_filters',
   'states',
   'geofilter', 'bbox',
+  'pager',
 ]);
+
+const PAGER_FILTER_KEYS: ReadonlySet<string> = new Set(['types', 'agencies', 'match']);
+const PAGER_FILTER_MAX = 50;
 
 const GEOFILTER_TYPES: ReadonlySet<string> = new Set(['bbox', 'ring', 'polygon']);
 const RING_RADIUS_MIN_M = 1;
@@ -170,6 +175,8 @@ export function validateGeofilter(g: unknown): Record<string, unknown> {
  *     in AU_STATES order
  *   - geofilter: discriminated union on `type` (bbox/ring/polygon)
  *   - bbox: legacy alias auto-converted to geofilter type=bbox
+ *   - pager: { types?: string[], agencies?: string[], match?: 'all' | 'any' }
+ *     (see validatePagerFilters)
  */
 export function validateFilters(v: unknown): Record<string, unknown> {
   if (v === null || v === undefined) return {};
@@ -346,6 +353,69 @@ export function validateFilters(v: unknown): Record<string, unknown> {
     out['geofilter'] = validateGeofilter({ type: 'bbox', ...legacy });
   }
 
+  if ('pager' in v && v['pager'] !== null && v['pager'] !== undefined) {
+    const pf = validatePagerFilters(v['pager']);
+    if (Object.keys(pf).length > 0) out['pager'] = pf;
+  }
+
+  return out;
+}
+
+/**
+ * Pager message filters, read by discord-bot/pager_filters.py. Incident types
+ * are kept as entered (the bot compares them case- and spacing-insensitively);
+ * agencies are normalised to the service codes the pager feed carries
+ * (NSWRFS, FRNSW, NSWAS, SES, POLICE, VRA) so "RFS" matches. `match` says how
+ * these combine with each other and with the preset's pager_capcodes: 'all'
+ * (the default, not stored) needs every set filter, 'any' needs one.
+ */
+export function validatePagerFilters(v: unknown): Record<string, unknown> {
+  if (!isPlainObject(v)) {
+    throw new FilterValidationError('pager must be an object.');
+  }
+  const unknown = Object.keys(v).filter((k) => !PAGER_FILTER_KEYS.has(k));
+  if (unknown.length > 0) {
+    throw new FilterValidationError(`unknown pager filter keys: ${JSON.stringify(unknown.sort())}`);
+  }
+  const out: Record<string, unknown> = {};
+  const list = (key: 'types' | 'agencies', norm: (s: string) => string): string[] => {
+    const raw = v[key];
+    if (raw === null || raw === undefined) return [];
+    if (!Array.isArray(raw)) {
+      throw new FilterValidationError(`pager.${key} must be a list.`);
+    }
+    if (raw.length > PAGER_FILTER_MAX) {
+      throw new FilterValidationError(`pager.${key}: max ${PAGER_FILTER_MAX} entries.`);
+    }
+    const seen = new Set<string>();
+    const items: string[] = [];
+    for (const item of raw) {
+      if (typeof item !== 'string') {
+        throw new FilterValidationError(`pager.${key}: each entry must be a string.`);
+      }
+      const s = norm(item.replace(/\s+/g, ' ').trim());
+      if (!s) continue;
+      if (s.length > 100) {
+        throw new FilterValidationError(`pager.${key}: each entry must be <= 100 chars.`);
+      }
+      const k = s.toUpperCase();
+      if (seen.has(k)) continue;
+      seen.add(k);
+      items.push(s);
+    }
+    return items;
+  };
+  const types = list('types', (s) => s);
+  const agencies = list('agencies', (s) => normaliseAgency(s).toUpperCase());
+  if (types.length > 0) out['types'] = types;
+  if (agencies.length > 0) out['agencies'] = agencies;
+  const m = v['match'];
+  if (m !== null && m !== undefined) {
+    if (m !== 'all' && m !== 'any') {
+      throw new FilterValidationError("pager.match must be 'all' or 'any'.");
+    }
+    if (m === 'any') out['match'] = 'any';
+  }
   return out;
 }
 

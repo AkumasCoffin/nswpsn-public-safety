@@ -650,6 +650,12 @@
     .pager-capcodes label {
       display: block; font-size: var(--fs-1); color: var(--text-soft); margin-bottom: 0.25rem;
     }
+    .pager-filters { margin-top: 0.6rem; display: flex; flex-direction: column; gap: 0.35rem; }
+    .pager-filters label { margin: 0.35rem 0 0; }
+    .pager-filters .chip-row { gap: 0.3rem; }
+    .pager-type-search { max-width: 260px; font-size: var(--fs-1); padding: 0.35rem 0.55rem; }
+    .pager-filter-note, .pager-filter-summary { font-size: var(--fs-1); color: var(--text-soft); }
+    .pager-filter-summary { margin-top: 0.15rem; font-style: italic; }
 
     /* Forms */
     .form-select, .form-input, .form-textarea {
@@ -3152,8 +3158,183 @@ function _pagerCapcodes(preset) {
     patchPreset(preset.id, { pager_capcodes: v || null });
   });
   return el('div', { class: 'pager-capcodes' }, [
-    el('label', { for: ta.id }, 'Capcodes (comma-separated). Leave empty for every pager message.'),
+    el('label', { for: ta.id }, 'Capcodes (comma-separated). Leave empty for any capcode.'),
     ta,
+    _pagerTypeAgencyFilters(preset),
+  ]);
+}
+
+/* Incident type + agency filters for the pager, stored in filters.pager and
+ * read by discord-bot/pager_filters.py. Each set filter (capcodes above
+ * included) is one condition; `match` says whether a message needs all of
+ * them or any one. Chips save on click, like the capcode box saves on blur.
+ * Choices come from /api/dashboard/pager-filter-options: types seen in the
+ * pager archive lately, agencies from the archive and Pagermon's aliases. */
+let _pagerFilterOptionsPromise = null;
+function fetchPagerFilterOptions() {
+  if (_pagerFilterOptionsPromise) return _pagerFilterOptionsPromise;
+  _pagerFilterOptionsPromise = api('/api/dashboard/pager-filter-options')
+    .catch((err) => {
+      _pagerFilterOptionsPromise = null;
+      console.warn('[dash] pager filter options fetch failed:', err);
+      return { types: [], agencies: [] };
+    });
+  return _pagerFilterOptionsPromise;
+}
+
+const _PAGER_AGENCY_LABELS = {
+  NSWRFS: 'RFS', FRNSW: 'FRNSW', NSWAS: 'Ambulance', SES: 'SES', POLICE: 'Police', VRA: 'VRA',
+};
+const _PAGER_TYPE_CHIPS_SHOWN = 40;
+
+function _pagerFilterBlock(preset) {
+  const f = (preset && preset.filters && typeof preset.filters === 'object') ? preset.filters : {};
+  const pf = (f.pager && typeof f.pager === 'object') ? f.pager : {};
+  return {
+    types: Array.isArray(pf.types) ? pf.types.filter(v => typeof v === 'string' && v) : [],
+    agencies: Array.isArray(pf.agencies) ? pf.agencies.filter(v => typeof v === 'string' && v) : [],
+    match: pf.match === 'any' ? 'any' : 'all',
+  };
+}
+
+// The Filters card rebuilds `filters` from its own fields; carry the pager
+// block (edited here, not there) through its saves.
+function _keepPagerFilters(preset, filters) {
+  const cur = presetById(preset.id) || preset;
+  const f = cur && cur.filters;
+  if (f && typeof f === 'object' && f.pager && typeof f.pager === 'object') {
+    return { ...filters, pager: f.pager };
+  }
+  return filters;
+}
+
+function _pagerTypeAgencyFilters(preset) {
+  const sel = _pagerFilterBlock(preset);
+  const types = new Set(sel.types);
+  const agencies = new Set(sel.agencies);
+  let match = sel.match;
+  const typeKey = (v) => String(v).replace(/\s+/g, ' ').trim().toUpperCase();
+
+  const save = () => {
+    const cur = presetById(preset.id) || preset;
+    const base = (cur.filters && typeof cur.filters === 'object') ? { ...cur.filters } : {};
+    const block = {};
+    if (types.size) block.types = Array.from(types);
+    if (agencies.size) block.agencies = Array.from(agencies);
+    if (match === 'any') block.match = 'any';
+    if (Object.keys(block).length) base.pager = block; else delete base.pager;
+    patchPreset(preset.id, { filters: base });
+  };
+
+  const stop = (e) => e.stopPropagation();
+  const chip = (label, title, isOn, toggle) => {
+    const b = el('button', { type: 'button', class: 'chip' + (isOn() ? ' active' : ''), title }, label);
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggle();
+      b.classList.toggle('active', isOn());
+      refreshSummary();
+      save();
+    });
+    return b;
+  };
+
+  const summary = el('div', { class: 'pager-filter-summary' });
+  const refreshSummary = () => {
+    const capcodes = String((presetById(preset.id) || preset).pager_capcodes || '').split(',').filter(s => s.trim());
+    const n = (capcodes.length ? 1 : 0) + (types.size ? 1 : 0) + (agencies.size ? 1 : 0);
+    summary.textContent = n === 0
+      ? 'No filters: every pager message is posted.'
+      : n === 1
+        ? 'One filter set: only messages that match it are posted.'
+        : (match === 'any'
+          ? 'Posted when a message matches any one of the filters set.'
+          : 'Posted only when a message matches every filter set.');
+  };
+
+  // ---- match (and / or) ----
+  const matchAll = el('button', { type: 'button', class: 'chip' + (match === 'all' ? ' active' : '') }, 'All (and)');
+  const matchAny = el('button', { type: 'button', class: 'chip' + (match === 'any' ? ' active' : '') }, 'Any (or)');
+  const setMatch = (m) => (e) => {
+    e.stopPropagation();
+    if (match === m) return;
+    match = m;
+    matchAll.classList.toggle('active', m === 'all');
+    matchAny.classList.toggle('active', m === 'any');
+    refreshSummary();
+    save();
+  };
+  matchAll.addEventListener('click', setMatch('all'));
+  matchAny.addEventListener('click', setMatch('any'));
+
+  // ---- agencies ----
+  const agencyBox = el('div', { class: 'chip-row' }, el('span', { class: 'pager-filter-note' }, 'Loading agencies…'));
+  // ---- types ----
+  const typeSearch = el('input', {
+    type: 'search', class: 'form-input pager-type-search',
+    placeholder: 'Search incident types', 'aria-label': 'Search incident types',
+    onclick: stop,
+  });
+  const typeBox = el('div', { class: 'chip-row' }, el('span', { class: 'pager-filter-note' }, 'Loading incident types…'));
+
+  fetchPagerFilterOptions().then((opts) => {
+    // Agencies: offered ones, then any saved one no longer offered.
+    agencyBox.innerHTML = '';
+    const offered = (opts.agencies || []).map(o => o.value);
+    for (const a of agencies) if (!offered.includes(a)) offered.push(a);
+    if (!offered.length) agencyBox.appendChild(el('span', { class: 'pager-filter-note' }, 'No agencies recorded yet.'));
+    for (const a of offered) {
+      agencyBox.appendChild(chip(_PAGER_AGENCY_LABELS[a] || a, a, () => agencies.has(a), () => {
+        if (agencies.has(a)) agencies.delete(a); else agencies.add(a);
+      }));
+    }
+
+    // Types: saved picks first (even if not seen lately), then most common.
+    const all = [];
+    const seen = new Set();
+    for (const t of types) { seen.add(typeKey(t)); all.push({ value: t, count: 0 }); }
+    for (const o of (opts.types || [])) {
+      if (seen.has(typeKey(o.value))) continue;
+      seen.add(typeKey(o.value));
+      all.push(o);
+    }
+    const isPicked = (v) => Array.from(types).some(t => typeKey(t) === typeKey(v));
+    const drawTypes = () => {
+      typeBox.innerHTML = '';
+      const q = typeSearch.value.trim().toUpperCase();
+      const shown = all.filter(o => isPicked(o.value) || !q || typeKey(o.value).includes(q));
+      const limited = q ? shown : shown.slice(0, Math.max(_PAGER_TYPE_CHIPS_SHOWN, types.size));
+      if (!limited.length) {
+        typeBox.appendChild(el('span', { class: 'pager-filter-note' },
+          all.length ? 'No incident type matches that search.' : 'No incident types recorded yet.'));
+      }
+      for (const o of limited) {
+        typeBox.appendChild(chip(o.value, o.count ? `${o.count} messages in the last 14 days` : o.value,
+          () => isPicked(o.value),
+          () => {
+            const hit = Array.from(types).find(t => typeKey(t) === typeKey(o.value));
+            if (hit) types.delete(hit); else types.add(o.value);
+          }));
+      }
+      if (!q && shown.length > limited.length) {
+        typeBox.appendChild(el('span', { class: 'pager-filter-note' },
+          `${shown.length - limited.length} more: search to find them.`));
+      }
+    };
+    typeSearch.addEventListener('input', drawTypes);
+    drawTypes();
+  });
+
+  refreshSummary();
+  return el('div', { class: 'pager-filters', onclick: stop }, [
+    el('label', {}, 'Agency (from the capcode\'s agency in Pagermon). None picked means any agency.'),
+    agencyBox,
+    el('label', {}, 'Incident type. None picked means any type. Stop messages have the type STOP MESSAGE.'),
+    typeSearch,
+    typeBox,
+    el('label', {}, 'With more than one filter set, post a message when it matches:'),
+    el('div', { class: 'chip-row' }, [matchAll, matchAny]),
+    summary,
   ]);
 }
 
@@ -4253,7 +4434,7 @@ function renderFiltersCard(preset) {
       if (problem) { uiAlert(problem, {title:'Filters not saved'}); return; }
       saveBtn.disabled = true;
       try {
-        await patchPreset(preset.id, { filters: payload });
+        await patchPreset(preset.id, { filters: _keepPagerFilters(preset, payload) });
       } finally {
         saveBtn.disabled = false;
       }
@@ -4282,7 +4463,9 @@ function renderFiltersCard(preset) {
       for (const chip of stateChips) chip.classList.remove('active');
       stateSummary.textContent = 'all states';
       geofilterMap.set(null);
-      await patchPreset(preset.id, { filters: {} });
+      // The pager's type / agency filters live in the Pager source row and
+      // are not part of this card, so a reset leaves them alone.
+      await patchPreset(preset.id, { filters: _keepPagerFilters(preset, {}) });
     },
   }, [el('i', { class: 'fa-solid fa-rotate-left' }), ' Reset filters']);
 

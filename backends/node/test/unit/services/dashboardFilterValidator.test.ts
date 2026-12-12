@@ -316,3 +316,34 @@ describe('validateFilters: composition', () => {
     });
   });
 });
+
+describe('validateFilters: pager', () => {
+  it('stores types as entered, agencies as service codes, de-duplicated', () => {
+    expect(
+      validateFilters({
+        pager: { types: [' MVA ', 'Bush  Fire', 'mva'], agencies: ['RFS', 'NSWRFS', 'State Emergency Service'] },
+      }),
+    ).toEqual({ pager: { types: ['MVA', 'Bush Fire'], agencies: ['NSWRFS', 'SES'] } });
+  });
+
+  it("keeps match 'any' and drops the default 'all'", () => {
+    expect(validateFilters({ pager: { agencies: ['SES'], match: 'any' } })).toEqual({
+      pager: { agencies: ['SES'], match: 'any' },
+    });
+    expect(validateFilters({ pager: { types: ['MVA'], match: 'all' } })).toEqual({
+      pager: { types: ['MVA'] },
+    });
+  });
+
+  it('drops an empty pager block', () => {
+    expect(validateFilters({ pager: { types: [], agencies: [' '] } })).toEqual({});
+  });
+
+  it('rejects bad shapes', () => {
+    expect(() => validateFilters({ pager: [] })).toThrow(/pager must be an object/);
+    expect(() => validateFilters({ pager: { capcodes: ['1'] } })).toThrow(/unknown pager filter keys/);
+    expect(() => validateFilters({ pager: { types: 'MVA' } })).toThrow(/pager.types must be a list/);
+    expect(() => validateFilters({ pager: { agencies: [1] } })).toThrow(/each entry must be a string/);
+    expect(() => validateFilters({ pager: { match: 'or' } })).toThrow(/pager.match/);
+  });
+});

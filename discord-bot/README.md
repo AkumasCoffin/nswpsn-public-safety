@@ -10,7 +10,7 @@ A Discord bot that provides real-time alerts for NSW emergency services, BOM war
 - ⛈️ **BOM Warnings** - Weather warnings (severe weather, marine, and general)
 - 🚗 **Traffic Alerts** - Incidents, roadwork, floods, fires, and major events
 - ⚡ **Power Outages** - Endeavour Energy, Ausgrid and Essential Energy (NSW), AusNet, CitiPower, Powercor and Jemena (Victoria), SA Power Networks and Western Power outages
-- 📟 **Pager Feed** - Real-time pager messages with capcode filtering
+- 📟 **Pager Feed** - Real-time pager messages, filtered by capcode, incident type and/or agency
 
 ## Commands
 
@@ -22,7 +22,7 @@ A Discord bot that provides real-time alerts for NSW emergency services, BOM war
 | `/alert <channel> [type] [role]` | Set up alerts for a channel (leave type empty for ALL) |
 | `/alert-remove <channel> [type]` | Remove alert subscriptions (leave type empty for ALL) |
 | `/alert-list` | List all alert subscriptions for this server |
-| `/pager <channel> [capcodes] [role]` | Set up pager alerts |
+| `/pager <channel> [capcodes] [types] [agencies] [match] [role]` | Set up pager alerts and their filters |
 | `/pager-remove <channel>` | Remove pager subscription |
 
 ### Info Commands
@@ -141,18 +141,27 @@ _Generated from `shared/alert-catalog.json` by `gen_readme_alert_types.py` — d
 
 <!-- END GENERATED ALERT TYPES -->
 
-## Pager Capcodes
+## Pager Filters
 
-When setting up pager alerts, you can optionally filter by capcode. Common capcode prefixes:
+A pager subscription can be narrowed three ways. Each filter you set is one
+condition; filters you leave empty don't count.
 
-- `SN` - Shoalhaven
-- `SH` - Southern Highlands  
-- `IS` - Illawarra South
-- `IW` - Illawarra West
+| Filter | `/pager` option | Matches on |
+|--------|-----------------|------------|
+| Capcode | `capcodes` | The pager address, e.g. `SNSTGEO`. Common prefixes: `SN` Shoalhaven, `SH` Southern Highlands, `IS` Illawarra South, `IW` Illawarra West |
+| Incident type | `types` | The parsed incident type, e.g. `MVA`, `Bush Fire`, `AFA` (same as the map and logs). Not case-sensitive. Stop messages have the type `STOP MESSAGE` |
+| Agency | `agencies` | The capcode's agency from Pagermon: `NSWRFS`, `FRNSW`, `NSWAS`, `SES`, `POLICE`, `VRA` (`RFS`, `Ambulance` and similar are accepted) |
 
-Example: `/pager #alerts SNSTGEO,SNHUSKI,SNBAWPO @FireAlerts`
+`match` decides how two or more filters combine: **All** (the default) posts a
+message only when it passes every filter set, **Any** posts it when it passes
+one. With no filters set, every pager message is posted.
 
-Leave capcodes empty to receive ALL pager messages.
+Options you leave out of `/pager` keep their current value; pass `none` to
+clear one. The web dashboard edits the same filters under the Pager source.
+
+Filters are stored on the preset: capcodes in `pager_capcodes`, type, agency
+and match in `filters.pager` (`{"types": [...], "agencies": [...], "match":
+"any"}`). Matching is in `pager_filters.py`; tests in `test_pager_filters.py`.
 
 ## Example Usage
 
@@ -168,6 +177,15 @@ Leave capcodes empty to receive ALL pager messages.
 
 # Set up all pager messages (no filter)
 /pager #all-pager
+
+# Only MVAs and structure fires paged to RFS or SES capcodes
+/pager #pager-mva types:MVA, Structure Fire agencies:NSWRFS, SES
+
+# Your brigade's pages, or any MVA anywhere
+/pager #pager-feed capcodes:SNSTGEO types:MVA match:Any (or)
+
+# Clear the type filter, keep the rest
+/pager #pager-mva types:none
 ```
 
 ## Data Sources

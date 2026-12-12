@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
 from urllib.parse import quote
 import alert_catalog
+from pager_filters import describe_pager_filters
 
 # Base URL for the map
 MAP_BASE_URL = "https://ausaware.forcequit.xyz"
@@ -1135,20 +1136,7 @@ class EmbedBuilder:
                 if preset.get('pager_enabled'):
                     if alert_types:
                         lines.append("")  # spacer line before pager block
-                    raw_capcodes = preset.get('pager_capcodes')
-                    if isinstance(raw_capcodes, list):
-                        capcode_list = [str(c).strip() for c in raw_capcodes if str(c).strip()]
-                    elif raw_capcodes:
-                        capcode_list = [c.strip() for c in str(raw_capcodes).split(',') if c.strip()]
-                    else:
-                        capcode_list = []
-                    if capcode_list:
-                        shown = ', '.join(f'`{c}`' for c in capcode_list[:6])
-                        if len(capcode_list) > 6:
-                            shown += f' _+{len(capcode_list) - 6} more_'
-                        capcode_desc = f"capcodes: {shown}"
-                    else:
-                        capcode_desc = "all messages"
+                    capcode_desc = describe_pager_filters(preset)
                     overrides = preset.get('type_overrides') or {}
                     pg_ov = overrides.get('__pager__') if isinstance(overrides, dict) else None
                     if isinstance(pg_ov, dict):

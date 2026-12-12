@@ -23,6 +23,7 @@ import { formatSydneyNaive } from '../lib/sydneyTime.js';
 import { learnAliasesFromMessages } from '../services/capcodeAliasSync.js';
 import { capcodeAliases, normalizeCapcode } from '../api/node-data.js';
 import { inAuBbox } from './adsb.js';
+import { normaliseAgency } from '../lib/pagerAgency.js';
 
 export interface PagerMessage {
   id: number | string;
@@ -219,19 +220,6 @@ export function parsePagerAddress(message: string): string {
   let addrIdx = typeIdx + 1; // skip the type
   if (CALL_CLASS_RE.test(parts[addrIdx] ?? '')) addrIdx += 1; // skip call class
   return parts.slice(addrIdx).join(' - ').trim();
-}
-
-/** Normalise a free-form agency string to a canonical NSW service code. */
-function normaliseAgency(a: string): string {
-  const s = (a || '').trim();
-  if (!s) return '';
-  const u = s.toUpperCase();
-  if (/RFS|RURAL FIRE/.test(u)) return 'NSWRFS';
-  if (/FRNSW|FIRE\s*(?:&|AND)?\s*RESCUE|^FIRE$/.test(u)) return 'FRNSW';
-  if (/AMBUL|NSWAS|PARAMED/.test(u)) return 'NSWAS';
-  if (/\bSES\b|STATE EMERGENCY/.test(u)) return 'SES';
-  if (/POLICE|NSWPF/.test(u)) return 'POLICE';
-  return s;
 }
 
 /** Infer the responding agency from the body's format when Pagermon hasn't

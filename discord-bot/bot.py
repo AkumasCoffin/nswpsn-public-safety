@@ -37,6 +37,10 @@ from embeds import (
     set_feedback_board_status, build_feedback_status_embed,
 )
 import alert_catalog
+from pager_filters import (
+    pager_message_matches, describe_pager_filters, build_pager_filters,
+    get_pager_filters, split_list,
+)
 
 # Configure logging
 LOG_LEVEL = os.getenv('LOG_LEVEL', 'INFO').upper()
@@ -677,6 +681,10 @@ def _default_preset_clear_pager(db, guild_id: int, channel_id: int) -> bool:
         db.delete_preset(preset['id'])
         return True
     db.update_preset(preset['id'], pager_enabled=False, pager_capcodes=None)
+    # The type / agency filters go with the capcodes so a later /pager
+    # starts clean, the same as the capcode list.
+    if get_pager_filters(preset)['types'] or get_pager_filters(preset)['agencies']:
+        db.set_preset_pager_filters(preset['id'], {})
     return True
 
 
@@ -2956,7 +2964,7 @@ class NSWPSNBot(commands.Bot):
                 )
             return channel_mute_cache[key]
 
-        # Pre-resolve effective state + normalised capcode list per preset so
+        # Pre-resolve effective state per preset so
         # we only pay the cost once across the whole pager batch.
         preset_plans = []
         for preset in presets:
@@ -2976,14 +2984,7 @@ class NSWPSNBot(commands.Bot):
             )
             if not effective['enabled']:
                 continue
-            raw_capcodes = preset.get('pager_capcodes')
-            if isinstance(raw_capcodes, list):
-                capcode_list = [str(c).strip().upper() for c in raw_capcodes if str(c).strip()]
-            elif raw_capcodes:
-                capcode_list = [c.strip().upper() for c in str(raw_capcodes).split(',') if c.strip()]
-            else:
-                capcode_list = []
-            preset_plans.append((preset, effective, capcode_list))
+            preset_plans.append((preset, effective))
 
         # channel_id -> {'containers': [...], 'role_ids_set': set(), 'any_preset_id': ..., 'msg_hashes': [...]}
         buckets: Dict[int, Dict[str, Any]] = {}
@@ -2995,11 +2996,10 @@ class NSWPSNBot(commands.Bot):
         bucketed: set = set()
 
         for msg in new_messages:
-            capcode = str(msg.get('capcode', '')).strip().upper()
-
-            for preset, effective, capcode_list in preset_plans:
-                # Empty list = match all capcodes (preserves existing semantics).
-                if capcode_list and capcode not in capcode_list:
+            for preset, effective in preset_plans:
+                # Capcode / incident type / agency, combined all-or-any per
+                # the preset (pager_filters.py). Nothing set = every message.
+                if not pager_message_matches(preset, msg):
                     continue
                 # Per-preset filter gate (keyword-only for pager — geo/severity
                 # are typically absent so those filters short-circuit cleanly).
@@ -3491,14 +3491,24 @@ async def alert_list_command(interaction: discord.Interaction):
 @bot.tree.command(name="pager", description="Set up pager message alerts for a channel")
 @app_commands.describe(
     channel="The channel to send pager messages to",
-    capcodes="Comma-separated list of capcodes to filter (leave empty for all messages)",
+    capcodes="Comma-separated capcodes, e.g. SNSTGEO, 1234567 (\"none\" clears)",
+    types="Comma-separated incident types, e.g. MVA, Bush Fire (\"none\" clears)",
+    agencies="Comma-separated agencies, e.g. NSWRFS, SES, NSWAS (\"none\" clears)",
+    match="With more than one filter: All = every filter must match, Any = one is enough",
     role="Optional role to ping when messages are received"
 )
+@app_commands.choices(match=[
+    app_commands.Choice(name="All filters (and)", value="all"),
+    app_commands.Choice(name="Any filter (or)", value="any"),
+])
 @app_commands.default_permissions(manage_channels=True)
 async def pager_command(
     interaction: discord.Interaction,
     channel: discord.TextChannel,
     capcodes: str = None,
+    types: str = None,
+    agencies: str = None,
+    match: app_commands.Choice[str] = None,
     role: discord.Role = None
 ):
     """Set up pager message alerts for a channel"""
@@ -3509,23 +3519,37 @@ async def pager_command(
 
         # Normalize capcodes
         capcode_list = None
-        if capcodes:
+        if capcodes and capcodes.strip().lower() == 'none':
+            capcode_list = ''  # written as empty: no capcode filter
+        elif capcodes:
             capcode_list = ','.join([c.strip().upper() for c in capcodes.split(',') if c.strip()])
 
         def _sync_work():
             preset = _default_preset_for(bot.db, guild_id, channel.id)
             already_pager = bool(preset and preset.get('pager_enabled'))
             roles_arg = [role_id] if role_id else None
-            _default_preset_upsert(
+            updated = _default_preset_upsert(
                 bot.db, guild_id, channel.id,
                 pager_enabled=True,
                 pager_capcodes=capcode_list,
                 role_ids=roles_arg,
             )
-            return already_pager
+            # Type / agency / match: an option left out keeps what the preset
+            # has; "none" clears that list.
+            if updated and (types is not None or agencies is not None or match is not None):
+                cur = get_pager_filters(updated)
+                new_types = cur['types'] if types is None else (
+                    [] if types.strip().lower() == 'none' else split_list(types))
+                new_agencies = cur['agencies'] if agencies is None else (
+                    [] if agencies.strip().lower() == 'none' else split_list(agencies))
+                new_match = cur['match'] if match is None else match.value
+                bot.db.set_preset_pager_filters(
+                    updated['id'], build_pager_filters(new_types, new_agencies, new_match))
+                updated = bot.db.get_preset(updated['id'])
+            return already_pager, updated
 
         loop = asyncio.get_event_loop()
-        was_existing = await loop.run_in_executor(None, _sync_work)
+        was_existing, updated_preset = await loop.run_in_executor(None, _sync_work)
 
         if was_existing:
             embed = discord.Embed(
@@ -3540,15 +3564,11 @@ async def pager_command(
                 color=0x00ff00
             )
 
-        if capcode_list:
-            codes = capcode_list.split(',')
-            embed.add_field(
-                name="Capcodes",
-                value=f"`{', '.join(codes[:10])}`" + (f" and {len(codes)-10} more" if len(codes) > 10 else ""),
-                inline=True
-            )
-        else:
-            embed.add_field(name="Filter", value="All messages", inline=True)
+        embed.add_field(
+            name="Filter",
+            value=describe_pager_filters(updated_preset or {}, limit=10)[:1000],
+            inline=False
+        )
 
         if role:
             embed.add_field(name="Ping Role", value=role.mention, inline=True)
@@ -4044,13 +4064,9 @@ def _format_pager_config_for_channel(guild_id: int, channel_id: int) -> str:
         'enabled_ping': 1 if eff['enabled_ping'] else 0,
     }
 
-    capcodes = preset.get('pager_capcodes')
-    if isinstance(capcodes, list):
-        capcodes_txt = ", ".join(capcodes)
-    elif isinstance(capcodes, str) and capcodes.strip():
-        capcodes_txt = capcodes.strip()
-    else:
-        capcodes_txt = "All capcodes"
+    capcodes_txt = describe_pager_filters(preset)
+    if capcodes_txt == 'all messages':
+        capcodes_txt = "All messages"
 
     roles = _format_role_mentions(cfg_view)
     role_txt = f" · {roles}" if roles else ""
