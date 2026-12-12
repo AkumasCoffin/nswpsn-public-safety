@@ -590,7 +590,11 @@
   function renderPager() {
     const pr = problem(['pager'], 'pager messages');
     if (pr.block) return set('pager', ['pager'], pr.html);
-    const items = feats('pager').map((f) => {
+    // FRNSW pages are placed at the station that turned out, not the job, so
+    // they are counted on their own rather than as located messages.
+    const all = feats('pager');
+    const stationPages = all.filter((f) => (f.properties || {}).location === 'station').length;
+    const items = all.filter((f) => (f.properties || {}).location !== 'station').map((f) => {
       const p = f.properties || {};
       return { type: tidy(p.type), stop: p.is_stop === true, time: toMs(p.timestamp) || toMs(p.fetched_at) };
     });
@@ -611,12 +615,12 @@
     const last = items.reduce((m, x) => Math.max(m, x.time || 0), 0);
     const chips = Object.entries(types).sort((a, b) => b[1] - a[1]).slice(0, 8);
     const html = pr.html
-      + figs([[items.length, 'located messages, last 3 hours'], last ? [ago(last), 'most recent'] : null])
+      + figs([[items.length, 'located messages, last 3 hours'], last ? [ago(last), 'most recent'] : null, stationPages ? [stationPages, 'FRNSW station pages'] : null])
       + (items.length
         ? columns('Messages per quarter hour', slots, ticks)
           + `<h3 class="lv-sub">By type</h3><p class="lv-chips">${chips.map(([label, n]) => `<span><b class="lv-num">${num(n)}</b>${esc(label)}</span>`).join('')}</p>`
         : '<p class="lv-empty">No located pager messages in the last three hours.</p>')
-      + '<p class="lv-note">Counts only the messages that could be placed on the map. The messages themselves are on the <a href="map">map</a> and in the <a href="logs">logs</a>.</p>';
+      + '<p class="lv-note">Counts only the messages that could be placed on the map at their incident; FRNSW pages, pinned at the station that turned out, are counted separately. The messages themselves are on the <a href="map">map</a> and in the <a href="logs">logs</a>.</p>';
     set('pager', ['pager'], html);
   }
 

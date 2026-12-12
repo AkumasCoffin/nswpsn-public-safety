@@ -19,6 +19,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [Unreleased] — FRNSW pages on the map, at their station
+
+### Added
+- **backend:** `assets/frnsw-stations.json`: all 335 FRNSW stations (number,
+  zone, roster, capcode, Pagermon address, GPS, address) from the public FRNSW
+  station index, read by `services/frnswStations.ts`.
+- **backend:** FRNSW `FRINC` pages, which carry no coordinates, are placed at
+  the station that turned out (`TURNOUT: N`, else the paged capcode's station).
+  Pager messages and `/api/pager/hits` / `/api/v1/pager/hits` features gain
+  `location` (`incident` | `station`) and `station` (`number`, `name`, `zone`,
+  `via`). Coordless FRNSW rows archived earlier are resolved at read time.
+- **map:** FRNSW station pages draw as a red station icon, one pin per
+  station, never merged onto an incident pin; the tooltip and details panel
+  say the pin is the station, not the incident location.
+- **discord-bot:** FRNSW pages are posted; the card names the station and
+  says the location is the station's (`test_pager_station_card.py`).
+
+### Changed
+- **backend:** pager parser reads the CAD call classes `STRUCTURE FIRE`,
+  `VEHICLE FIRE`, `VESSEL FIRE`, `ASSIST AMBOS`, `AGENCY ASSIST`,
+  `STORM DAMAGE` and `MVA`, which were folded into the address (about 3,000 of
+  22,297 pages in a Sep-Dec 2026 sample); parses SES rescue callouts
+  (`GLR`/`VR`/`RCR` ... `at <address>.`) for type and address; reads the
+  location of `Stop Message // <location>` notices.
+
 ## [Unreleased] — Pager incident type and agency filters
 
 ### Added

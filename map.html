@@ -1825,6 +1825,11 @@
         box-shadow: 0 0 6px 0 rgba(34, 197, 94, 0);
       }
     }
+    /* FRNSW station pages pulse red, not green, to match their icon. */
+    .pager-pin-dot.pager-station-pulse {
+      animation: pulse-red 1.8s infinite;
+    }
+
     /* Selection indicator for clicked pins - doesn't interfere with pulse */
     .pager-pin-dot.pin-selected {
       outline: 3px solid #fff !important;
@@ -6194,7 +6199,11 @@ function initPagerHoursFromStorage() {
           is_stop: f.properties.is_stop === true,
           incident_time: f.properties.incident_time,
           lat: f.properties.lat,
-          lon: f.properties.lon
+          lon: f.properties.lon,
+          // 'station' = an FRNSW page placed at the station that turned out
+          // (the page names no incident location); 'incident' otherwise.
+          location: f.properties.location === 'station' ? 'station' : 'incident',
+          station: f.properties.station || null
         }));
         _pagerHitsLast = { hours: pagerHours, hits: pagerHitsRaw };
       } catch (e) {
@@ -6217,7 +6226,25 @@ function initPagerHoursFromStorage() {
       const processedHitIds = new Set();
       const incidentGroups = new Map();
 
+      // FRNSW station pages: one pin per station, never merged with an
+      // incident (their position is the station, not the job). An incident
+      // that turned out several stations shows a pin at each of them.
+      const stationClusters = new Map();
       pagerHitsRaw.forEach(hit => {
+        if (hit.location !== 'station') return;
+        const hLat = Number(hit.lat);
+        const hLon = Number(hit.lon);
+        if (!Number.isFinite(hLat) || !Number.isFinite(hLon)) return;
+        const key = (hit.station && hit.station.number) ? hit.station.number : `${hLat},${hLon}`;
+        if (!stationClusters.has(key)) {
+          stationClusters.set(key, { lat: hLat, lng: hLon, hits: [], station: hit.station || null, isStation: true });
+        }
+        stationClusters.get(key).hits.push(hit);
+        processedHitIds.add(hit.id);
+      });
+
+      pagerHitsRaw.forEach(hit => {
+        if (hit.location === 'station') return;
         const key = (hit.incident_id || "").trim();
         if (!key) return;
         if (!incidentGroups.has(key)) {
@@ -6289,6 +6316,8 @@ function initPagerHoursFromStorage() {
         targetCluster.hits.push(hit);
       });
 
+      stationClusters.forEach(c => pagerClusters.push(c));
+
       pagerClusters.forEach(cluster => {
         const aliasSet = new Set();
         const agencySet = new Set();
@@ -6321,6 +6350,34 @@ function initPagerHoursFromStorage() {
         const title = roadTitle ||
           (aliases.length ? aliases.join(', ') :
             (latestHit && (latestHit.alias || latestHit.capcode)) || 'Pager message');
+
+        if (cluster.isStation) {
+          // Station pin: titled by the station, never merged onto an incident.
+          const stn = cluster.station;
+          const latestType = (latestHit && latestHit.type) ? latestHit.type : '';
+          unifiedIncidents.push({
+            id: `pager-station-${stn ? stn.number : `${cluster.lat}-${cluster.lng}`}`,
+            source: 'pager',
+            title: stn ? `${stn.name}${latestType ? ' · ' + latestType : ''}` : title,
+            rawDetails: {
+              clusterAliases: aliases,
+              clusterAgencies: agenciesList,
+              hits: cluster.hits,
+              // The newest page's incident: keys the editor stub (units,
+              // photos, log) to the job, not to the station's fixed position,
+              // so one turnout's notes don't follow the station to the next.
+              incidentId: (latestHit && latestHit.incident_id) || null,
+              isStation: true,
+              station: stn
+            },
+            typeDisplay: 'FRNSW station page',
+            typesList: ['Pager'],
+            agenciesList: ['Pager'],
+            lat: cluster.lat,
+            lng: cluster.lng
+          });
+          return;
+        }
 
         // Try to merge pager clusters onto existing incident pins at (roughly) the same location.
         // This way, if a pager hit shares coordinates with a user or RFS incident, they appear as one
@@ -6699,7 +6756,24 @@ function initPagerHoursFromStorage() {
           const pagerHits = item.rawDetails?.hits || [];
           const hasRecentHit = pagerHits.some(hit => isWithinMinutes(hit.incident_time, 30));
           const pagerPulseClass = hasRecentHit ? 'pager-pulse' : '';
-          const iconHtml = `
+          // FRNSW station pages get a station icon (red, upright) so they never
+          // read as an incident location like the green diamond does.
+          const iconHtml = item.rawDetails?.isStation ? `
+            <div class="pager-pin-dot pager-station-pin ${hasRecentHit ? 'pager-station-pulse' : ''}"
+                 title="FRNSW station (not the incident location)"
+                 style="
+                   width:20px;
+                   height:20px;
+                   border-radius:5px;
+                   border:2px solid #fca5a5;
+                   background:#dc2626;
+                   box-shadow:0 0 6px rgba(220,38,38,0.6);
+                   display:flex;
+                   align-items:center;
+                   justify-content:center;
+                 ">
+              <i class="fa-solid fa-building-flag" style="color:#fff; font-size:10px;"></i>
+            </div>` : `
             <div class="pager-pin-dot ${pagerPulseClass}" 
                  style="
                    width:18px;
@@ -7471,10 +7545,13 @@ function initPagerHoursFromStorage() {
         if (c) c.innerHTML = '';
         return NSWPSNEditorHooks.openPager(item);
       }
-      const body = _openIncidentInfoPanel('fa-pager', '#22c55e', 'Pager hits',
-        hits ? hits + ' call' + (hits === 1 ? '' : 's') : '');
+      const body = raw.isStation
+        ? _openIncidentInfoPanel('fa-building-flag', '#f87171', 'FRNSW station pages',
+            hits ? hits + ' page' + (hits === 1 ? '' : 's') : '')
+        : _openIncidentInfoPanel('fa-pager', '#22c55e', 'Pager hits',
+            hits ? hits + ' call' + (hits === 1 ? '' : 's') : '');
       if (!body) return;
-      body.innerHTML = renderPagerDetailsHtml(raw);
+      body.innerHTML = (raw.isStation ? pagerStationNoteHtml(raw.station) : '') + renderPagerDetailsHtml(raw);
       // Attached units (read-only) — same deterministic stub id the
       // editor's pager view saves to (keep the key derivation in sync
       // with map-editor-module showPagerClusterEditor).
@@ -7580,6 +7657,17 @@ function initPagerHoursFromStorage() {
     }
 
     // Standalone pager tooltip (for pure pager pins / clusters)
+    // FRNSW pages page a fire station and carry no incident location: the pin
+    // sits on the station that turned out. Say so wherever the pin is shown.
+    function pagerStationNoteHtml(station) {
+      const name = station && station.name ? escapeHtml(station.name) : 'the FRNSW station';
+      const zone = station && station.zone ? ` (${escapeHtml(station.zone)})` : '';
+      return `<div style="background:rgba(220,38,38,0.12); border:1px solid rgba(220,38,38,0.45); color:#fecaca; border-radius:6px; padding:6px 8px; margin-bottom:8px; font-size:11px; line-height:1.35;">`
+        + `<i class="fa-solid fa-building-flag" style="margin-right:5px; color:#f87171;"></i>`
+        + `Pinned at ${name}${zone}, the station that turned out. This is not the incident location.`
+        + `</div>`;
+    }
+
     function buildStandalonePagerTooltip(rawDetails) {
       const hits = (rawDetails && rawDetails.hits) ? rawDetails.hits : [];
       if (!hits.length) return '';
@@ -7622,10 +7710,14 @@ function initPagerHoursFromStorage() {
         /\bstop\s*(?:message|msg)\b|\bstand\s*down\b|\bnnta\b/i.test(h.message || '')));
       let html = `<div style="max-width:320px; font-family:'Inter', system-ui, -apple-system, sans-serif; line-height:1.4;">`;
 
+      if (rawDetails && rawDetails.isStation) {
+        html += pagerStationNoteHtml(rawDetails.station);
+      }
+
       // Compact header row
       html += `<div style="display:flex; align-items:center; gap:6px; margin-bottom:8px; flex-wrap:wrap;">`;
       html += `<span style="color:#22c55e; font-size:13px; font-weight:600;"><i class="fa-solid fa-pager" style="margin-right:4px;"></i>PSN Pager</span>`;
-      html += `<span style="background:#f97316; color:#fff; font-size:9px; padding:2px 6px; border-radius:3px; font-weight:600; text-transform:uppercase; letter-spacing:0.3px;">${escapeHtml(firstParsed.typeDisplay || 'Incident')}</span>`;
+      html += `<span style="background:#f97316; color:#fff; font-size:9px; padding:2px 6px; border-radius:3px; font-weight:600; text-transform:uppercase; letter-spacing:0.3px;">${escapeHtml(firstParsed.typeDisplay || (hits[0] && hits[0].type) || 'Incident')}</span>`;
       if (hitCount > 1) {
         html += `<span style="background:#22c55e; color:#fff; font-size:9px; padding:2px 6px; border-radius:3px; font-weight:600;">${hitCount} hits</span>`;
       }

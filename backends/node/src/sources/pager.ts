@@ -24,6 +24,7 @@ import { learnAliasesFromMessages } from '../services/capcodeAliasSync.js';
 import { capcodeAliases, normalizeCapcode } from '../api/node-data.js';
 import { inAuBbox } from './adsb.js';
 import { normaliseAgency } from '../lib/pagerAgency.js';
+import { frnswStationForPage } from '../services/frnswStations.js';
 
 export interface PagerMessage {
   id: number | string;
@@ -43,10 +44,17 @@ export interface PagerMessage {
   /** True when this page is a Stop Message / Stand Down / NNTA. Flag only —
    *  the incident keeps its pin (per the product decision). */
   is_stop: boolean;
-  /** null when the incident has no coordinates (e.g. FRNSW FRINC turnouts).
-   *  Coordless messages are archived (logs page) but never mapped. */
+  /** null when the page has no position at all. Coordless messages are
+   *  archived (logs page) but never mapped. */
   lat: number | null;
   lon: number | null;
+  /** What lat/lon are: 'incident' (coords in the body, or inherited from
+   *  another page of the same incident) or 'station' (an FRNSW page, placed at
+   *  the station that turned out — NOT where the incident is). null when there
+   *  is no position. */
+  location: 'incident' | 'station' | null;
+  /** The FRNSW station a 'station' location points at; null otherwise. */
+  station: PagerStation | null;
   /** Naive Sydney-local datetime string (YYYY-MM-DDTHH:mm:ss) built
    *  from upstream `timestamp` (unix seconds). Matches python's
    *  `datetime.fromtimestamp(ts).isoformat()` output exactly. */
@@ -54,6 +62,36 @@ export interface PagerMessage {
   /** Original upstream unix timestamp; preserved so the route handler
    *  can apply `?hours=` filtering without re-parsing the ISO string. */
   timestamp: number | null;
+}
+
+export interface PagerStation {
+  number: string; // "088"
+  name: string; // "Campbelltown Fire Station"
+  zone: string; // "MS3"
+  /** 'turnout' = the TURNOUT number in the body; 'capcode' = the paged group. */
+  via: 'turnout' | 'capcode';
+}
+
+/** Station position for an FRNSW page, or null when it isn't one / is unknown. */
+export function pagerStationLocation(
+  message: string,
+  capcode: string,
+  agency: string,
+): { lat: number; lon: number; station: PagerStation } | null {
+  if (agency !== 'FRNSW') return null;
+  // Only a turnout puts a station on the move. Test pages, recalls and other
+  // admin traffic on a station's capcode must not read as "turned out".
+  if (!/\bFRINC\b|\bTURNOUT:/i.test(message || '')) return null;
+  if (STOP_RE.test(message || '')) return null;
+  const loc = frnswStationForPage(message, capcode);
+  if (!loc) return null;
+  const s = loc.station;
+  if (!inAuBbox(s.lat, s.lng)) return null;
+  return {
+    lat: s.lat,
+    lon: s.lng,
+    station: { number: s.station, name: s.name, zone: s.zone, via: loc.via },
+  };
 }
 
 export interface PagerSnapshot {
@@ -134,8 +172,11 @@ const STOP_RE =
   /\bstop\s*(?:message|msg)\b|\bstand\s*down\b|\bnnta\b|\bno need to attend\b/i;
 
 /** Call-class tokens that can follow the incident TYPE in a detail line. */
+// The second group is the CAD call classes seen in the live feed (Sep-Dec 2026
+// sample of 22k pages) that don't end in CALL: without them the class was
+// folded into the address (`STRUCTURE FIRE - 21 MATTHEWS PDE,...`).
 const CALL_CLASS_RE =
-  /^(FIRECALL|INCIDENT CALL|CFR CALL|STRUCTURE CALL|MEDICAL|RESCUE|[A-Z]{2,}(?: [A-Z]{2,})? CALL)$/i;
+  /^(FIRECALL|INCIDENT CALL|CFR CALL|STRUCTURE CALL|MEDICAL|RESCUE|[A-Z]{2,}(?: [A-Z]{2,})? CALL|STRUCTURE FIRE|VEHICLE FIRE|VESSEL FIRE|ASSIST AMBOS|AGENCY ASSIST|STORM DAMAGE|MVA)$/i;
 
 /** Strip a leading `DD Month YYYY HH:MM:SS` / `HH:MM:SS` timestamp from a
  *  pager body. Newer CAD lines embed the full dispatch date ahead of the
@@ -193,6 +234,40 @@ function locateBody(message: string): { parts: string[]; typeIdx: number } {
   return { parts, typeIdx };
 }
 
+// SES rescue callouts are free text, not the CAD ` - ` layout:
+//   SEZKMA GLR at 79 LYNDHURST DRIVE, BOMADERRY, NSW. CAVALIER PDE MEDICAL GAIN ACCESS. 0055-6275 Call SOC ...
+//   *TRN* - WOL VR at ENDEAVOUR DRIVE, WOLLONGONG, NSW. MALE FELL FROM CLIFF ...
+//   General SEZKMA 0055-6414 NSWPF (ref ...) require assistance at JAMBEROO NSW 2533. PER AML ... with LAND SEARCH
+// The rescue mnemonic names the job type; the address runs from "at" to the
+// first full stop.
+// The address ends at its ", NSW" / "NSW 2508" marker when it has one (so an
+// abbreviation like "MT. KEMBLA" survives), else at the first full stop.
+const SES_RESCUE_RE = /\b(GLR|VR|RCR)\s+at\s+(.+?,?\s+NSW(?:\s+\d{4})?(?=[.,\s]|$)|.+?(?=\.(?:\s|$)))/;
+const SES_ASSIST_RE = /\brequire assistance at\s+(.+?,?\s+NSW(?:\s+\d{4})?(?=[.,\s]|$)|.+?(?=\.(?:\s|$)))/i;
+const SES_RESCUE_TYPES: Record<string, string> = {
+  GLR: 'General Land Rescue',
+  VR: 'Vertical Rescue',
+  RCR: 'Road Crash Rescue',
+};
+
+function parseSesBody(raw: string): { type: string; address: string } | null {
+  const r = raw.match(SES_RESCUE_RE);
+  if (r?.[1] && r[2]) return { type: SES_RESCUE_TYPES[r[1]] ?? r[1], address: r[2].trim() };
+  const a = raw.match(SES_ASSIST_RE);
+  if (a?.[1]) {
+    const task = raw.match(/\bwith\s+([A-Z][A-Z ]{2,}?)(?:\s+-|\s+\d{2}\/\d{2}|\s*$)/);
+    return { type: task?.[1] ? `Assistance - ${task[1].trim()}` : 'Assistance', address: a[1].trim() };
+  }
+  return null;
+}
+
+/** RFS stop notices name the job's location after `//`:
+ *  `26-127037 CVDO Stop Message // PACIFIC HWY NORTH PACIFIC TRL TABBIMOBLE - NNTA- ...` */
+function parseStopLocation(raw: string): string {
+  const m = raw.match(/\bStop\s*(?:Message|Msg)\s*\/\/\s*(.+?)(?:\s+-\s+|\s*$)/i);
+  return m?.[1]?.trim() ?? '';
+}
+
 /** Extract incident TYPE + call class from a body. Returns empty strings when
  *  the body has no recognisable `- ID - TYPE -` structure (stop-only pages,
  *  free text). FRNSW `FRINC TYPE: X TURNOUT:` headers yield the type with a
@@ -203,6 +278,13 @@ export function parsePagerType(message: string): { type: string; callClass: stri
   if (frinc?.[1]) return { type: frinc[1].replace(/\s+/g, ' ').trim(), callClass: 'TURNOUT' };
 
   const { parts, typeIdx } = locateBody(raw);
+  if (typeIdx < 0) {
+    // Not the CAD layout: an SES rescue callout is the only other shape that
+    // names a job type. A stop notice must not read as a dispatch.
+    if (STOP_RE.test(raw)) return { type: '', callClass: '' };
+    const ses = parseSesBody(raw);
+    return ses ? { type: ses.type, callClass: '' } : { type: '', callClass: '' };
+  }
   const type = typeIdx >= 0 ? (parts[typeIdx] ?? '') : '';
   // A "type" that is itself stop language (`STOP -STAND DOWN`) is not a real
   // incident type — the page is a stop notice, not a dispatch.
@@ -216,7 +298,12 @@ export function parsePagerType(message: string): { type: string; callClass: stri
  *  optional call class), with the trailing coords already removed. */
 export function parsePagerAddress(message: string): string {
   const { parts, typeIdx } = locateBody(message);
-  if (typeIdx < 0) return '';
+  if (typeIdx < 0) {
+    const raw = message || '';
+    const ses = parseSesBody(raw);
+    if (ses) return ses.address;
+    return parseStopLocation(raw);
+  }
   let addrIdx = typeIdx + 1; // skip the type
   if (CALL_CLASS_RE.test(parts[addrIdx] ?? '')) addrIdx += 1; // skip call class
   return parts.slice(addrIdx).join(' - ').trim();
@@ -283,13 +370,22 @@ export async function fetchPager(): Promise<PagerSnapshot> {
     incident_id: string | null;
     lat: number | null;
     lon: number | null;
+    /** FRNSW pages: the station that turned out, used when the page (and its
+     *  incident group) has no coordinates of its own. */
+    station: ReturnType<typeof pagerStationLocation>;
   }
   const enriched: Enriched[] = [];
   for (const msg of messages) {
     const text = asString(msg.message);
     const id = parsePagerIncidentId(text);
     const [lat, lon] = parsePagerCoords(text);
-    enriched.push({ msg, incident_id: id, lat, lon });
+    const body = stripLeadingPagerDate(text);
+    const station = pagerStationLocation(
+      body,
+      asString(msg.address),
+      inferPagerAgency(body, asString(msg.agency)),
+    );
+    enriched.push({ msg, incident_id: id, lat, lon, station });
   }
 
   const groups = new Map<string, Enriched[]>();
@@ -297,8 +393,8 @@ export async function fetchPager(): Promise<PagerSnapshot> {
     let inc = item.incident_id;
     if (!inc) {
       // No real id — synthesise one from timestamp + capcode if we have
-      // coords on this row. Otherwise drop.
-      if (item.lat !== null && item.lon !== null) {
+      // a position for this row (coords, or an FRNSW station). Otherwise drop.
+      if ((item.lat !== null && item.lon !== null) || item.station) {
         const ts = typeof item.msg.timestamp === 'number' ? item.msg.timestamp : 0;
         const cap = asString(item.msg.address) || 'nocap';
         inc = `noid-${ts}-${cap}`;
@@ -352,6 +448,19 @@ export async function fetchPager(): Promise<PagerSnapshot> {
       // lead with one) — the timestamp fields below carry the time.
       const body = stripLeadingPagerDate(asString(m.message));
       const { type, callClass } = parsePagerType(body);
+      // A real incident position always wins. Only when neither this page nor
+      // any page of its incident has one does an FRNSW page fall back to the
+      // station that turned out — flagged so every consumer says "station".
+      let lat = canonLat;
+      let lon = canonLon;
+      let location: PagerMessage['location'] = lat !== null && lon !== null ? 'incident' : null;
+      let station: PagerStation | null = null;
+      if (location === null && it.station) {
+        lat = it.station.lat;
+        lon = it.station.lon;
+        location = 'station';
+        station = it.station.station;
+      }
       out.push({
         id: typeof pagerMsgId === 'string' || typeof pagerMsgId === 'number' ? pagerMsgId : String(pagerMsgId),
         incident_id: incId,
@@ -368,8 +477,10 @@ export async function fetchPager(): Promise<PagerSnapshot> {
         call_class: callClass,
         address_text: parsePagerAddress(body),
         is_stop: parsePagerStop(body),
-        lat: canonLat,
-        lon: canonLon,
+        lat,
+        lon,
+        location,
+        station,
         incident_time: incidentTime,
         timestamp: tsNum,
       });
@@ -410,7 +521,7 @@ let _missingUrlLogged = false;
  * brigade a real title (alias) + agency category + capcode subcategory,
  * matching what the python writer used to produce.
  */
-function pagerArchiveItems(
+export function pagerArchiveItems(
   data: unknown,
   fetched_at: number,
   source: string,
@@ -420,19 +531,35 @@ function pagerArchiveItems(
   const out: ArchiveRow[] = [];
   for (const msg of snap.messages) {
     if (!msg || typeof msg !== 'object') continue;
+    // A station position is not an incident position. The archive's lat/lng
+    // feed the logs page's incident map, its "linked incidents" proximity
+    // search and /api/v1/history radius queries, so a station page is stored
+    // without one; /api/pager/hits works the station out again when it reads
+    // the row. `location` is left out of `data` too: data-history falls back to
+    // data.location for a row's title.
+    const atStation = msg.location === 'station';
+    const { location: _location, ...rest } = msg;
+    void _location;
+    const lat = !atStation && typeof msg.lat === 'number' && Number.isFinite(msg.lat) ? msg.lat : null;
+    const lng = !atStation && typeof msg.lon === 'number' && Number.isFinite(msg.lon) ? msg.lon : null;
     out.push({
       source,
       source_id: msg.id !== undefined && msg.id !== null ? String(msg.id) : null,
       fetched_at,
-      lat: typeof msg.lat === 'number' && Number.isFinite(msg.lat) ? msg.lat : null,
-      lng: typeof msg.lon === 'number' && Number.isFinite(msg.lon) ? msg.lon : null,
+      lat,
+      lng,
       category: msg.agency || null,
       subcategory: msg.capcode || null,
       // `data->>'title'` projects to the row's title in /api/data/history;
       // alias is the human-readable brigade/unit name. Without this the
       // logs page renders every pager row as "Unknown". Fall back to the
       // parsed type (e.g. FRNSW FRINC turnouts have no alias) then agency.
-      data: { ...msg, title: msg.alias || msg.type || msg.agency || '' },
+      data: {
+        ...rest,
+        lat,
+        lon: lng,
+        title: msg.alias || msg.type || msg.agency || '',
+      },
     });
   }
   return out;

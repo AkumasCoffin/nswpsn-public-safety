@@ -190,10 +190,17 @@ single process end-to-end.
    already in the message body (`parsePagerCoords`, range-checked against
    Australia) and archives each page. `/api/pager/hits` (and
    `/api/v1/pager/hits`) serves them; a page with no usable coordinates is in
-   Logs but not on the map.
+   Logs but not on the map. **FRNSW pages are the exception:** a `FRINC`
+   turnout pages a fire station and names no incident location, so it is
+   placed at the station that turned out (`TURNOUT: N`, else the paged
+   capcode's station) from `backends/node/assets/frnsw-stations.json`
+   (`services/frnswStations.ts`) and marked `location: "station"`. The map
+   draws those with a red station icon, one per station, never merged onto
+   an incident pin.
 7. **Discord fan-out** by capcode subscription. `alert_poller.py` pulls
    recent pages, matches against each server's `/pager` subscriptions,
-   and posts embeds. The bot deletes member screenshots from report
+   and posts embeds. FRNSW station pages are posted too; their card names
+   the station and says the location is the station, not the incident. The bot deletes member screenshots from report
    intake channels and re-posts them signed; the pager fan-out is a
    read-only outbound.
 

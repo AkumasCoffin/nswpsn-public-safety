@@ -1128,7 +1128,11 @@ class AlertPoller:
                 'lon': msg.get('lon')
             } if msg.get('lat') is not None and msg.get('lon') is not None else None,
             'timestamp': msg.get('incident_time', ''),
-            'pager_msg_id': msg.get('pager_msg_id')
+            'pager_msg_id': msg.get('pager_msg_id'),
+            # 'station': an FRNSW page placed at the station that turned out;
+            # the page names no incident location. The card must say so.
+            'location': 'station' if msg.get('location') == 'station' else 'incident',
+            'station': msg.get('station') if isinstance(msg.get('station'), dict) else None,
         }
     
     def _is_test_message(self, message: str) -> bool:

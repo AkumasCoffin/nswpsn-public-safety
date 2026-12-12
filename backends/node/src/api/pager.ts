@@ -20,7 +20,13 @@ import { z } from 'zod';
 import { describeRoute } from 'hono-openapi';
 import { getPool } from '../db/pool.js';
 import { log } from '../lib/log.js';
-import { pagerSnapshot, stripLeadingPagerDate, type PagerMessage } from '../sources/pager.js';
+import {
+  pagerSnapshot,
+  pagerStationLocation,
+  stripLeadingPagerDate,
+  type PagerMessage,
+  type PagerStation,
+} from '../sources/pager.js';
 import { inAuBbox } from '../sources/adsb.js';
 import { SwrCache } from '../services/swrCache.js';
 import { scoped } from '../services/auth/apiKeyScopes.js';
@@ -99,6 +105,11 @@ interface PagerFeature {
     is_live: boolean;
     lat: number;
     lon: number;
+    /** 'incident' = where the job is; 'station' = an FRNSW page placed at the
+     *  station that turned out (the page carries no incident location). */
+    location: 'incident' | 'station';
+    /** The FRNSW station for a 'station' location; null otherwise. */
+    station: PagerStation | null;
   };
 }
 
@@ -144,6 +155,22 @@ const PagerHitProperties = z.object({
   is_live: z.boolean().describe('Always true'),
   lat: z.number(),
   lon: z.number(),
+  location: z
+    .enum(['incident', 'station'])
+    .describe(
+      "What the position is. incident: where the job is, from the message or another message about the same incident. station: an FRNSW message, which pages a fire station and carries no incident location, placed at the station that turned out. Treat a station position as the responding station, never as the incident's.",
+    ),
+  station: z
+    .object({
+      number: z.string().describe('FRNSW station number, three digits, e.g. 086'),
+      name: z.string().describe('Station name, e.g. Penrith Fire Station'),
+      zone: z.string().describe('FRNSW zone, e.g. MW1'),
+      via: z
+        .enum(['turnout', 'capcode'])
+        .describe("How the station was found: turnout, the TURNOUT number in the message; capcode, the station whose pager group was paged"),
+    })
+    .nullable()
+    .describe('The station a station position points at; null for an incident position'),
 });
 
 const PagerHits = featureCollection(feature(PointGeometry, PagerHitProperties), {
@@ -205,7 +232,8 @@ function snapshotFallback(
   const out: PagerFeature[] = [];
   const snap = pagerSnapshot();
   for (const m of snap.messages as PagerMessage[]) {
-    // Coordless rows (FRNSW FRINC turnouts) are logs-only — never mapped.
+    // Coordless rows are logs-only — never mapped. (FRNSW turnouts now carry
+    // their station's position, flagged location: 'station'.)
     if (m.lat === null || m.lon === null) continue;
     // Defence in depth against rows archived before parsePagerCoords
     // gained its bbox check (FOR-13) — a fabricated pair from a unit/lot
@@ -234,6 +262,8 @@ function snapshotFallback(
         is_live: true,
         lat: m.lat,
         lon: m.lon,
+        location: m.location === 'station' ? 'station' : 'incident',
+        station: m.location === 'station' ? m.station : null,
       },
     });
   }
@@ -276,10 +306,12 @@ async function fetchPagerHitsFromDb(opts: {
   // narrows the result beyond the incident-time filter).
   const where: string[] = [
     "source = 'pager'",
-    // Coordless pager rows (FRNSW FRINC turnouts) are archived for the logs
-    // page but must never draw a map pin — exclude them from the hits query.
-    'lat IS NOT NULL',
-    'lng IS NOT NULL',
+    // Coordless pager rows are archived for the logs page but never draw a
+    // pin — except FRNSW rows archived before station placement existed, which
+    // are resolved to their station below.
+    // Only turnout bodies can be placed (pagerStationLocation), so only those
+    // are fetched: an unplaceable row would still use up a LIMIT slot.
+    "((lat IS NOT NULL AND lng IS NOT NULL) OR (category = 'FRNSW' AND data->>'message' ~* '(FRINC|TURNOUT:)'))",
     `fetched_at >= to_timestamp($1)`,
     `(data->>'timestamp')::bigint >= $2`,
   ];
@@ -341,18 +373,38 @@ async function fetchPagerHitsFromDb(opts: {
 
   const features: PagerFeature[] = [];
   for (const r of rows) {
-    if (r.lat === null || r.lng === null) continue;
+    const data = (r.data ?? {}) as Record<string, unknown>;
+    const rawMessage = typeof data['message'] === 'string' ? data['message'] : '';
+    let lat = r.lat;
+    let lng = r.lng;
+    let location: 'incident' | 'station' = data['location'] === 'station' ? 'station' : 'incident';
+    let station: PagerStation | null =
+      location === 'station' && data['station'] && typeof data['station'] === 'object'
+        ? (data['station'] as PagerStation)
+        : null;
+    if (lat === null || lng === null) {
+      // An FRNSW row archived before station placement: resolve it now.
+      const loc = pagerStationLocation(
+        stripLeadingPagerDate(rawMessage),
+        r.subcategory ?? (typeof data['capcode'] === 'string' ? data['capcode'] : ''),
+        'FRNSW',
+      );
+      if (!loc) continue;
+      lat = loc.lat;
+      lng = loc.lon;
+      location = 'station';
+      station = loc.station;
+    }
     // Defence in depth against rows archived before parsePagerCoords
     // gained its bbox check (FOR-13) — a fabricated pair from a unit/lot
     // number sitting in archive_misc would otherwise keep surfacing here.
-    if (!inAuBbox(r.lat, r.lng)) continue;
-    const data = (r.data ?? {}) as Record<string, unknown>;
+    if (!inAuBbox(lat, lng)) continue;
     const tsRaw = data['timestamp'];
     const ts = typeof tsRaw === 'number' ? tsRaw : tsRaw != null ? Number(tsRaw) : null;
     const fetchedAtSecs = Math.floor(r.fetched_at.getTime() / 1000);
     features.push({
       type: 'Feature',
-      geometry: { type: 'Point', coordinates: [r.lng, r.lat] },
+      geometry: { type: 'Point', coordinates: [lng, lat] },
       properties: {
         id: r.source_id ?? String(data['id'] ?? ''),
         pager_msg_id: data['id'] != null ? (data['id'] as string | number) : null,
@@ -362,7 +414,7 @@ async function fetchPagerHitsFromDb(opts: {
         agency: r.category ?? (typeof data['agency'] === 'string' ? data['agency'] : null),
         // Rows archived before the snapshot stripped embedded dispatch dates
         // still carry them — clean at read time so display stays uniform.
-        message: typeof data['message'] === 'string' ? stripLeadingPagerDate(data['message']) : '',
+        message: rawMessage ? stripLeadingPagerDate(rawMessage) : '',
         type: typeof data['type'] === 'string' ? data['type'] : '',
         call_class: typeof data['call_class'] === 'string' ? data['call_class'] : '',
         is_stop: data['is_stop'] === true,
@@ -371,8 +423,10 @@ async function fetchPagerHitsFromDb(opts: {
         fetched_at: fetchedAtSecs,
         timestamp: Number.isFinite(ts) ? (ts as number) : null,
         is_live: true,
-        lat: r.lat,
-        lon: r.lng,
+        lat,
+        lon: lng,
+        location,
+        station,
       },
     });
   }
@@ -387,7 +441,7 @@ pagerRouter.get(
     tags: ['Pager'],
     summary: 'Pager messages on the map',
     description:
-      "Emergency-service pager messages that carry a map position, newest first, as a GeoJSON FeatureCollection with one feature per message. AusAware receives them through its own Pagermon relay, reads it every minute and stores each message; this endpoint reads that store. A message without coordinates of its own may take the position of another message about the same incident; messages with no position at all (FRNSW turnout pages, for example) are left out. Answers are cached for each combination of parameters and refreshed in the background once they are a minute old, so one can be a few minutes behind. When the store cannot be read the answer is 503; try again shortly.",
+      "Emergency-service pager messages that carry a map position, newest first, as a GeoJSON FeatureCollection with one feature per message. AusAware receives them through its own Pagermon relay, reads it every minute and stores each message; this endpoint reads that store. A message without coordinates of its own may take the position of another message about the same incident. FRNSW messages page a fire station and carry no incident location, so they are placed at the station that turned out and marked location: station; read that as the responding station, not the incident. Messages with no position at all are left out. Answers are cached for each combination of parameters and refreshed in the background once they are a minute old, so one can be a few minutes behind. When the store cannot be read the answer is 503; try again shortly.",
     responses: {
       ...okJson(PagerHits, 'A GeoJSON FeatureCollection of pager messages'),
       ...GATED_ERRORS,

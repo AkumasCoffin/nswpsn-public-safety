@@ -453,10 +453,15 @@ here.
 Two consequences worth knowing:
 
 - A page is left off the map when `parsePagerCoords` finds nothing, or finds a
-  pair outside Australia — an FRNSW `FRINC` turnout, for instance, whose format
-  carries an incident number and no comma-separated number pair anywhere in the
-  body, so it archives with `lat`/`lon` null (nullable in
-  `src/sources/pager.ts:47-48`, shown in `/logs`).
+  pair outside Australia, and it is not an FRNSW page: it archives with
+  `lat`/`lon` null (nullable in `src/sources/pager.ts`, shown in `/logs`).
+- An FRNSW `FRINC` turnout carries no coordinates at all, because it pages a
+  fire station rather than describing an incident. It is placed at the station
+  that turned out (`TURNOUT: N`, falling back to the paged capcode's station)
+  using `assets/frnsw-stations.json`, and flagged `location: "station"` with a
+  `station` object, so the map, the API and Discord can say it is the station's
+  position, not the incident's. Rows archived before this are resolved to their
+  station when `/api/pager/hits` reads them.
 - Coordinates are **inherited within an incident**. `src/sources/pager.ts:290`
   runs two passes: parse ids and coords, then group by `incident_id` so every
   message in a group inherits whichever message in that group had explicit

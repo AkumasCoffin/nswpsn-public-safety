@@ -2199,6 +2199,54 @@
                     },
                     "lon": {
                       "type": "number"
+                    },
+                    "location": {
+                      "type": "string",
+                      "enum": [
+                        "incident",
+                        "station"
+                      ],
+                      "description": "What the position is. incident: where the job is, from the message or another message about the same incident. station: an FRNSW message, which pages a fire station and carries no incident location, placed at the station that turned out. Treat a station position as the responding station, never as the incident's."
+                    },
+                    "station": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "number": {
+                              "type": "string",
+                              "description": "FRNSW station number, three digits, e.g. 086"
+                            },
+                            "name": {
+                              "type": "string",
+                              "description": "Station name, e.g. Penrith Fire Station"
+                            },
+                            "zone": {
+                              "type": "string",
+                              "description": "FRNSW zone, e.g. MW1"
+                            },
+                            "via": {
+                              "type": "string",
+                              "enum": [
+                                "turnout",
+                                "capcode"
+                              ],
+                              "description": "How the station was found: turnout, the TURNOUT number in the message; capcode, the station whose pager group was paged"
+                            }
+                          },
+                          "required": [
+                            "number",
+                            "name",
+                            "zone",
+                            "via"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The station a station position points at; null for an incident position"
                     }
                   },
                   "required": [
@@ -2217,7 +2265,9 @@
                     "timestamp",
                     "is_live",
                     "lat",
-                    "lon"
+                    "lon",
+                    "location",
+                    "station"
                   ],
                   "additionalProperties": false
                 }
@@ -8801,7 +8851,7 @@
           "Pager"
         ],
         "summary": "Pager messages on the map",
-        "description": "Emergency-service pager messages that carry a map position, newest first, as a GeoJSON FeatureCollection with one feature per message. AusAware receives them through its own Pagermon relay, reads it every minute and stores each message; this endpoint reads that store. A message without coordinates of its own may take the position of another message about the same incident; messages with no position at all (FRNSW turnout pages, for example) are left out. Answers are cached for each combination of parameters and refreshed in the background once they are a minute old, so one can be a few minutes behind. When the store cannot be read the answer is 503; try again shortly.",
+        "description": "Emergency-service pager messages that carry a map position, newest first, as a GeoJSON FeatureCollection with one feature per message. AusAware receives them through its own Pagermon relay, reads it every minute and stores each message; this endpoint reads that store. A message without coordinates of its own may take the position of another message about the same incident. FRNSW messages page a fire station and carry no incident location, so they are placed at the station that turned out and marked location: station; read that as the responding station, not the incident. Messages with no position at all are left out. Answers are cached for each combination of parameters and refreshed in the background once they are a minute old, so one can be a few minutes behind. When the store cannot be read the answer is 503; try again shortly.",
         "responses": {
           "200": {
             "description": "A GeoJSON FeatureCollection of pager messages",

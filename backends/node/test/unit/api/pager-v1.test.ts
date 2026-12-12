@@ -95,6 +95,8 @@ const ROW_BODY = {
         is_live: true,
         lat: -33.8,
         lon: 151.2,
+        location: 'incident',
+        station: null,
       },
     },
   ],
@@ -116,6 +118,8 @@ const MESSAGE = {
   is_stop: false,
   lat: -33.6,
   lon: 151.0,
+  location: 'incident',
+  station: null,
   incident_time: '2026-10-28T14:58:20',
   timestamp: NOW_S - 100,
 };
@@ -144,6 +148,8 @@ const SNAPSHOT_BODY = {
         is_live: true,
         lat: -33.6,
         lon: 151.0,
+        location: 'incident',
+        station: null,
       },
     },
   ],
@@ -197,6 +203,54 @@ describe('GET /api/pager/hits and /api/v1/pager/hits', () => {
     expect(v1.status).toBe(200);
     expect([...v1.headers]).toEqual([['content-type', JSON_TYPE]]);
     expect(await v1.text()).toBe(JSON.stringify(ROW_BODY));
+  });
+
+  it('an FRNSW row with no position is placed at the station that turned out, marked as a station', async () => {
+    // Archived before station placement: no lat/lng, category FRNSW. TURNOUT 84
+    // (Macquarie Fields) wins over the paged capcode's own station (Ingleburn).
+    const FR = {
+      source_id: '201',
+      lat: null,
+      lng: null,
+      category: 'FRNSW',
+      subcategory: '0107911',
+      fetched_at: new Date(NOW - 60_000),
+      data: {
+        id: 201,
+        incident_id: '186468-20092026',
+        capcode: '0107911',
+        alias: 'Ingleburn Fire Station - MS3',
+        agency: 'FRNSW',
+        message: 'FRINC TYPE: TREE FIRE TURNOUT: 84 INC: 186468-20092026',
+        type: 'TREE FIRE',
+        call_class: 'TURNOUT',
+        is_stop: false,
+        incident_time: '2026-10-28T14:59:00',
+        timestamp: NOW_S - 90,
+      },
+    };
+    // An FRNSW row naming no known station stays off the map.
+    const FR_UNKNOWN = {
+      ...FR,
+      source_id: '202',
+      subcategory: '9999999',
+      data: { ...FR.data, id: 202, capcode: '9999999', message: 'FRINC TYPE: AFA TURNOUT: 999 INC: 1-1' },
+    };
+    m.rows = [FR, FR_UNKNOWN];
+    const a = await app();
+    const body = (await (await a.request('/api/v1/pager/hits')).json()) as {
+      features: Array<{ geometry: { coordinates: number[] }; properties: Record<string, unknown> }>;
+    };
+    expect(body.features).toHaveLength(1);
+    const f = body.features[0]!;
+    expect(f.geometry.coordinates).toEqual([150.890493, -33.985679]);
+    expect(f.properties.location).toBe('station');
+    expect(f.properties.station).toEqual({
+      number: '084',
+      name: 'Macquarie Fields Fire Station',
+      zone: 'MS3',
+      via: 'turnout',
+    });
   });
 
   it('lenient parameters stay lenient on both paths: junk is the default, never a 400', async () => {

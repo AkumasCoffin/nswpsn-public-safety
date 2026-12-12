@@ -266,6 +266,13 @@ is `pager_filters.pager_message_matches`; `/pager` and the dashboard's Pager
 row both edit them, the dashboard's choices coming from
 `GET /api/dashboard/pager-filter-options`.
 
+FRNSW pages are posted like any other. They page a fire station, not an
+incident, so `/api/pager/hits` places them at the station that turned out and
+marks them `location: "station"`. The card then names the station, says the
+location shown is the station and not the incident, and labels its map button
+"Station map". An area (ring/polygon) filter matches such a page by the
+station's position. Check: `python test_pager_station_card.py`.
+
 Muting is a **four-tier hierarchy with inheritance**: guild → channel → preset →
 per-alert-type.
 

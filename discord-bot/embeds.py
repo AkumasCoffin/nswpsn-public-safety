@@ -2807,6 +2807,20 @@ class EmbedBuilder:
                 content=self._clip_text(f"🚨 **{category}**")
             ))
 
+        # FRNSW pages page a station, not an incident: say where the pin is
+        # and that it is not the job's location, before anything else.
+        station = msg.get('station') if msg.get('location') == 'station' else None
+        if isinstance(station, dict) and station.get('name'):
+            stn_name = safe_text(str(station.get('name', '')))
+            stn_zone = safe_text(str(station.get('zone', '')))
+            zone_txt = f" ({stn_zone})" if is_valid_value(stn_zone) else ''
+            container.add_item(discord.ui.TextDisplay(
+                content=self._clip_text(
+                    f"🚒 **{stn_name}**{zone_txt} turned out\n"
+                    "-# Location shown is the fire station, not the incident."
+                )
+            ))
+
         location_parts = []
         if is_valid_value(address):
             location_parts.append(f"**{address}**")
@@ -2849,8 +2863,10 @@ class EmbedBuilder:
             lon = coordinates.get('lon')
             if lat and lon:
                 label = f"{msg_type} - {incident_id}" if msg_type and incident_id else (msg_type or incident_id or capcode)
+                if isinstance(station, dict) and station.get('name'):
+                    label = str(station.get('name'))
                 map_url = build_map_url(lat, lon, label=label, layer="pager")
-                footer_bits.append(f"[🗺️ Map]({map_url})")
+                footer_bits.append(f"[🗺️ Station map]({map_url})" if station else f"[🗺️ Map]({map_url})")
         self._append_container_footer(container, footer_bits, source="Pagermon (self-hosted)")
         return container
 

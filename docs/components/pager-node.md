@@ -438,10 +438,13 @@ deploy to the live pager fleet. Details:
 - Frequencies sharing a dongle share its antenna and gain: one gain setting
   covers all of them.
 - **A page is left off the map only if the backend's coordinate parser found
-  nothing at all.** An FRNSW `FRINC` turnout, for instance, has no
-  comma-separated number pair anywhere in the body, so it archives and appears
-  in `/logs` with no pin — `lat`/`lon` are nullable in
+  nothing at all**, and it is not an FRNSW page. It archives and appears in
+  `/logs` with no pin — `lat`/`lon` are nullable in
   `backends/node/src/sources/pager.ts` precisely so that distinction survives.
+  An FRNSW `FRINC` turnout has no coordinates either, but it is pinned at the
+  station that turned out (from `backends/node/assets/frnsw-stations.json`)
+  with a station icon and `location: "station"`: the station's position, never
+  the incident's.
   The parser's fallback pattern treats *any* bare comma-separated number pair
   in the body as coordinates, bracketed or not, so every result is checked
   against the Australian bounding box (`inAuBbox`) and dropped if it falls

@@ -299,3 +299,167 @@ describe('pager.fetchPager', () => {
     );
   });
 });
+
+// Shapes taken from the live Pagermon feed (Sep-Dec 2026 sample).
+describe('pager parser: layouts from the live feed', () => {
+  it('reads CAD call classes that do not end in CALL, so they stay out of the address', async () => {
+    const { parsePagerType, parsePagerAddress } = await import('../../../src/sources/pager.js');
+    const cases: Array<[string, string, string, string]> = [
+      [
+        'COCORIN - 26-130321 - Structure/building/house fire - STRUCTURE FIRE - 21 MATTHEWS PDE,CORINDI BEACH,COFFS HARBOUR CITY (NSW),2456 - [153.19,-30.02]',
+        'Structure/building/house fire',
+        'STRUCTURE FIRE',
+        '21 MATTHEWS PDE,CORINDI BEACH,COFFS HARBOUR CITY (NSW),2456',
+      ],
+      [
+        'CVFCO1 - 26-127023 - Truck fire - VEHICLE FIRE - PACIFIC HWY,MCPHILLIPS RD,HALFWAY CREEK,CLARENCE VALLEY (NSW),2460 - [153.13,-29.95]',
+        'Truck fire',
+        'VEHICLE FIRE',
+        'PACIFIC HWY,MCPHILLIPS RD,HALFWAY CREEK,CLARENCE VALLEY (NSW),2460',
+      ],
+      [
+        'CVCOPMA - 26-130285 - Assist Ambulance - ASSIST AMBOS - 98 SUSSEX ST,COPMANHURST,CLARENCE VALLEY (NSW),2460 - [152.77,-29.58]',
+        'Assist Ambulance',
+        'ASSIST AMBOS',
+        '98 SUSSEX ST,COPMANHURST,CLARENCE VALLEY (NSW),2460',
+      ],
+      [
+        'ISHELEN - 26-129982 - MVA persons trapped - MVA - M1 PRINCES MTWY (SOUTHBOUND),STANWELL TOPS,WOLLONGONG CITY (NSW),2508 - [150.95,-34.2]',
+        'MVA persons trapped',
+        'MVA',
+        'M1 PRINCES MTWY (SOUTHBOUND),STANWELL TOPS,WOLLONGONG CITY (NSW),2508',
+      ],
+    ];
+    for (const [msg, type, callClass, addr] of cases) {
+      expect(parsePagerType(msg), msg).toEqual({ type, callClass });
+      expect(parsePagerAddress(msg), msg).toBe(addr);
+    }
+  });
+
+  it('a plain MVA type with no call class still reads its address', async () => {
+    const { parsePagerType, parsePagerAddress } = await import('../../../src/sources/pager.js');
+    const msg = 'SNCULBU - 26-126961 - MVA - CROSS ST,GREENBANK GR,CULBURRA BEACH,SHOALHAVEN CITY (NSW),2540 - [150.75,-34.93]';
+    expect(parsePagerType(msg)).toEqual({ type: 'MVA', callClass: '' });
+    expect(parsePagerAddress(msg)).toBe('CROSS ST,GREENBANK GR,CULBURRA BEACH,SHOALHAVEN CITY (NSW),2540');
+  });
+
+  it('parses SES rescue callouts (free text, not the CAD layout)', async () => {
+    const { parsePagerType, parsePagerAddress } = await import('../../../src/sources/pager.js');
+    const glr =
+      'SEZKMA GLR at 79 LYNDHURST DRIVE, BOMADERRY, NSW. CAVALIER PDE MEDICAL GAIN ACCESS. 0055-6275 Call SOC 1800-817-623 09/09 21:13:56';
+    expect(parsePagerType(glr)).toEqual({ type: 'General Land Rescue', callClass: '' });
+    expect(parsePagerAddress(glr)).toBe('79 LYNDHURST DRIVE, BOMADERRY, NSW');
+    const vr = '*TRN* - WOL VR at ENDEAVOUR DRIVE, WOLLONGONG, NSW. MALE FELL FROM CLIFF - NFI. (0015-7578) 23/11';
+    expect(parsePagerType(vr).type).toBe('Vertical Rescue');
+    expect(parsePagerAddress(vr)).toBe('ENDEAVOUR DRIVE, WOLLONGONG, NSW');
+    const rcr = 'NEZGRF RCR at PACIFIC HIGHWAY, GLENUGIE NSW 2460. SBND 1 KM S, BIG RIVER WY CAR ROLLED PERSON TRAPPED. 0055-8081';
+    expect(parsePagerType(rcr).type).toBe('Road Crash Rescue');
+    expect(parsePagerAddress(rcr)).toBe('PACIFIC HIGHWAY, GLENUGIE NSW 2460');
+    const assist =
+      'Immediate SEZKMA 0055-7038 (ref ) require assistance at TRIPLE CARE FARM, 188 KNIGHTS HILL ROAD, KNIGHTS HILL, NSW. with MISSING PERSON SEARC 02/10 15:26:04';
+    expect(parsePagerType(assist).type).toBe('Assistance - MISSING PERSON SEARC');
+    expect(parsePagerAddress(assist)).toBe('TRIPLE CARE FARM, 188 KNIGHTS HILL ROAD, KNIGHTS HILL, NSW');
+  });
+
+  it('an SES stand-down is a stop, not a dispatch, but keeps its address', async () => {
+    const { parsePagerType, parsePagerAddress, parsePagerStop } = await import('../../../src/sources/pager.js');
+    const msg =
+      'ACCESS GAINED - SES CAN STAND DOWN SEZKMA GLR at 79 LYNDHURST DRIVE, BOMADERRY, NSW. CAVALIER PDE. 0055-6275 REGARDS, SOC 09/09 21:20:13';
+    expect(parsePagerStop(msg)).toBe(true);
+    expect(parsePagerType(msg)).toEqual({ type: '', callClass: '' });
+    expect(parsePagerAddress(msg)).toBe('79 LYNDHURST DRIVE, BOMADERRY, NSW');
+  });
+
+  it('reads the location from an RFS "Stop Message //" notice', async () => {
+    const { parsePagerType, parsePagerAddress } = await import('../../../src/sources/pager.js');
+    const msg = '26-127037 CVDO Stop Message // PACIFIC HWY NORTH PACIFIC TRL TABBIMOBLE - NNTA- THANKS FOR YOUR TURNOUT.';
+    expect(parsePagerType(msg)).toEqual({ type: '', callClass: '' });
+    expect(parsePagerAddress(msg)).toBe('PACIFIC HWY NORTH PACIFIC TRL TABBIMOBLE');
+  });
+});
+
+describe('pager: FRNSW pages are placed at their station', () => {
+  beforeEach(() => {
+    fetchJsonMock.mockReset();
+    delete configMock['PAGERMON_URL'];
+    delete configMock['PAGERMON_API_KEY'];
+  });
+
+  it('pins at the TURNOUT station, falling back to the paged capcode, flagged location: station', async () => {
+    configMock['PAGERMON_URL'] = 'http://pager.example/api/messages';
+    fetchJsonMock.mockResolvedValueOnce({
+      messages: [
+        // Ingleburn's capcode receiving a Macquarie Fields (84) turnout.
+        { id: 1, address: '0107911', agency: 'FRNSW', timestamp: 1700000000, message: 'FRINC TYPE: AFA TURNOUT: 84 INC: 187587-22092026' },
+        // Same incident, second station: each keeps its own station pin.
+        { id: 2, address: '0108611', agency: 'FRNSW', timestamp: 1700000001, message: 'FRINC TYPE: AFA TURNOUT: 86 INC: 187587-22092026' },
+        // Truncated: no TURNOUT and no INC — capcode station, synthesised id.
+        { id: 3, address: '0148411', agency: 'FRNSW', timestamp: 1700000002, message: 'FRINC TYPE: MEDICAL ACCES' },
+        // RFS page with coords: unchanged, an incident location.
+        { id: 4, address: '1234567', agency: 'RFS', timestamp: 1700000003, message: 'CVDO - 26-121910 - MVA - INCIDENT CALL - X ST - [151.2,-33.8]' },
+      ],
+    });
+    const { fetchPager } = await import('../../../src/sources/pager.js');
+    const out = await fetchPager();
+    const byId = new Map(out.messages.map((m) => [String(m.id), m]));
+    expect(out.count).toBe(4);
+
+    const a = byId.get('1')!;
+    expect([a.lat, a.lon]).toEqual([-33.985679, 150.890493]);
+    expect(a.location).toBe('station');
+    expect(a.station).toEqual({ number: '084', name: 'Macquarie Fields Fire Station', zone: 'MS3', via: 'turnout' });
+
+    const b = byId.get('2')!;
+    expect(b.station?.name).toBe('Penrith Fire Station');
+    expect([b.lat, b.lon]).toEqual([-33.754858, 150.70228]);
+
+    const c = byId.get('3')!;
+    expect(c.station).toEqual({ number: '484', name: 'Wallsend Fire Station', zone: 'MN1', via: 'capcode' });
+    expect(c.incident_id).toBe('noid-1700000002-0148411');
+
+    const d = byId.get('4')!;
+    expect(d.location).toBe('incident');
+    expect(d.station).toBeNull();
+  });
+});
+
+describe('pager: FRNSW station pages — what is and is not placed', () => {
+  it('only a turnout is placed; admin traffic on a station capcode is not', async () => {
+    const { pagerStationLocation } = await import('../../../src/sources/pager.js');
+    expect(pagerStationLocation('FRINC TYPE: AFA TURNOUT: 86 INC: 1-1', '0108611', 'FRNSW')?.station.name).toBe(
+      'Penrith Fire Station',
+    );
+    expect(pagerStationLocation('ALL STAFF RECALL TO STATION 0800', '0108611', 'FRNSW')).toBeNull();
+    expect(pagerStationLocation('FRINC TYPE: AFA TURNOUT: 86 INC: 1-1', '0108611', 'NSWRFS')).toBeNull();
+    expect(pagerStationLocation('FRINC TYPE: AFA TURNOUT: 999 INC: 1-1', '9999999', 'FRNSW')).toBeNull();
+  });
+
+  it('archives a station page with no position and no location key (logs and history read lat/lng as the incident)', async () => {
+    const { pagerArchiveItems } = await import('../../../src/sources/pager.js');
+    const station = {
+      id: 1, incident_id: 'x', capcode: '0108611', alias: 'Penrith Fire Station - MW1', agency: 'FRNSW', source: '',
+      message: 'FRINC TYPE: AFA TURNOUT: 86 INC: 1-1', type: 'AFA', call_class: 'TURNOUT', address_text: '', is_stop: false,
+      lat: -33.754858, lon: 150.70228, location: 'station' as const,
+      station: { number: '086', name: 'Penrith Fire Station', zone: 'MW1', via: 'turnout' as const },
+      incident_time: null, timestamp: 1,
+    };
+    const incident = { ...station, id: 2, agency: 'NSWRFS', lat: -33.8, lon: 151.2, location: 'incident' as const, station: null };
+    const rows = pagerArchiveItems({ messages: [station, incident], count: 2 }, 0, 'pager');
+    expect(rows[0]!.lat).toBeNull();
+    expect(rows[0]!.lng).toBeNull();
+    expect(rows[0]!.data).not.toHaveProperty('location');
+    expect((rows[0]!.data as Record<string, unknown>).lat).toBeNull();
+    expect((rows[0]!.data as Record<string, unknown>).station).toEqual(station.station);
+    expect([rows[1]!.lat, rows[1]!.lng]).toEqual([-33.8, 151.2]);
+  });
+
+  it('an SES address keeps an abbreviation with a full stop', async () => {
+    const { parsePagerAddress } = await import('../../../src/sources/pager.js');
+    expect(parsePagerAddress('SEZKMA VR at 12 CLIFF RD, MT. KEMBLA, NSW. MALE FELL. 0055-1 Call SOC')).toBe(
+      '12 CLIFF RD, MT. KEMBLA, NSW',
+    );
+    expect(parsePagerAddress('SEZKMA VR at ELANORA ROAD, KIAMA HEIGHTS NSW 2533. KALANG RD GOAT. 0055-6294')).toBe(
+      'ELANORA ROAD, KIAMA HEIGHTS NSW 2533',
+    );
+  });
+});
