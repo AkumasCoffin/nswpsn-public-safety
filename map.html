@@ -406,6 +406,22 @@
     .pgr-tip-type { font-weight: 600; color: #fde68a; background: rgba(250, 204, 21, 0.1); border-radius: 5px; padding: 0 5px; }
     .pgr-tip-foot { margin-top: 6px; padding-top: 5px; border-top: 1px solid rgba(148, 163, 184, 0.15); font-size: 10px; color: #94a3b8; }
 
+    .pgr-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; }
+    .pgr-tip-stn-name { display: flex; align-items: baseline; gap: 6px; font-size: 14px; font-weight: 700; color: #f8fafc; }
+    .pgr-tip-stn-name > i { color: #f87171; font-size: 12px; }
+    .pgr-tip-stn-hint { font-size: 10px; color: #94a3b8; margin: 1px 0 6px 18px; }
+    .pgr-tip-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; margin-bottom: 3px; }
+    .pgr-tip-incs { list-style: none; margin: 0 0 0 4px; padding: 0 0 0 10px; border-left: 2px solid rgba(148, 163, 184, 0.18); }
+    .pgr-tip-incs li { position: relative; display: flex; align-items: baseline; gap: 8px; padding: 1px 0 4px; }
+    .pgr-tip-incs li::before {
+      content: ''; position: absolute; left: -15px; top: 5px; width: 6px; height: 6px; border-radius: 50%;
+      border: 2px solid #64748b; background: #0f172a;
+    }
+    .pgr-tip-incs li:first-child::before { border-color: #ef4444; background: #450a0a; }
+    .pgr-tip-incs li.pgr-tip-more::before { display: none; }
+    .pgr-tip-incs time { flex: 0 0 auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; color: #94a3b8; white-space: nowrap; }
+    .pgr-tip-incs span { font-weight: 600; color: #fde68a; overflow-wrap: anywhere; }
+    .pgr-tip-incs li.pgr-tip-more { color: #94a3b8; font-size: 10.5px; }
     .pgr-station-note {
       display: flex; gap: 0.45rem; align-items: flex-start;
       background: rgba(220, 38, 38, 0.1); border: 1px solid rgba(220, 38, 38, 0.35); color: #fecaca;
@@ -7445,7 +7461,108 @@ function initPagerHoursFromStorage() {
     const pagerDateTime = (ms) => ms == null ? '' :
       new Date(ms).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
+    // ---- FRNSW station pins (drawer + tooltip) --------------------------
+    // A station pin collects every turnout paged to one station, so it is
+    // about the station, not one job: the card shows the station's numbers
+    // and the rows are the incidents it went to. No incident IDs here.
+    //   Station ID = the FRNSW station index's "station" field ("066").
+    //   Zone       = the station's zone code ("ME3"), as in its alias.
+    //   Capcode        = the capcode(s) actually paged (a turnout can reach
+    //                    a station through another station's group).
+    function _pgrStationRows(details) {
+      return ((details && details.hits) || [])
+        .map(h => ({ hit: h, f: pagerHitFields(h), ms: getPagerHitTimestampMs(h) }))
+        .sort((a, b) => (b.ms ?? 0) - (a.ms ?? 0));
+    }
+    // One entry per incident (newest page of each), for counts and the tooltip.
+    function _pgrStationIncidents(rows) {
+      const seen = new Map();
+      rows.forEach(r => {
+        if (r.f.isStop) return;
+        const key = r.f.incidentId || ('msg|' + r.f.message.toUpperCase().replace(/\s+/g, ' '));
+        if (!seen.has(key)) seen.set(key, r);
+      });
+      return Array.from(seen.values());
+    }
+    const _pgrSameDay = (ms) => ms != null && new Date(ms).toDateString() === new Date().toDateString();
+    const pagerStamp = (ms) => ms == null ? '' : (_pgrSameDay(ms) ? pagerClock(ms)
+      : new Date(ms).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', second: '2-digit' }));
+
+    function renderStationPagerHtml(details) {
+      const rows = _pgrStationRows(details);
+      if (!rows.length) return `<div class="pgr"><p class="pgr-empty">No pager messages for this station.</p></div>`;
+      const station = details.station || rows[0].f.station || {};
+      const capcodes = Array.from(new Set(rows.map(r => String(r.hit.capcode || '').trim()).filter(Boolean)));
+      const anyStop = rows.some(r => r.f.isStop);
+      const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+      const fact = (k, v, cls) => v ? `<dt>${k}</dt><dd${cls ? ` class="${cls}"` : ''}>${v}</dd>` : '';
+
+      const head = `
+        <div class="pgr-head pgr-stn-head">
+          <div class="pgr-badges">
+            ${pagerAgencyBadge('FRNSW')}
+            ${anyStop ? '<span class="pgr-stop"><i class="fa-solid fa-hand"></i> Stop received</span>' : ''}
+          </div>
+          <div class="pgr-title">${escapeHtml(station.name || 'FRNSW station')}</div>
+          <dl class="pgr-facts">
+            ${fact('Station ID', escapeHtml(station.number || ''), 'pgr-mono')}
+            ${fact('Zone', escapeHtml(station.zone || ''), 'pgr-mono')}
+            ${fact(capcodes.length > 1 ? 'Capcodes' : 'Capcode', capcodes.map(escapeHtml).join(', '), 'pgr-mono')}
+          </dl>
+        </div>`;
+
+      // One row per message text; repeat receptions of the same page merge.
+      const groups = new Map();
+      rows.forEach(r => {
+        const key = r.f.message.toUpperCase().replace(/\s+/g, ' ');
+        if (!groups.has(key)) groups.set(key, r);
+      });
+      const items = Array.from(groups.values()).map(r => {
+        const f = r.f;
+        const type = f.type || (f.isStop ? 'Stop message' : 'Pager message');
+        return `
+          <li class="pgr-msg${f.isStop ? ' is-stop' : ''}">
+            <div class="pgr-msg-top">
+              <time class="pgr-time" title="${escapeHtml(pagerDateTime(r.ms))}">${escapeHtml(pagerStamp(r.ms))}</time>
+              <div class="pgr-msg-bits">
+                ${f.isStop ? '<span class="pgr-msg-stop">Stop</span>' : ''}
+                <span class="pgr-msg-type">${escapeHtml(type)}</span>
+              </div>
+            </div>
+            <details class="pgr-raw"><summary>Raw message</summary><code>${escapeHtml(f.message)}</code></details>
+          </li>`;
+      }).join('');
+
+      return `
+        <div class="pgr">
+          ${head}
+          <div class="pgr-section">Messages${groups.size !== rows.length ? ` <span class="pgr-dim">${groups.size} unique of ${rows.length}</span>` : ''}</div>
+          <ol class="pgr-list">${items}</ol>
+          <p class="pgr-foot">${escapeHtml(plural(rows.length, 'page'))} to this station in the last ${pagerHours} hours. The pin is the station, not where the incidents are.</p>
+        </div>`;
+    }
+
+    function stationPagerTooltipHtml(details) {
+      const rows = _pgrStationRows(details);
+      if (!rows.length) return '';
+      const station = details.station || rows[0].f.station || {};
+      const incidents = _pgrStationIncidents(rows);
+      const MAX = 5;
+      const list = incidents.slice(0, MAX).map(r => `
+        <li><time>${escapeHtml(pagerStamp(r.ms))}</time><span>${escapeHtml(r.f.type || 'Pager message')}</span></li>`).join('');
+      const more = incidents.length > MAX ? `<li class="pgr-tip-more">+${incidents.length - MAX} more</li>` : '';
+      const last = rows[0].ms;
+      return `
+        <div class="pgr-tip pgr-tip-stn">
+          <div class="pgr-tip-stn-name"><i class="fa-solid fa-building-flag"></i><span>${escapeHtml(station.name || 'FRNSW station')}${station.number ? ` <span class="pgr-dim">${escapeHtml(station.number)}</span>` : ''}</span></div>
+          <div class="pgr-tip-stn-hint">Pin is the station, not the incident location.</div>
+          ${incidents.length ? `<div class="pgr-tip-label">${incidents.length === 1 ? 'Incident' : 'Incidents'}</div><ul class="pgr-tip-incs">${list}${more}</ul>` : ''}
+          <div class="pgr-tip-foot">${rows.length} page${rows.length === 1 ? '' : 's'} · Last page ${escapeHtml(pagerAgo(last) || pagerDateTime(last))}</div>
+        </div>`;
+    }
+
     function renderPagerDetailsHtml(details, opts) {
+      if (details && details.isStation) return renderStationPagerHtml(details);
       const withHeading = !!(opts && opts.heading);
       const hits = (details && details.hits) ? details.hits : [];
       if (!hits.length) {
@@ -7739,6 +7856,7 @@ function initPagerHoursFromStorage() {
     // Hover card for a pager pin (standalone) or the pager part of an incident
     // pin (linked). Same fields as the drawer, at a glance.
     function pagerTooltipCardHtml(details, linked) {
+      if (details && details.isStation && !linked) return stationPagerTooltipHtml(details);
       const hits = (details && details.hits) ? details.hits : [];
       if (!hits.length) return '';
       const rows = hits.map(h => ({ hit: h, f: pagerHitFields(h), ms: getPagerHitTimestampMs(h) }))
