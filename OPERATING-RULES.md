@@ -141,10 +141,10 @@ correct. Describing *our* ingested traffic as a "call" is not.
 
 ## 14. If `map-editor-module.js` changes, bump its `?v=` in `map.html`.
 
-Same commit. The tag is at `map.html:21289`:
+Same commit. The tag is at `map.html:21414`:
 
 ```html
-<script src="map-editor-module.js?v=45"></script>
+<script src="map-editor-module.js?v=46"></script>
 ```
 
 Increment the number. Miss it and phones pin the old build — `.htaccess` sets

@@ -330,7 +330,7 @@
     .pgr-ag-rfs   { background: rgba(249, 115, 22, 0.14); color: #fdba74; border-color: rgba(249, 115, 22, 0.35); }
     .pgr-ag-frnsw { background: rgba(220, 38, 38, 0.14); color: #fca5a5; border-color: rgba(220, 38, 38, 0.4); }
     .pgr-ag-ses   { background: rgba(234, 179, 8, 0.14); color: #fde047; border-color: rgba(234, 179, 8, 0.35); }
-    .pgr-ag-vra   { background: rgba(59, 130, 246, 0.14); color: #93c5fd; border-color: rgba(59, 130, 246, 0.35); }
+    .pgr-ag-vra   { background: rgba(34, 197, 94, 0.14); color: #86efac; border-color: rgba(34, 197, 94, 0.35); }
     .pgr-ag-amb, .pgr-ag-pol, .pgr-ag-other { background: rgba(148, 163, 184, 0.14); color: #cbd5e1; border-color: rgba(148, 163, 184, 0.3); }
     .pgr-stop { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border-color: rgba(239, 68, 68, 0.45); }
     .pgr-title { font-size: 1.05rem; font-weight: 700; line-height: 1.25; color: #f8fafc; overflow-wrap: anywhere; }
@@ -5089,7 +5089,7 @@
       });
     }
     document.addEventListener('DOMContentLoaded', initPagerAgencyCheckboxes);
-    const AGENCY_COLORS = { 'RFS': '#ff6600', 'FRNSW': '#ef4444', 'NSWAS': '#3b82f6', 'SES': '#eab308', 'POLICE': '#3b82f6', 'VRA': '#000000', 'AVIATION': '#a855f7' };
+    const AGENCY_COLORS = { 'RFS': '#ff6600', 'FRNSW': '#ef4444', 'NSWAS': '#3b82f6', 'SES': '#eab308', 'POLICE': '#3b82f6', 'VRA': '#22c55e', 'AVIATION': '#a855f7' };
     // User incidents now carry full Aus-wide agency names (fleet-vocab):
     // exact legacy codes first, then keyword rules.
     function _userAgencyColor(a) {
@@ -5100,7 +5100,7 @@
       if (/\bSES\b|STATE EMERGENCY SERVICE/.test(u)) return '#eab308';
       if (/AMBULANCE|ST JOHN|SOUTHCARE/.test(u)) return '#3b82f6';
       if (u.includes('FIRE')) return '#ef4444';
-      if (u.includes('VRA')) return '#000000';
+      if (u.includes('VRA')) return '#22c55e';
       if (/MARINE|SURF/.test(u)) return '#0ea5e9';
       return null;
     }
@@ -21411,6 +21411,6 @@ function initPagerHoursFromStorage() {
   <!-- Editor mode: dormant for the public; activates only after the
        signed-in user passes the server-side /api/check-editor role check. -->
   <script src="map-weather-module.js?v=15"></script>
-  <script src="map-editor-module.js?v=45"></script>
+  <script src="map-editor-module.js?v=46"></script>
 </body>
 </html>

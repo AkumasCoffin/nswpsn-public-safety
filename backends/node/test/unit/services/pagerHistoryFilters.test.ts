@@ -11,7 +11,7 @@ import {
   type DataHistoryParams,
 } from '../../../src/services/dataHistoryQuery.js';
 import { buildPagerFilterOptions } from '../../../src/services/pagerFilterOptions.js';
-import { filterOptionsWindow } from '../../../src/api/pagerFilters.js';
+import { bucketWindow, filterOptionsWindow } from '../../../src/api/pagerFilters.js';
 
 function params(o: Partial<DataHistoryParams> = {}): DataHistoryParams {
   return {
@@ -68,7 +68,7 @@ describe('buildPagerFilterOptions', () => {
     const o = buildPagerFilterOptions(
       [{ v: 'MVA', n: '10' }, { v: 'mva ', n: 2 }, { v: 'Bush  Fire', n: '3' }, { v: '  ', n: 9 }],
       [{ v: 'NSWRFS', n: '7' }, { v: 'RFS', n: '1' }, { v: 'SES', n: '2' }],
-      ['FRNSW', 'Volunteer Rescue Association', 'RFS'],
+      ['FRNSW', 'Volunteer Rescue Association', 'RFS', 'Faulconbridge Brigade'],
     );
     expect(o.types).toEqual([{ value: 'MVA', count: 12 }, { value: 'Bush Fire', count: 3 }]);
     expect(o.agencies).toEqual([
@@ -90,6 +90,25 @@ describe('filterOptionsWindow', () => {
   });
   it('caps long hours at 31 days', () => {
     expect(filterOptionsWindow(new URLSearchParams('hours=9999'), now).since).toBe(now - 31 * 86400);
+  });
+});
+
+describe('bucketWindow', () => {
+  it('keeps one cache key for a rolling window within five minutes', () => {
+    const t0 = 1_765_000_200; // on a 5-minute boundary
+    const keys = new Set<string>();
+    for (let m = 1; m < 5; m++) {
+      const now = t0 + m * 60;
+      keys.add(bucketWindow(filterOptionsWindow(new URLSearchParams('hours=24'), now)).key);
+    }
+    expect(keys.size).toBe(1);
+  });
+  it('only widens the window', () => {
+    const b = bucketWindow({ since: 1_000_123, until: 1_000_456 });
+    expect(b.since).toBeLessThanOrEqual(1_000_123);
+    expect(b.until).toBeGreaterThanOrEqual(1_000_456);
+    expect(b.since % 300).toBe(0);
+    expect(b.until % 300).toBe(0);
   });
 });
 

@@ -19,6 +19,17 @@ export function normaliseAgency(a: string): string {
   return s;
 }
 
+/** The service codes normaliseAgency maps to. Anything else is a stray
+ *  Pagermon tag (one capcode is tagged "Faulconbridge Brigade"), which the
+ *  filter lists leave out rather than offer as an agency of its own. */
+export const KNOWN_AGENCY_CODES: ReadonlySet<string> = new Set(['NSWRFS', 'FRNSW', 'NSWAS', 'SES', 'POLICE', 'VRA']);
+
+/** normaliseAgency, upper-cased, or '' when it is not a known service code. */
+export function knownAgencyCode(a: string): string {
+  const code = normaliseAgency(a).toUpperCase();
+  return KNOWN_AGENCY_CODES.has(code) ? code : '';
+}
+
 /** Spellings older pager rows may carry for each canonical code (rows
  *  archived before a mapping existed keep Pagermon's own wording). The
  *  history filter sends these too, so an agency pick finds those rows. */

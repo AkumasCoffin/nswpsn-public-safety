@@ -313,11 +313,15 @@ async function fetchPagerHitsFromDb(opts: {
   const where: string[] = [
     "source = 'pager'",
     // Coordless pager rows are archived for the logs page but never draw a
-    // pin — except FRNSW rows archived before station placement existed, which
-    // are resolved to their station below.
-    // Only turnout bodies can be placed (pagerStationLocation), so only those
-    // are fetched: an unplaceable row would still use up a LIMIT slot.
-    "((lat IS NOT NULL AND lng IS NOT NULL) OR (category = 'FRNSW' AND data->>'message' ~* '(FRINC|TURNOUT:)'))",
+    // pin, except FRNSW turnouts. The archive stores those without a position
+    // (a station is not an incident location; pagerArchiveItems), so they are
+    // resolved to their station below. Only turnout bodies that are not stop
+    // notices can be placed (pagerStationLocation), so only those are fetched:
+    // an unplaceable row would still use up a LIMIT slot. Postgres regex has
+    // no \b; \y is its word boundary. Keep in step with STOP_RE.
+    "((lat IS NOT NULL AND lng IS NOT NULL) OR (category = 'FRNSW'" +
+      " AND data->>'message' ~* '(FRINC|TURNOUT:)'" +
+      " AND data->>'message' !~* '\\y(stop\\s*(message|msg)|stand\\s*down|nnta|no need to attend)\\y'))",
     `fetched_at >= to_timestamp($1)`,
     `(data->>'timestamp')::bigint >= $2`,
   ];
@@ -383,13 +387,11 @@ async function fetchPagerHitsFromDb(opts: {
     const rawMessage = typeof data['message'] === 'string' ? data['message'] : '';
     let lat = r.lat;
     let lng = r.lng;
-    let location: 'incident' | 'station' = data['location'] === 'station' ? 'station' : 'incident';
-    let station: PagerStation | null =
-      location === 'station' && data['station'] && typeof data['station'] === 'object'
-        ? (data['station'] as PagerStation)
-        : null;
+    let location: 'incident' | 'station' = 'incident';
+    let station: PagerStation | null = null;
     if (lat === null || lng === null) {
-      // An FRNSW row archived before station placement: resolve it now.
+      // An FRNSW turnout: the archive keeps no position for it (see
+      // pagerArchiveItems), so place it at its station now.
       const loc = pagerStationLocation(
         stripLeadingPagerDate(rawMessage),
         r.subcategory ?? (typeof data['capcode'] === 'string' ? data['capcode'] : ''),

@@ -69,7 +69,7 @@
       'NSWAS': '#3b82f6',
       'SES': '#eab308',
       'POLICE': '#3b82f6',
-      'VRA': '#ffffff',
+      'VRA': '#22c55e',
       'AVIATION': '#a855f7'
     };
     // Pin colour by agency: exact legacy codes first, then keyword rules
@@ -82,7 +82,7 @@
       if (/\bSES\b|STATE EMERGENCY SERVICE/.test(u)) return '#eab308';
       if (/AMBULANCE|ST JOHN|SOUTHCARE/.test(u)) return '#3b82f6';
       if (u.includes('FIRE')) return '#ef4444';
-      if (u.includes('VRA')) return '#ffffff';
+      if (u.includes('VRA')) return '#22c55e';
       if (/MARINE|SURF/.test(u)) return '#0ea5e9';
       return null;
     }

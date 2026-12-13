@@ -19,6 +19,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [Unreleased] — Pager review fixes
+
+### Fixed
+- **map:** `map-editor-module.js` changed without its `?v=` bump; now `?v=46`
+  so cached phones pick up the FRNSW station header in the pager editor.
+- **backend:** `/api/pager/filter-options` widens its window to five-minute
+  boundaries before caching, so a rolling "last N hours" window hits the cache
+  instead of rescanning the archive every minute; the capcode list is cached
+  on its own.
+- **backend:** `/api/pager/hits` no longer fetches FRNSW stop notices that can
+  never be placed (they used up LIMIT slots), and drops a dead branch that read
+  a `location` the archive never stores.
+- **backend:** pager filter lists (/logs, dashboard, capcode picker) only offer
+  known agencies (NSWRFS, FRNSW, NSWAS, SES, POLICE, VRA); a stray Pagermon
+  tag such as "Faulconbridge Brigade" is left out.
+
+### Changed
+- **map:** VRA is green (`#22c55e`) everywhere: incident pins, the editor, and
+  the pager drawer badge, matching the pager filter and capcode picker.
+
+---
+
 ## [Unreleased] — FRNSW pages on the map, at their station
 
 ### Added

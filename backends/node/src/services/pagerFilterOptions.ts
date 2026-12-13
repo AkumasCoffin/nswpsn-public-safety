@@ -11,12 +11,13 @@
  *
  * Agencies are normalised to the codes the pager feed carries (NSWRFS, FRNSW,
  * NSWAS, SES, POLICE, VRA) so they line up with the archive's category column
- * and the bot's agency filter. Capcodes are normalised (leading zeros
+ * and the bot's agency filter; any other tag (a stray Pagermon agency) is
+ * left out. Capcodes are normalised (leading zeros
  * stripped), the same key the history filter and the bot compare on.
  */
 import type { Pool } from 'pg';
 import { log } from '../lib/log.js';
-import { normaliseAgency } from '../lib/pagerAgency.js';
+import { knownAgencyCode } from '../lib/pagerAgency.js';
 import { learnedAliasMap } from './capcodeAliasSync.js';
 import { capcodeAliases } from '../api/node-data.js';
 
@@ -48,7 +49,7 @@ export async function pagerCapcodeList(pool: Pool | null): Promise<PagerCapcodeE
     .map(([capcode, v]) => ({
       capcode,
       alias: v.alias || '',
-      agency: normaliseAgency(v.agency ?? '').toUpperCase() || null,
+      agency: knownAgencyCode(v.agency ?? '') || null,
     }))
     .sort(
       (a, b) =>
@@ -140,11 +141,11 @@ export function buildPagerFilterOptions(
   }
   const agencies = new Map<string, number>();
   for (const row of agencyRows) {
-    const a = normaliseAgency(row.v).toUpperCase();
+    const a = knownAgencyCode(row.v);
     if (a) agencies.set(a, (agencies.get(a) ?? 0) + (Number(row.n) || 0));
   }
   for (const raw of aliasAgencies) {
-    const a = normaliseAgency(raw).toUpperCase();
+    const a = knownAgencyCode(raw);
     if (a && !agencies.has(a)) agencies.set(a, 0);
   }
   const byCount = (a: FacetCount, b: FacetCount) => b.count - a.count || a.value.localeCompare(b.value);
