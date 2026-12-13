@@ -361,6 +361,14 @@ database.
 per-site decode, coverage, relationships and history. This is where a reception
 is visible as a reception.
 
+Site names in those views come from `siteNames()` (`src/api/node-data.ts`):
+first the sdrtrunk channel name a node reports for the site
+(`node_site_snapshots.channel_name`, which keeps its last known value when a
+node stops naming the site), then the `grn_sites` table by its GRN Site ID
+(R3 S116 = `"003-116"`), shortened to the town (`src/services/grnSiteNames.ts`).
+So a site no node has a channel for is still named, and fixing a site's GRN
+entry in the map editor fixes its name too.
+
 **On `/feeds` — the audio itself, and this is the widest public surface of the
 lot.** `feeds.html` is a link page, not a player: it carries no audio element
 and calls no AusAware API except `/api/heartbeat` (`feeds.html:164`). It links

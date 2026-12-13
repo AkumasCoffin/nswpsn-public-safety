@@ -118,6 +118,7 @@ import { shapeNodeLive, sortLiveChannels } from '../services/nodeLive.js';
 import { liveCallWindow } from '../services/nodeCallWindow.js';
 import { rdioPatches, resolvePatch } from '../services/rdioPatches.js';
 import { programmedTalkgroupIds } from '../services/rdioTalkgroups.js';
+import { loadGrnSiteNames } from '../services/grnSiteNames.js';
 
 /**
  * Talkgroup label / agency / colour lookups live in services/talkgroupCatalog
@@ -131,11 +132,18 @@ import { programmedTalkgroupIds } from '../services/rdioTalkgroups.js';
  * (and ~60s cache) as talkgroupLabels. Keys are "system:rfss:site" plus an
  * "rfss:site" fallback for callers that don't have the system id in scope
  * (e.g. the overview topSites rollup).
+ *
+ * A site no node has a channel for has no snapshot name, so the GRN reference
+ * table (grn_sites, "GRN Site ID #" = "<rfss>-<site>") fills the "rfss:site"
+ * key as a last resort — see services/grnSiteNames.ts. Snapshot names win.
+ * `full` holds the GRN dataset's full site name per "rfss:site", for tooltips.
  */
-let _siteNameCache: { at: number; map: Map<string, string> } | null = null;
+let _siteNameCache: { at: number; map: Map<string, string>; full: Map<string, string> } | null = null;
 async function siteNames(pool: Pool): Promise<Map<string, string>> {
   if (_siteNameCache && Date.now() - _siteNameCache.at < 60_000) return _siteNameCache.map;
   const map = new Map<string, string>();
+  const full = new Map<string, string>();
+  const grnPromise = loadGrnSiteNames(pool);
   try {
     const res = await pool.query<{
       system_id: number;
@@ -157,8 +165,18 @@ async function siteNames(pool: Pool): Promise<Map<string, string>> {
   } catch (e) {
     log.warn({ err: e }, 'siteNames: failed to load site snapshots');
   }
-  _siteNameCache = { at: Date.now(), map };
+  for (const [key, g] of await grnPromise) {
+    if (!map.has(key)) map.set(key, g.short);
+    full.set(key, g.full);
+  }
+  _siteNameCache = { at: Date.now(), map, full };
   return map;
+}
+
+/** "rfss:site" → full GRN site name, for tooltips. Same cache as siteNames(). */
+async function siteFullNames(pool: Pool): Promise<Map<string, string>> {
+  await siteNames(pool);
+  return _siteNameCache?.full ?? new Map();
 }
 
 /**
@@ -2733,7 +2751,7 @@ export async function feederRadioStats(
 // ---------------------------------------------------------------------------
 // GET /api/node-data/systems?window=24h|7d|30d&node=<id opt>
 // One row per distinct (wacn, system) observed in-window, incl. NULLs. Each
-// row EAGER-LOADS its per-site rollup as `sites: [{rfss, site, name, calls,
+// row EAGER-LOADS its per-site rollup as `sites: [{rfss, site, name, fullName, calls,
 // logicalCalls, lastSeen}]` so the Systems folder-tree can show a system and
 // its sites together without a per-system round-trip (few systems/sites).
 // `siteCount` keeps the DISTINCT site tally for the folder counts.
@@ -2922,9 +2940,10 @@ nodeDataRouter.get(
         ),
       ]);
 
-      const [[res, sitesRes], siteMap] = await Promise.all([
+      const [[res, sitesRes], siteMap, fullMap] = await Promise.all([
         nodeId === null ? rollupSystems() : rawSystems(),
         siteNames(pool),
+        siteFullNames(pool),
       ]);
 
       // Bucket the per-site rows under their system id (reusing the shared
@@ -2933,7 +2952,10 @@ nodeDataRouter.get(
       // second copy of a real one, and is left out — counts included.
       const sitesBySystem = new Map<
         number,
-        Array<{ rfss: number; site: number; name: string | null; calls: number; logicalCalls: number; lastSeen: string }>
+        Array<{
+          rfss: number; site: number; name: string | null; fullName: string | null;
+          calls: number; logicalCalls: number; lastSeen: string;
+        }>
       >();
       for (const r of sitesRes.rows) {
         if (num(r.hours) < SITE_MIN_HOURS) continue;
@@ -2942,6 +2964,8 @@ nodeDataRouter.get(
           rfss: r.rfss,
           site: r.site,
           name: siteNameFor(siteMap, r.system, r.rfss, r.site),
+          // Full GRN site name (an address), for the tree's tooltip.
+          fullName: fullMap.get(`${r.rfss}:${r.site}`) ?? null,
           calls: num(r.calls),
           logicalCalls: num(r.logical),
           lastSeen: iso(r.last_seen),

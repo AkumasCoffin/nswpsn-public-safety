@@ -379,8 +379,55 @@ describe('GET /api/node-data/systems (folder tree + node filter)', () => {
     expect(body.systems[0].siteCount).toBe(1);
     expect(Array.isArray(body.systems[0].sites)).toBe(true);
     expect(body.systems[0].sites[0]).toEqual({
-      rfss: 4, site: 85, name: 'Cambewarra MT', calls: 5, logicalCalls: 3,
+      rfss: 4, site: 85, name: 'Cambewarra MT', fullName: null, calls: 5, logicalCalls: 3,
       lastSeen: LAST_SEEN.toISOString(),
+    });
+  });
+
+  it('names a site no node has a channel for from the GRN table', async () => {
+    // R3 S116 has no snapshot name (no node programs it); GRN "003-116" does.
+    // R4 S85 keeps its snapshot name even though GRN knows it too.
+    queryMock.mockImplementation((sql: string) => {
+      if (sql.includes('DISTINCT ON (system_id, rfss, site_id)')) return { rows: [SNAPSHOT_ROW] };
+      if (sql.includes('FROM grn_sites')) {
+        return {
+          rows: [
+            { data: { NAME: 'Vodafone Telstra Site via Jacky Bulbin Rd Mororo WOOMBAH', 'GRN Site ID #': '003-116' } },
+            { data: { NAME: 'Broadcast Site Cambewarra Mountain CAMBEWARRA', 'GRN Site ID #': '004-085' } },
+          ],
+        };
+      }
+      if (sql.includes('MIN(first_seen) AS first_seen')) {
+        return {
+          rows: [{
+            system: 721, calls: 20, logical: 12, enc: 0,
+            sites: 2, talkgroups: 2, hours: 9, first_seen: LAST_SEEN, last_seen: LAST_SEEN,
+          }],
+        };
+      }
+      if (sql.includes('GROUP BY system, rfss, site')) {
+        return {
+          rows: [
+            { system: 721, rfss: 4, site: 85, calls: 5, logical: 3, hours: 9, last_seen: LAST_SEEN },
+            { system: 721, rfss: 3, site: 116, calls: 4, logical: 2, hours: 9, last_seen: LAST_SEEN },
+          ],
+        };
+      }
+      if (sql.includes('AS k(system)')) return { rows: [{ system: 721, wacn: 781824, system_label: 'NSWPSN' }] };
+      return { rows: [] };
+    });
+    const app = await setupApp();
+    const res = await app.request('/api/node-data/systems?window=7d');
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    const bySite = new Map(body.systems[0].sites.map((st: { rfss: number; site: number }) => [`${st.rfss}:${st.site}`, st]));
+    expect(bySite.get('3:116')).toMatchObject({
+      name: 'WOOMBAH',
+      fullName: 'Vodafone Telstra Site via Jacky Bulbin Rd Mororo WOOMBAH',
+    });
+    expect(bySite.get('4:85')).toMatchObject({
+      name: 'Cambewarra MT',
+      fullName: 'Broadcast Site Cambewarra Mountain CAMBEWARRA',
     });
   });
 

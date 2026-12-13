@@ -114,6 +114,13 @@ describe('upsertSiteSnapshots', () => {
     expect(clientRelease).toHaveBeenCalled();
   });
 
+  it('keeps the stored channel name when a snapshot arrives without one', async () => {
+    clientQuery.mockResolvedValue({ rowCount: 1, rows: [] });
+    await upsertSiteSnapshots('node-aaaa', [{ ...baseSite, channelName: null }]);
+    const sql = clientQuery.mock.calls.map((c) => String(c[0])).find((q) => q.includes('INSERT INTO node_site_snapshots'));
+    expect(sql).toContain('channel_name = COALESCE(EXCLUDED.channel_name, node_site_snapshots.channel_name)');
+  });
+
   it('coalesces unknown systemId/rfss to -1 (natural key can\'t be null)', async () => {
     clientQuery.mockResolvedValue({ rowCount: 1, rows: [] });
     await upsertSiteSnapshots('node-aaaa', [{ ...baseSite, systemId: null, rfss: null }]);

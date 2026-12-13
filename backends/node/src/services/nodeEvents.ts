@@ -872,7 +872,10 @@ export async function upsertSiteSnapshots(
                wacn = EXCLUDED.wacn,
                nac = EXCLUDED.nac,
                lra = EXCLUDED.lra,
-               channel_name = EXCLUDED.channel_name,
+               -- Keep the last known name: a node still reports a site after
+               -- its channel for it is removed, and a null there must not
+               -- erase the name the admin Systems list shows.
+               channel_name = COALESCE(EXCLUDED.channel_name, node_site_snapshots.channel_name),
                control_frequency_mhz = EXCLUDED.control_frequency_mhz,
                control_lcn = EXCLUDED.control_lcn,
                affiliated_radio_count = EXCLUDED.affiliated_radio_count,

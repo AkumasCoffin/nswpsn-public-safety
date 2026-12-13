@@ -7366,7 +7366,7 @@
               onclick="nd2TreeOpenSite(${sid}, ${wacnArg}, ${Number(st.rfss)}, ${Number(st.site)}, ${nameArg})"
               onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();nd2TreeOpenSite(${sid}, ${wacnArg}, ${Number(st.rfss)}, ${Number(st.site)}, ${nameArg});}">
               <i class="fas fa-tower-cell nd2-tree-ico"></i>
-              <span class="nd2-tree-name">${label}</span>
+              <span class="nd2-tree-name"${st.fullName ? ` title="${escapeHtml(String(st.fullName))}"` : ''}>${label}</span>
               <span class="nd2-tree-counts">
                 <span title="calls / receptions"><i class="fas fa-phone-volume"></i>${nd2Num(st.logicalCalls)}<span class="nd-sub">/${nd2Num(st.calls)}</span></span>
                 <span class="nd2-tree-seen">${nd2LastSeen(st.lastSeen)}</span>
