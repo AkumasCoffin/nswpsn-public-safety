@@ -15,6 +15,10 @@ const F = vi.hoisted(() => ({
   setDuty: vi.fn(async () => undefined),
   removeMember: vi.fn(async () => undefined),
   setAssignMode: vi.fn(async () => undefined),
+  addJobNote: vi.fn(async () => 1),
+  setJobLocation: vi.fn(async () => undefined),
+  driverDone: vi.fn(async () => 'mine'),
+  closeJob: vi.fn(async () => undefined),
 }));
 vi.mock('../../../src/services/alerts/fleets.js', async (orig) => {
   const real = await orig<typeof import('../../../src/services/alerts/fleets.js')>();
@@ -98,9 +102,38 @@ describe('fleet account routes', () => {
     expect((await post(app('u1'), '/api/fleets/1/jobs/5/assign', { user_id: 'd1' })).status).toBe(403);
     F.activeMembership.mockResolvedValue(member({ is_coordinator: true, is_driver: false }));
     expect((await post(app('u1'), '/api/fleets/1/jobs/5/assign', { user_id: 'd1' })).status).toBe(200);
-    expect(F.assignJob).toHaveBeenCalledWith(5, 1, 'd1', 'u1');
+    expect(F.assignJob).toHaveBeenCalledWith(5, 1, ['d1'], 'all', 'u1');
+    expect((await post(app('u1'), '/api/fleets/1/jobs/5/assign', { user_ids: ['d1', 'd2'], kind: 'first' })).status).toBe(200);
+    expect(F.assignJob).toHaveBeenLastCalledWith(5, 1, ['d1', 'd2'], 'first', 'u1');
+    expect((await post(app('u1'), '/api/fleets/1/jobs/5/assign', { user_ids: [] })).status).toBe(400);
     F.getJob.mockResolvedValue({ id: 5, fleet_id: 2, status: 'awaiting_fc' });
     expect((await post(app('u1'), '/api/fleets/1/jobs/5/assign', { user_id: 'd1' })).status).toBe(404);
+  });
+
+  it('notes and location: coordinators only, validated', async () => {
+    F.getJob.mockResolvedValue({ id: 5, fleet_id: 1, status: 'accepted' });
+    F.activeMembership.mockResolvedValue(member());
+    expect((await post(app('u1'), '/api/fleets/1/jobs/5/notes', { text: 'hi' })).status).toBe(403);
+    F.activeMembership.mockResolvedValue(member({ is_coordinator: true }));
+    expect((await post(app('u1'), '/api/fleets/1/jobs/5/notes', { text: '' })).status).toBe(400);
+    expect((await post(app('u1'), '/api/fleets/1/jobs/5/notes', { text: 'Blue Hilux' })).status).toBe(200);
+    expect(F.addJobNote).toHaveBeenCalledWith(5, 1, 'u1', 'Blue Hilux');
+    const put = (b: unknown) => app('u1').request('/api/fleets/1/jobs/5/location', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+    expect((await put({ lat: -33.7 })).status).toBe(400);
+    expect((await put({ address: '' })).status).toBe(400);
+    expect((await put({ lat: -33.7, lng: 151.1, address: '1 Test St' })).status).toBe(200);
+    expect(F.setJobLocation).toHaveBeenLastCalledWith(5, 1, 'u1', { lat: -33.7, lng: 151.1, address: '1 Test St' });
+    expect((await put({ clear: true })).status).toBe(200);
+    expect(F.setJobLocation).toHaveBeenLastCalledWith(5, 1, 'u1', null);
+  });
+
+  it('done: a driver closes their part; only managers close the whole job', async () => {
+    F.getJob.mockResolvedValue({ id: 5, fleet_id: 1, status: 'accepted' });
+    F.activeMembership.mockResolvedValue(member());
+    expect((await post(app('u1'), '/api/fleets/1/jobs/5/done', { all: true })).status).toBe(403);
+    const r = await post(app('u1'), '/api/fleets/1/jobs/5/done', {});
+    expect(r.status).toBe(200);
+    expect(F.driverDone).toHaveBeenCalledWith(5, 1, 'u1');
   });
 
   it('a coordinator who is not a driver cannot be busy', async () => {

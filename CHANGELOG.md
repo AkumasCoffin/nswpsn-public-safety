@@ -22,6 +22,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased] — Fleet accounts
 
 ### Added
+- **alerts:** fleet coordinators can assign a job to several drivers, either
+  "All go" (everyone who accepts is on it) or "First to accept", add drivers
+  to a job under way, add job notes (pushed to the drivers and shown on their
+  job card) and set a job location by address search or pin drop (nearest
+  address from OpenStreetMap Nominatim; Map button in the push). Open jobs show
+  a live countdown. The fleet page now has Jobs, Team and Settings (owner)
+  tabs. Migration 152.
 - **site:** public `/fleet-accounts` page explaining fleet accounts (tow
   companies, news crews, others) with a sample dashboard; linked from the
   signup fleet option and the Fleet account page, and in the sitemap.

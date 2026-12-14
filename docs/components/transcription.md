@@ -388,6 +388,25 @@ vehicles (`api/fleet.ts`, `wire?tab=fleet`), which are unrelated. Code:
   ("Missed job alerts" on the fleet page, `fleet_members.notify_missed`, off by
   default, migration 151) and never sent while that person is At job or Busy.
   Missed jobs always stay on the board. The timeout is per fleet (`job_timeout_min`, default 5).
+- **Coordinator tools** (migration 152). A coordinator assigns a job to one or
+  more drivers (`POST .../jobs/:jobId/assign` with `user_ids` and `kind`):
+  `all` ("All go": every picked driver who accepts is on the job, e.g. several
+  trucks) or `first` (the first picked driver to accept takes it, the rest are
+  withdrawn); stored as `fleet_jobs.assign_kind`. Assigning more drivers to an
+  accepted job adds them ("Add driver", always all go). On an all-go job each
+  driver marks their own part done (offer status `done`, back to Available);
+  the last one, or a coordinator's "Mark done" (`{all:true}`), closes the job
+  and frees everyone on it. Picked drivers who never answer drop off at the
+  timeout while the job carries on. Coordinators add **notes**
+  (`POST .../notes`, `fleet_job_notes`), pushed to the job's drivers and shown
+  on the job card, and a **location** (`PUT .../location`: pin and/or address,
+  `{clear:true}` to remove), pushed with a Map button (Google Maps link) and
+  shown on the card. On the page the pin is dropped on a Leaflet map and the
+  nearest address is filled in by OpenStreetMap Nominatim reverse geocoding
+  in the browser (free, no key, 1 request a second; address search uses
+  Nominatim search, `countrycodes=au`). Open jobs show a live countdown to the
+  timeout. The fleet page is split into Jobs, Team (& presets) and Settings
+  (owner only) tabs.
 - **Driver status** (`fleet_members.duty`, migration 149): Off duty (`off`),
   Available (`on`), At job (`at_job`) and Busy (`busy`). Only Available drivers
   are offered jobs (an assigned job still reaches whoever the coordinator
