@@ -28,7 +28,7 @@
  * still keeps the whole import to tens of MB rather than hundreds.
  *
  * Re-running is safe and cheap: pages are cached under
- * data/boundaries/source/ (gitignored) so a repeat run doesn't hit their
+ * external-data/boundaries/source/ (gitignored) so a repeat run doesn't hit their
  * servers again, and rows upsert on (kind, ext_id).
  *
  * Usage (from backends/node):
@@ -53,7 +53,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const NODE_DIR = dirname(HERE);
 const REPO_ROOT = join(NODE_DIR, '..', '..');
-const CACHE_DIR = join(REPO_ROOT, 'data', 'boundaries', 'source');
+const CACHE_DIR = join(REPO_ROOT, 'external-data', 'boundaries', 'source');
 
 const APPLY = process.argv.includes('--apply');
 const REFETCH = process.argv.includes('--refetch');

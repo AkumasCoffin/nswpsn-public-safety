@@ -1057,7 +1057,7 @@
       $('#regionLga').addEventListener('input', applyRegionFields);
       $('#regionSuburb').addEventListener('input', applyRegionFields);
       try {
-        const geo = await fetch('data/boundaries/nsw-lga.geojson', { cache: 'force-cache' }).then((r) => r.json());
+        const geo = await fetch('external-data/boundaries/nsw-lga.geojson', { cache: 'force-cache' }).then((r) => r.json());
         regionsGeo = geo.features || [];
       } catch (e) { /* no centroids; areas still store fine */ }
     }

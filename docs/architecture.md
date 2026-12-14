@@ -319,7 +319,7 @@ the split matters: one supplies the geography, the other the liveness.
 the GRN repeater site list from the `grn_sites` table
 (`SELECT id, data FROM grn_sites ORDER BY id`, `:328`), cached in process for
 30s and serving stale on a query failure (`:334`). The table is
-seeded once at boot from `data/nswpsn/NSW GRN Version 1.json` when it is empty
+seeded once at boot from `data/grn/nsw-grn-sites.json` when it is empty
 (`seedGrnSitesIfEmpty`, `:225`, called from `index.ts:219`). `map.html:18497`
 fetches the list. It is **owner-editable live**:
 `PATCH /api/radio/grn-sites/:id` (`:363`) is behind `requireRole(isOwner)` and

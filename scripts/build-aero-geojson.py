@@ -64,7 +64,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT_DIR = os.path.join(os.path.dirname(HERE), 'assets', 'geo')
+OUT_DIR = os.path.join(os.path.dirname(HERE), 'external-data', 'aviation')
 
 # Airspace boundaries are drawn as a line; 4dp is ~11m, far finer than the
 # stroke. Points get 5dp (~1m) so an airport sits on its runway.

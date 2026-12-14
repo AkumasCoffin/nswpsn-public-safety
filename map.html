@@ -12362,7 +12362,7 @@ function initPagerHoursFromStorage() {
       if (typeof refreshActiveFilterPanel === 'function') refreshActiveFilterPanel();
     };
     // Repeaters layer subtype filter — currently just "NSW PSN P25
-    // sites" (every entry in NSW GRN Version 1.json), structured so
+    // sites" (every entry in data/grn/nsw-grn-sites.json), structured so
     // additional source toggles slot in without new wiring.
     window.toggleNswpsnSubtypePill = function (key) {
       nswpsnFilter[key] = !nswpsnFilter[key];
@@ -16621,9 +16621,9 @@ function initPagerHoursFromStorage() {
     // Bump it whenever scripts/build-aero-geojson.py is re-run.
     const AERO_V = 3;
     const AERO = {
-      airspace: { on: false, url: `assets/geo/au-airspace.geojson?v=${AERO_V}`, layer: null, loading: false },
-      airports: { on: false, url: `assets/geo/au-airports.geojson?v=${AERO_V}`, layer: null, loading: false },
-      navaids:  { on: false, url: `assets/geo/au-navaids.geojson?v=${AERO_V}`,  layer: null, loading: false },
+      airspace: { on: false, url: `external-data/aviation/au-airspace.geojson?v=${AERO_V}`, layer: null, loading: false },
+      airports: { on: false, url: `external-data/aviation/au-airports.geojson?v=${AERO_V}`, layer: null, loading: false },
+      navaids:  { on: false, url: `external-data/aviation/au-navaids.geojson?v=${AERO_V}`,  layer: null, loading: false },
     };
 
     /* Class drives the colour, because that is what tells a pilot whether they
@@ -18632,7 +18632,7 @@ function initPagerHoursFromStorage() {
     };
 
     // Subtype filters within the Repeaters layer. Only one entry for
-    // now ("p25" = NSW PSN P25 sites loaded from NSW GRN Version 1.json)
+    // now ("p25" = NSW PSN P25 sites loaded from data/grn/nsw-grn-sites.json)
     // but the structure is set up to take additional sources later
     // (e.g. DMR, conventional repeaters) without restructuring the
     // layer-toggle plumbing.
@@ -18749,7 +18749,7 @@ function initPagerHoursFromStorage() {
         console.warn('[nswpsn] db load failed, falling back to file:', e);
       }
       try {
-        const res = await fetch('data/nswpsn/NSW%20GRN%20Version%201.json', { cache: 'force-cache' });
+        const res = await fetch('data/grn/nsw-grn-sites.json', { cache: 'force-cache' });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         _nswpsnSites = await res.json();
         _rebuildNswpsn();

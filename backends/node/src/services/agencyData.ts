@@ -1,7 +1,7 @@
 /**
  * Agency reference data ("Extended" tables).
  *
- * Source of truth is Postgres (agency_extended). The data/Extended CSV tree is
+ * Source of truth is Postgres (agency_extended). The data/agencies-extended CSV tree is
  * used ONCE, as a seed: on startup, if agency_extended is empty, we import the
  * CSVs (meta.json + one CSV per table section) into the DB. After that the DB is
  * authoritative — reads come from it and edits are applied to it.
@@ -46,7 +46,7 @@ export interface AgencyExtended {
 
 function extendedDirCandidates(): string[] {
   const env = (process.env['AGENCY_EXTENDED_DIR'] ?? '').trim();
-  const rel = 'data/Extended';
+  const rel = 'data/agencies-extended';
   return [
     ...(env ? [env] : []),
     path.resolve(HERE, '../../../..', rel), // dist/services|src/services → repo root
@@ -92,12 +92,12 @@ function resolveSection(section: Record<string, unknown>, dir: string): AgencySe
   return s;
 }
 
-/** Parse the whole data/Extended CSV tree into per-slug blobs (the DB seed). */
+/** Parse the whole data/agencies-extended CSV tree into per-slug blobs (the DB seed). */
 export function loadCsvSeed(): Record<string, AgencyExtended> {
   const out: Record<string, AgencyExtended> = {};
   const dir = extendedDir();
   if (!dir) {
-    log.warn({ candidates: extendedDirCandidates() }, 'agencyData: data/Extended dir not found for seed');
+    log.warn({ candidates: extendedDirCandidates() }, 'agencyData: data/agencies-extended dir not found for seed');
     return out;
   }
   for (const name of readdirSync(dir).sort()) {

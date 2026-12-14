@@ -205,7 +205,7 @@ export function _resetRadioPublicCache(): void {
 // ---------------------------------------------------------------------------
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const GRN_SEED_REL = 'data/nswpsn/NSW GRN Version 1.json';
+const GRN_SEED_REL = 'data/grn/nsw-grn-sites.json';
 function grnSeedPath(): string | null {
   for (const c of [
     path.resolve(HERE, '../../../..', GRN_SEED_REL), // dist/api|src/api → repo root

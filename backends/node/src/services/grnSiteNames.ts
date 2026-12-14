@@ -4,7 +4,7 @@
 // the sdrtrunk channel a feeder node has programmed for it. A site no node has
 // a channel for never gets one, so the Data views fell back to a bare
 // "R3 S116". The grn_sites table (owner-editable, seeded from
-// data/nswpsn/NSW GRN Version 1.json) already knows every site: its
+// data/grn/nsw-grn-sites.json) already knows every site: its
 // "GRN Site ID #" is "<rfss>-<site>" zero-padded to three digits, so
 // R3 S116 = "003-116". This module turns that table into a fallback name map.
 //

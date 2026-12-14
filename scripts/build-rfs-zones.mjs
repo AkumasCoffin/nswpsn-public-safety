@@ -1,6 +1,6 @@
 // Build backends/node/assets/rfs-zones.json from the NSW RFS zone CSVs.
 //
-// Reads data/Extended/nsw-rural-fire-service/zones-<area>.csv (columns:
+// Reads data/agencies-extended/nsw-rural-fire-service/zones-<area>.csv (columns:
 // "Zone ID,Zone,Districts,Channel") and emits the zone list grouped by Area
 // Command, which backs the node location picker's zone dropdown and the
 // backend's zone validation. Re-run this whenever the source CSVs change.
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const csvDir = join(root, 'data', 'Extended', 'nsw-rural-fire-service');
+const csvDir = join(root, 'data', 'agencies-extended', 'nsw-rural-fire-service');
 const outPath = join(root, 'backends', 'node', 'assets', 'rfs-zones.json');
 
 // Area Commands in display order; slug matches the zones-<slug>.csv filename.

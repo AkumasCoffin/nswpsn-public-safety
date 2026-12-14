@@ -12,7 +12,7 @@ from pathlib import Path
 
 # Source CSVs ship with the site under data/ so the build is self-contained
 # (the original D:\working-dir\psn-scrape\ folder is no longer required at deploy time).
-PSN_SCRAPE = Path("data").resolve()
+PSN_SCRAPE = Path("data/agencies").resolve()
 
 CAT_DISPLAY = {
     "Emergency-Services": "Emergency Services",
@@ -100,8 +100,8 @@ def slugify(s: str) -> str:
     return s.strip("-")
 
 
-# Extended feeds agency-extended.json; RF (UHF CB frequency list) and nswpsn
-# (GRN site list) are fetched directly by the front-end, not agency TGID data.
+# Only the category folders under data/agencies hold agency TGID data. The
+# skip list is kept as a guard against stray folders.
 SKIP_DIRS = {"Extended", "RF", "nswpsn"}
 
 

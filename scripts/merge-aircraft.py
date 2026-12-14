@@ -13,7 +13,7 @@ import re
 from pathlib import Path
 
 SOURCE = Path("../../(radio-stuff)/aircraft.csv").resolve()
-AVIATION_DIR = Path("data/Extended/nsw-aviation").resolve()
+AVIATION_DIR = Path("data/agencies-extended/nsw-aviation").resolve()
 
 # Registration-prefix → country, longest-match-first (multi-letter prefixes
 # checked before single-letter ones). Subset of ICAO common prefixes.
