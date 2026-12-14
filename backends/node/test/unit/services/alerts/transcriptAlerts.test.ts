@@ -16,7 +16,7 @@ const cfg = {
   presets: [
     { key: 'crash', label: 'Crash / MVA', description: '', phrases: ['mva'], sort: 0, enabled: true },
   ],
-  settings: null,
+  settings: null as null | Record<string, unknown>,
 };
 
 vi.mock('undici', () => ({ fetch: fetchMock }));
@@ -97,6 +97,7 @@ beforeEach(() => {
   hasRoleMock.mockResolvedValue(true);
   cfg.subscribers = [sub()];
   cfg.fleetPresets = [];
+  cfg.settings = null;
   createJobMock.mockClear();
   sweepMock.mockClear();
 });
@@ -216,6 +217,44 @@ describe('transcript alerts loop', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await tick([row(5, 100, 'mva'), row(6, 100, 'second mva'), row(7, 100, 'another mva')]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('mentions during the cooldown are absorbed, not pushed when it ends', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const t0 = Date.now();
+      await tick([]);
+      await tick([row(5, 100, 'mva')]);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(t0 + 60_000);
+      await tick([row(5, 100, 'mva', 70), row(6, 100, 'still at the mva', 5)]);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      // cooldown (2 min in this test config) has passed: the absorbed one stays quiet
+      vi.setSystemTime(t0 + 3 * 60_000);
+      await tick([row(5, 100, 'mva', 190), row(6, 100, 'still at the mva', 125)]);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      // a new mention after it does alert
+      await tick([row(5, 100, 'mva', 190), row(6, 100, 'still at the mva', 125), row(7, 100, 'new mva', 5)]);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('staff can lengthen the cooldown', async () => {
+    cfg.settings = { negators: [], negation_window: 3, cancel_phrases: [], cooldown_min: 30 };
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const t0 = Date.now();
+      await tick([]);
+      await tick([row(5, 100, 'mva')]);
+      vi.setSystemTime(t0 + 10 * 60_000);
+      await tick([row(7, 100, 'new mva', 5)]);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(mod.cooldownMin(cfg as never)).toBe(30);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('cooldown is per keyword: a different keyword on the same talkgroup still pushes', async () => {

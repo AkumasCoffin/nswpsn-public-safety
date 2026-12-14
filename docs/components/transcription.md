@@ -299,10 +299,12 @@ burst notifier ran; nothing is searched in SQL. Per subscriber:
   earlier `sustained` mode, a flat N-receptions rule that false-triggered on
   busy talkgroups; migration 145 moved its users across);
 - matches on one talkgroup are batched into one push. The cooldown is per
-  talkgroup and per keyword: a keyword that pushed on a talkgroup waits
-  `ALERTS_COOLDOWN_MIN` (2) minutes there for that user, and its matches in the
-  meantime arrive together after it; another keyword on that talkgroup is not
-  held;
+  talkgroup and per keyword: a keyword that pushed on a talkgroup stays quiet
+  there for that user for `ALERTS_COOLDOWN_MIN` (15) minutes, or the staff
+  override on the Alerts tab (`alert_settings.matcher.cooldown_min`). Its
+  matches in the meantime are dropped (the same job still being talked about),
+  not pushed when the cooldown ends; another keyword on that talkgroup still
+  alerts;
 - at most `ALERTS_MAX_PER_MIN` (10) pushes per user a minute and
   `ALERTS_MAX_PER_TICK` (100) overall; extra matches wait a tick;
 - receptions already in the window at start-up, or from before a subscriber

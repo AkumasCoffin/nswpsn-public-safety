@@ -41,6 +41,8 @@ export interface MatcherSettingsRow {
   /** Spike mode overrides; the ALERTS_SPIKE_* env values apply when unset. */
   spike_ratio?: number;
   spike_min?: number;
+  /** Per user + talkgroup + keyword cooldown override; ALERTS_COOLDOWN_MIN when unset. */
+  cooldown_min?: number;
 }
 
 /** An enabled preset of an approved fleet (migration 145). */

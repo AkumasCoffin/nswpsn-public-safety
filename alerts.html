@@ -212,7 +212,7 @@
         <label class="al-mode"><input type="radio" name="alMode" value="any" ${draft.mode === 'any' ? 'checked' : ''}><span>Any mention<small>Push as soon as one reception matches.</small></span></label>
         <label class="al-mode"><input type="radio" name="alMode" value="spike" ${draft.mode === 'spike' ? 'checked' : ''}><span>Spike + keyword<small>Only when the talkgroup is also busier than usual: ${l.spike_min}+ receptions in ${l.spike_window_min} minutes and ${l.spike_ratio}× its normal rate, i.e. a bigger job.</small></span></label>
         <label class="al-mode"><input type="checkbox" id="alEnabled" ${draft.enabled ? 'checked' : ''}><span>Alerts on<small>Untick to pause without losing your settings.</small></span></label>
-        <p style="margin-bottom:0">Matches on one talkgroup are grouped into one push. The same keyword on the same talkgroup then waits ${l.cooldown_min} min before it can alert you again; a different keyword can. At most ${l.max_per_min} pushes a minute.</p>`, false);
+        <p style="margin-bottom:0">Matches on one talkgroup are grouped into one push. The same keyword on the same talkgroup then stays quiet for ${l.cooldown_min} min, so an ongoing job doesn't keep alerting; a different keyword can still alert. At most ${l.max_per_min} pushes a minute.</p>`, false);
     }
 
     function presetsCard() {

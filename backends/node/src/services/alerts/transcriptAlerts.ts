@@ -304,6 +304,11 @@ export interface SpikeParams {
   warmupMin: number;
 }
 
+/** Minutes a keyword waits on a talkgroup after it pushed: staff override, else env. */
+export function cooldownMin(cfg: AlertConfig | null): number {
+  return cfg?.settings?.cooldown_min ?? config.ALERTS_COOLDOWN_MIN;
+}
+
 export function spikeParams(cfg: AlertConfig | null): SpikeParams {
   return {
     windowMin: config.ALERTS_SPIKE_WINDOW_MIN,
@@ -375,6 +380,7 @@ export function planPushes(
   allowed: ReadonlySet<string>,
   nowMs: number,
   spiking: ReadonlySet<number> = new Set(),
+  cooldownMs: number = config.ALERTS_COOLDOWN_MIN * 60_000,
 ): PlannedPush[] {
   const out: PlannedPush[] = [];
   for (const sub of index.subscribers) {
@@ -399,11 +405,16 @@ export function planPushes(
       for (const h of g) {
         for (const l of h.labels) {
           const last = lastPush.get(`${sub.userId}|${tg}|${l}`);
-          if (last === undefined || nowMs - last >= config.ALERTS_COOLDOWN_MIN * 60_000) fresh.add(l);
+          if (last === undefined || nowMs - last >= cooldownMs) fresh.add(l);
         }
       }
+      // Receptions that only matched cooling keywords are the same job still
+      // being talked about: absorb them, so they don't come out as a fresh
+      // alert the moment the cooldown ends.
+      for (const h of g) {
+        if (!h.labels.some((l) => fresh.has(l))) alerted.set(`${sub.userId}|${h.r.id}`, nowMs);
+      }
       if (fresh.size === 0) continue;
-      // Receptions that only matched cooling keywords stay held for later.
       const hits = g.filter((h) => h.labels.some((l) => fresh.has(l))).map((h) => h.r);
       out.push({ userId: sub.userId, topic: sub.topic, fleet: sub.fleet, talkgroup: tg, labels: [...fresh], hits });
     }
@@ -469,7 +480,7 @@ export async function runTranscriptAlertsOnce(): Promise<void> {
     const spiking = index.subscribers.some((s) => s.mode === 'spike')
       ? spikingTalkgroups(now / 1000, spike)
       : new Set<number>();
-    const planned = planPushes(index, receptions, allowed, now, spiking);
+    const planned = planPushes(index, receptions, allowed, now, spiking, cooldownMin(cfg) * 60_000);
     let sent = 0;
     for (const p of planned) {
       if (sent >= config.ALERTS_MAX_PER_TICK) {

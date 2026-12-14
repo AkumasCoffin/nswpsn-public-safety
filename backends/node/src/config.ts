@@ -513,10 +513,11 @@ const Schema = z.object({
     .transform((s) => Number.parseInt(s, 10)),
   // After a push, each keyword that matched waits this long on that talkgroup
   // before it can push the same user again (per user + talkgroup + keyword);
-  // its matches in between arrive together after it.
+  // its matches in between are absorbed, not saved up. Staff can override it
+  // on the Alerts tab (alert_settings.matcher.cooldown_min).
   ALERTS_COOLDOWN_MIN: z
     .string()
-    .default('2')
+    .default('15')
     .transform((s) => Number.parseInt(s, 10)),
   // Most pushes one user gets per minute. Extra matches wait a tick.
   ALERTS_MAX_PER_MIN: z

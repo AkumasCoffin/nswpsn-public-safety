@@ -17,7 +17,7 @@
  *   GET    /api/alerts/admin                       — vocab, presets, settings, subscribers
  *   PUT    /api/alerts/admin/vocab                 — replace the abbreviation groups
  *   PUT    /api/alerts/admin/presets               — replace the presets
- *   PUT    /api/alerts/admin/settings              — negators, window, cancel phrases
+ *   PUT    /api/alerts/admin/settings              — negators, window, cancel phrases, spike, cooldown
  *   POST   /api/alerts/admin/preview               — sentence → what matches
  *   DELETE /api/alerts/admin/subscribers/:userId   — revoke someone's alerts
  */
@@ -213,7 +213,7 @@ alertsRouter.get('/api/alerts/options', userGate, async (c) => {
       talkgroups: await talkgroupOptions(),
       limits: {
         max_keywords: config.ALERTS_MAX_KEYWORDS,
-        cooldown_min: config.ALERTS_COOLDOWN_MIN,
+        cooldown_min: cfg.settings?.cooldown_min ?? config.ALERTS_COOLDOWN_MIN,
         max_per_min: config.ALERTS_MAX_PER_MIN,
         spike_min: cfg.settings?.spike_min ?? config.ALERTS_SPIKE_MIN,
         spike_ratio: cfg.settings?.spike_ratio ?? config.ALERTS_SPIKE_RATIO,
@@ -400,6 +400,7 @@ alertsRouter.get('/api/alerts/admin', staffGate, async (c) => {
       presets: cfg.presets,
       settings: cfg.settings,
       spike_defaults: { ratio: config.ALERTS_SPIKE_RATIO, min: config.ALERTS_SPIKE_MIN },
+      cooldown_default: config.ALERTS_COOLDOWN_MIN,
       subscribers: await listSubscribersForStaff(),
       ntfy_configured: isNtfyConfigured(),
       live: config.TRANSCRIPT_ALERTS_ENABLED,
@@ -469,6 +470,7 @@ const settingsSchema = z.object({
   cancel_phrases: z.array(termSchema).max(100),
   spike_ratio: z.number().min(1).max(20).optional(),
   spike_min: z.number().int().min(1).max(50).optional(),
+  cooldown_min: z.number().int().min(1).max(240).optional(),
 });
 
 alertsRouter.put('/api/alerts/admin/settings', staffGate, async (c) => {

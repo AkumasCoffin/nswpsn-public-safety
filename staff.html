@@ -3845,6 +3845,8 @@
         </div>
         <h3 class="dev-section-h">Spike + keyword mode</h3>
         <p class="al-help">A spike-mode match alerts only while its talkgroup has at least <input id="al-spike-min" class="al-num" type="number" min="1" max="50" placeholder="4"> receptions in the last 5 minutes and at least <input id="al-spike-ratio" class="al-num" type="number" min="1" max="20" step="0.5" placeholder="3"> times its usual rate over the past hour. Blank uses the server default (<span id="al-spike-def"></span>).</p>
+        <h3 class="dev-section-h">Cooldown</h3>
+        <p class="al-help">After a keyword alerts on a talkgroup, the same keyword on that talkgroup stays quiet for <input id="al-cooldown" class="al-num" type="number" min="1" max="240" placeholder="15"> minutes; mentions in that time are dropped, not saved up. Other keywords still alert. Applies to personal alerts and fleet jobs. Blank uses the server default (<span id="al-cooldown-def"></span>).</p>
         <div class="al-actions"><button class="btn btn-primary btn-sm" onclick="alSaveSettings()">Save</button></div>
 
         <h3 class="dev-section-h">Try a sentence against all presets</h3>
@@ -17264,6 +17266,8 @@
       document.getElementById('al-spike-ratio').value = st.spike_ratio ?? '';
       const sd = alData.spike_defaults || {};
       document.getElementById('al-spike-def').textContent = `${sd.min ?? 4} receptions, ${sd.ratio ?? 3}×`;
+      document.getElementById('al-cooldown').value = st.cooldown_min ?? '';
+      document.getElementById('al-cooldown-def').textContent = `${alData.cooldown_default ?? 15} min`;
       document.getElementById('al-cancel').value = (st.cancel_phrases || []).join('\n');
     }
     function alRenderSubs() {
@@ -17341,6 +17345,8 @@
       const spikeRatio = document.getElementById('al-spike-ratio').value.trim();
       if (spikeMin) body.spike_min = Math.round(Number(spikeMin));
       if (spikeRatio) body.spike_ratio = Number(spikeRatio);
+      const cooldown = document.getElementById('al-cooldown').value.trim();
+      if (cooldown) body.cooldown_min = Math.round(Number(cooldown));
       try { await alApi('PUT', '/api/alerts/admin/settings', body); showToast('Saved'); }
       catch (e) { showToast(e.message, 'error'); }
     }

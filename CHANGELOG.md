@@ -38,6 +38,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   assigns" keeps the coordinator step. The card also shows who is on duty.
   Migration 147.
 
+### Changed (cooldown)
+- **alerts:** the keyword cooldown is now 15 minutes by default (was 2) and
+  staff can change it on the Alerts tab. Mentions of a keyword during its
+  cooldown are dropped instead of arriving as a new alert when it ends, so an
+  ongoing job stops re-alerting every few minutes.
+
 ### Changed (fleets)
 - **alerts:** a new fleet's owner is no longer made a coordinator
   automatically; the owner sets coordinator / driver for themselves and for
