@@ -253,7 +253,8 @@ feeder-nodes/radio-node/docs/       SDR-Trunk + rdio config references
 ├── config.sample.js            frontend config template (copy to config.js)
 ├── .htaccess                   clean URLs, security headers, path blocks
 ├── agency-data.json            agency directory agency.html reads
-├── assets/                     icons and images (brand files: assets/BRAND-NOTICE.md)
+├── assets/                     our own images and brand files (see assets/BRAND-NOTICE.md)
+├── external-assets/            third-party icons, logos and libraries under their own licences
 ├── data/                       our own reference data: agency CSVs, capcode aliases, fleet list
 ├── external-data/              third-party datasets under their own licences (see its README)
 ├── shared/                     alert catalog
@@ -289,5 +290,6 @@ That covers the code only. The AusAware and Forcequit names, logos and icons,
 and the reference data in [`data/`](data/), are © Forcequit, all rights
 reserved, and are not covered by the GPL. Forks must remove them and use their
 own branding. See [`assets/BRAND-NOTICE.md`](assets/BRAND-NOTICE.md).
-Third-party datasets in [`external-data/`](external-data/README.md) and the
-third-party icons listed in the brand notice keep their original licences.
+Third-party datasets in [`external-data/`](external-data/README.md) and third-party
+icons, logos and libraries in [`external-assets/`](external-assets/README.md)
+keep their original licences.

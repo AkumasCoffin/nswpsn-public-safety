@@ -94,7 +94,7 @@ describes the public surface as audio-free.
 | `agencies.js`, `fire-vocab.js`, `fleet-vocab.js`, `livetraffic-vocab.js` | Vocabulary and label tables |
 | `config.sample.js` | Config template — copy to `config.js` |
 | `agency-data.json` | Agency directory `agency.html` reads |
-| `assets/`, `data/`, `external-data/`, `shared/` | Icons; our own reference data; third-party geo and reference data; the alert catalog |
+| `assets/`, `external-assets/`, `data/`, `external-data/`, `shared/` | Our own images; third-party icons, logos and libraries; our own reference data; third-party geo and reference data; the alert catalog |
 | `vendor/scalar/` | The API reference viewer (Scalar, MIT), committed as published — no CDN. Its README says how to update it |
 
 ## `config.js`

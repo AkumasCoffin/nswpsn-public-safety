@@ -67,10 +67,10 @@
     // canonical name was what mattered — now that the pills carry each
     // agency's own words, the icon is free to tell them apart.
     { id: 'planned', label: 'Planned Burn', icon: 'fa-fire-flame-simple',
-      img: 'assets/driptorch-icon-1179815-512.svg', fire: true,
+      img: 'external-assets/icons/flaticon/driptorch-icon-1179815-512.svg', fire: true,
       match: /^(planned burn|prescribed burn|hazard reduction|fire permitted burn|permit(ted)? burn)$/ },
     { id: 'burnoff', label: 'Burn Off', icon: 'fa-fire-flame-simple',
-      img: 'assets/fire-sheild-icon-3913893-512.svg', fire: true,
+      img: 'external-assets/icons/flaticon/fire-sheild-icon-3913893-512.svg', fire: true,
       match: /^(burn ?off)$/ },
     { id: 'alarm', label: 'Fire Alarm', icon: 'fa-bell', fire: true,
       match: /^(automatic fire alarm|fire alarm( \(afa\))?|afa|active alarm|alarm bells ringing)$/ },
@@ -255,11 +255,11 @@
   // for an Advice.
   // ------------------------------------------------------------------
   const LEVELS = [
-    { id: 'emergency', label: 'Emergency Warning', icon: 'assets/rfs-emergency.svg', color: '#D32027',
+    { id: 'emergency', label: 'Emergency Warning', icon: 'external-assets/icons/nsw-rfs/rfs-emergency.svg', color: '#D32027',
       match: /emergency warning|leave immediately|evacuate/ },
-    { id: 'watchact', label: 'Watch and Act', icon: 'assets/rfs-watch-and-act.svg', color: '#F17131',
+    { id: 'watchact', label: 'Watch and Act', icon: 'external-assets/icons/nsw-rfs/rfs-watch-and-act.svg', color: '#F17131',
       match: /watch and act|watch & act|prepare to leave|^prepare/ },
-    { id: 'advice', label: 'Advice', icon: 'assets/rfs-advice.svg', color: '#FFD44F',
+    { id: 'advice', label: 'Advice', icon: 'external-assets/icons/nsw-rfs/rfs-advice.svg', color: '#FFD44F',
       match: /advice|stay informed/ },
   ];
   const LEVEL_NONE = { id: 'other', label: 'None published', icon: null, color: '#94a3b8' };
