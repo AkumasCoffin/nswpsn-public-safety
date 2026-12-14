@@ -68,6 +68,7 @@ Disallow: /contact
 # Internal data + backend artefacts.
 Disallow: /backends/
 Disallow: /data/
+Disallow: /external-data/
 Disallow: /api/
 
 User-agent: Googlebot-Image
@@ -88,6 +89,7 @@ Disallow: /contact
 # Internal data + backend artefacts.
 Disallow: /backends/
 Disallow: /data/
+Disallow: /external-data/
 Disallow: /api/
 
 Sitemap: https://ausaware.forcequit.xyz/sitemap.xml

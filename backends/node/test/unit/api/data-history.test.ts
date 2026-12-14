@@ -111,6 +111,28 @@ describe('GET /api/data/history', () => {
     expect(body['next_cursor']).toBeNull();
   });
 
+  it('trims each record\'s data to ?fields= when full=1', async () => {
+    queryMock.mockImplementation((sql: string) => {
+      if (sql.includes('statement_timeout')) return { rows: [] };
+      return {
+        rows: [row({ id: 1, data: { title: 'T', status: 'Being controlled', size: '916 ha', polygons: ['big'] } })],
+      };
+    });
+
+    const app = await setupApp();
+    const trimmed = (await (
+      await app.request('/api/data/history?source=rfs&unique=0&full=1&fields=status,size,missing')
+    ).json()) as { records: Array<{ data: Record<string, unknown>; title: string }> };
+    expect(trimmed.records[0]!.data).toEqual({ status: 'Being controlled', size: '916 ha' });
+    // The record's own columns still come from the whole blob.
+    expect(trimmed.records[0]!.title).toBe('T');
+
+    const whole = (await (await app.request('/api/data/history?source=rfs&unique=0&full=1')).json()) as {
+      records: Array<{ data: Record<string, unknown> }>;
+    };
+    expect(whole.records[0]!.data['polygons']).toEqual(['big']);
+  });
+
   it('returns 400 for offset > MAX_OFFSET', async () => {
     const app = await setupApp();
     const res = await app.request('/api/data/history?offset=20000');

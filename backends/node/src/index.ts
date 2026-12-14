@@ -213,7 +213,7 @@ async function preflight(): Promise<void> {
     log.warn({ err }, 'dashboard session table hydrate failed (non-fatal)');
   }
 
-  // One-time import of the agency reference tables (data/Extended CSVs) into
+  // One-time import of the agency reference tables (data/agencies-extended CSVs) into
   // Postgres. No-op once agency_extended is populated; the DB is authoritative
   // thereafter.
   try {

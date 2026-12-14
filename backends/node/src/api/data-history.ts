@@ -167,6 +167,8 @@ interface ParsedQuery {
   rawFilters: Record<string, unknown>;
   /** The feeds named by ?feed=, when it was given. */
   feeds: string[] | null;
+  /** ?fields=a,b — with full=1, keep only these keys of each record's data. */
+  fields: string[] | null;
 }
 
 /** The feeds whose records the archive stores, in the key table's terms (HISTORY_SOURCES). */
@@ -310,7 +312,14 @@ function parseQuery(url: URL): ParsedQuery | { error: string; status: number; me
   if (until !== null) rawFilters['until'] = sydneyIsoFromUnix(until);
   if (params.unique) rawFilters['unique'] = true;
 
-  return { params, rawFilters, feeds };
+  // ?fields= trims each record's data to the keys named. A change timeline
+  // reads four or five keys from every snapshot, and without this an RFS
+  // fire's hundreds of snapshots each carried its ~5 KB perimeter polygon:
+  // 2.7 MB for one 5-day fire, against ~100 KB trimmed.
+  const fieldsRaw = commaList(q.get('fields'));
+  const fields = fieldsRaw && fieldsRaw.length ? fieldsRaw : null;
+
+  return { params, rawFilters, feeds, fields };
 }
 
 // ---------------------------------------------------------------------------
@@ -541,6 +550,7 @@ const HistoryQuery = z.object({
   offset: opt(`Skip this many records, at most ${MAX_OFFSET}; for later pages use cursor`),
   cursor: opt('next_cursor from the previous page'),
   full: opt('1: include each record as the source gave it, in data'),
+  fields: opt('With full=1: keep only these keys of each record\'s data, comma-separated (e.g. status,alertLevel,size). Unknown keys are left out'),
 });
 
 /** A record as /api/v1/ writes it: the ISO times in UTC. */
@@ -598,7 +608,7 @@ dataHistoryRouter.get(
     return fail(c, 400, 'validation_failed', message, { error: parsed.error, message });
   }
 
-  const { params, rawFilters, feeds } = parsed;
+  const { params, rawFilters, feeds, fields } = parsed;
 
   // A named key reads only the archived sources its scopes cover, and its
   // answer is its own: never cached in between.
@@ -797,7 +807,7 @@ dataHistoryRouter.get(
       merged = mergeAndPaginate(all, plan);
     }
 
-    const records = merged.map((r) => formatRecord(r, params.includeData));
+    const records = merged.map((r) => formatRecord(r, params.includeData, fields));
     const last = merged[merged.length - 1];
     // Multi-family cursors carry the boundary row's table so the next
     // page's seek can reproduce the (ts, table_rank, id) order.
@@ -912,7 +922,15 @@ function pickBool(d: Record<string, unknown>, k: string, fallback: boolean): boo
   return fallback;
 }
 
-function formatRecord(r: ArchiveQueryRow, includeData: boolean): FormattedRecord {
+/** data trimmed to the keys named; the whole of it when none are. */
+function pickFields(data: Record<string, unknown>, fields: string[] | null): Record<string, unknown> {
+  if (!fields) return data;
+  const out: Record<string, unknown> = {};
+  for (const k of fields) if (Object.prototype.hasOwnProperty.call(data, k)) out[k] = data[k];
+  return out;
+}
+
+function formatRecord(r: ArchiveQueryRow, includeData: boolean, fields: string[] | null = null): FormattedRecord {
   const data = r.data ?? {};
   const ts = r.fetched_at_epoch;
   // last_seen sources, in priority:
@@ -965,7 +983,7 @@ function formatRecord(r: ArchiveQueryRow, includeData: boolean): FormattedRecord
     state: r.state ?? null,
     status: pickStr(data, 'status'),
     severity: pickStr(data, 'severity'),
-    data: includeData ? data : {},
+    data: includeData ? pickFields(data, fields) : {},
     is_active: pickBool(data, 'is_active', false),
     last_seen: lastSeen,
     last_seen_iso: sydneyIsoFromUnix(lastSeen),

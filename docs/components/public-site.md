@@ -94,7 +94,7 @@ describes the public surface as audio-free.
 | `agencies.js`, `fire-vocab.js`, `fleet-vocab.js`, `livetraffic-vocab.js` | Vocabulary and label tables |
 | `config.sample.js` | Config template — copy to `config.js` |
 | `agency-data.json` | Agency directory `agency.html` reads |
-| `assets/`, `data/`, `shared/` | Icons, geo and reference datasets, the alert catalog |
+| `assets/`, `external-assets/`, `data/`, `external-data/`, `shared/` | Our own images; third-party icons, logos and libraries; our own reference data; third-party geo and reference data; the alert catalog |
 | `vendor/scalar/` | The API reference viewer (Scalar, MIT), committed as published — no CDN. Its README says how to update it |
 
 ## `config.js`
@@ -144,7 +144,7 @@ Apache rules at the repo root. It:
   `.sample` file — with named exceptions at `.htaccess:54` for
   `agency-data.json`, `agency-extended.json` and `lga-regions.json`. Only two of
   those three are real: `agency-data.json` is at the repo root and
-  `lga-regions.json` is at `data/boundaries/lga-regions.json` (the rule matches
+  `lga-regions.json` is at `external-data/boundaries/lga-regions.json` (the rule matches
   on filename, so it applies there too). **`agency-extended.json` no longer
   exists.** The extended agency tables are now served live from the CSV source
   of truth by `GET /api/agency/extended`, which is public-exempt
@@ -305,7 +305,7 @@ map.
 **The repeater layer is two endpoints, and neither one carries a reception.**
 `/api/radio/grn-sites` is the *geography* — the GRN site list, served from the
 `grn_sites` table (`backends/node/src/api/radio-public.ts:246`), seeded once at
-boot from `data/nswpsn/NSW GRN Version 1.json` when the table is empty
+boot from `data/grn/nsw-grn-sites.json` when the table is empty
 (`index.ts:204`), cached 30s. `/api/radio/monitored-sites` is the *liveness* —
 which of those sites the fleet is hearing right now. A site badge going green
 means a receiver is locked to that repeater, not that anything was said on it.

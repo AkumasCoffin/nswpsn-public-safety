@@ -665,7 +665,7 @@ function updateBioCount() {
 // The preview draws the uploaded PNG bottom-right over an example photo so
 // the contributor sees exactly how their photos will carry it.
 let _wmPreviewBitmap = null; // the user's watermark, as an ImageBitmap
-const _WM_PREVIEW_BG = 'assets/watermark-preview.webp';
+const _WM_PREVIEW_BG = 'external-assets/partners/watermark-preview.webp';
 
 function pickProfileWatermark() { document.getElementById('profile-wm-input')?.click(); }
 

@@ -39,7 +39,8 @@
 
   <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
   <script src="livetraffic-vocab.js?v=3"></script>
-  <script src="fire-vocab.js?v=3"></script>
+  <script src="fire-vocab.js?v=4"></script>
+  <script src="fire-trail.js?v=1"></script>
   <script src="auth-common.js"></script>
   <script src="api-session.js"></script>
   <script src="ui-dialogs.js"></script>
@@ -2862,6 +2863,36 @@
         return;
       }
       
+      // Fires get the full-history timeline shared with the map. It reads
+      // every snapshot (trimmed to four fields) rather than the newest 50,
+      // which on a long fire covered only its last few hours.
+      if (FIRE_LOG_SOURCES.has(item.source) && window.FireTrail) {
+        try {
+          const fetchJson = async (url) => {
+            const res = await AusApi.fetch(url);
+            if (!res.ok) throw new Error(`API returned ${res.status}`);
+            return (await res.json()).data;
+          };
+          const { snapshots, truncated } = await FireTrail.load(fetchJson, API_BASE, item.source, item.source_id);
+          if (selectedIncident?.source_id !== requestToken) return;
+          const entries = FireTrail.build(snapshots);
+          const body = FireTrail.render(entries, { sourceType: (item.data && item.data.fireType) || item.subcategory || '' });
+          if (!body) {
+            historySection.innerHTML = '';
+            return;
+          }
+          const hidden = snapshots.length - entries.length;
+          historySection.innerHTML = `<div class="lg-sep">
+            <div class="lg-sec" style="--c:#a78bfa">
+              <i class="fas fa-history"></i>Changes (${entries.length})${hidden > 0 ? `<span class="lg-meta-10" style="margin-left:6px; opacity:0.7;">${hidden} unchanged re-checks hidden${truncated ? ', oldest not loaded' : ''}</span>` : ''}
+            </div>${body}</div>`;
+        } catch (err) {
+          console.error('Error loading fire history:', err);
+          if (selectedIncident?.source_id === requestToken) historySection.innerHTML = '';
+        }
+        return;
+      }
+
       try {
         // unique=0 is REQUIRED, and its absence is why this panel had been
         // silently empty: the endpoint defaults to unique=1 (one row per
@@ -2885,51 +2916,13 @@
           return;
         }
         
-        // A snapshot is written whenever ANY field moves, and for RFS the
-        // field that moves is almost always the fire polygon: one incident
-        // had 147 snapshots, of which the perimeter accounted for 1,416
-        // field-changes while the status never changed once. Showing all of
-        // them would bury the handful of real events, so collapse runs that
-        // say the same thing and keep only the moments something changed.
-        // Whether the feed's own `updated` stamp counts as a change is a
-        // per-source call, because the two feeds use it very differently:
-        //
-        //   RFS moves it only when the agency actually re-issues the
-        //   incident — 11 times across 147 snapshots on a fire whose status
-        //   never changed at all — so it IS the "when was this updated"
-        //   signal, and each move deserves a line.
-        //
-        //   ESA rewrites it on every single poll, so counting it collapsed
-        //   nothing (45 in, 45 out). ACT Ambulance tracks the response state
-        //   instead, and still dates each change by the stamp it arrived
-        //   with.
-        //
-        // What is never tracked either way: the RFS fire polygon, which
-        // accounts for the overwhelming majority of snapshots and tells a
-        // reader nothing.
+        // A snapshot is written whenever ANY field moves, so collapse runs
+        // that say the same thing and keep only the moments something
+        // changed. Fires are handled above by FireTrail. ESA rewrites its
+        // `updated` stamp on every poll, so ACT Ambulance tracks the
+        // response state instead.
         const TRACKED = {
-          rfs: (d, r) => [d.status ?? r.status, d.alertLevel ?? r.severity, d.fireType ?? r.category, d.size, d.updated].join('|'),
           act_ambulance: (d, r) => [d.status ?? r.subcategory, d.type ?? r.category].join('|'),
-          // NT records move Going -> Closed and shift alert level;
-          // `updated` is theirs and only moves on a real revision.
-          nt_fire: (d, r) => [d.status ?? r.status, d.alertLevel ?? r.category, d.fireType ?? r.subcategory, d.updated].join('|'),
-          // QFD incidents move Going -> Contained -> Patrolled; warnings
-          // move up and down the alert levels.
-          qld_fire: (d, r) => [d.status ?? r.status, d.fireType ?? r.subcategory].join('|'),
-          qld_warning: (d, r) => [d.alertLevel ?? r.category, d.status ?? r.status].join('|'),
-          // Victorian incidents move through dispatch states; its warnings
-          // move up and down the alert levels and rewrite their advice
-          // text, which is the part a reader actually came for.
-          vic_emergency: (d, r) => [d.status ?? r.status, d.alertLevel ?? r.category, d.fireType ?? r.subcategory, d.text].join('|'),
-          // WA incidents move Active -> Monitoring -> gone. Its warnings
-          // carry no status at all — an "Escalating" action statement is
-          // the thing that moves, alongside the alert level.
-          wa_incident: (d, r) => [d.status ?? r.status, d.fireType ?? r.subcategory].join('|'),
-          wa_warning: (d, r) => [d.alertLevel ?? r.category, d.action, d.actionType].join('|'),
-          // SA moves GOING -> CONTROLLED -> COMPLETE, and the CFS half
-          // changes how much is turned out to a job as it runs.
-          sa_cfs: (d, r) => [d.status ?? r.status, d.alertLevel ?? r.category, d.resources, d.aircraft].join('|'),
-          sa_mfs: (d, r) => [d.status ?? r.status, d.alertLevel ?? r.category].join('|'),
           user_incident: (d, r) => [d.status ?? r.status, d.category ?? r.category, d.description, d.title].join('|'),
           // A breach is written only when IronSights edits it, so every
           // field it lists counts.
@@ -2967,63 +2960,7 @@
           const snapData = snapshot.data || {};
           const timeStr = snapshot.fetched_at_iso ? new Date(snapshot.fetched_at_iso).toLocaleString() : '';
           
-          if (FIRE_LOG_SOURCES.has(item.source)) {
-            // Fire display, shared by every agency on the Fires layer —
-            // the backend gives both the same property names.
-            // The feed publishes camelCase (status / alertLevel / fireType /
-            // updated). The old uppercase reads never matched, so every past
-            // update rendered as "Unknown" with no alert level.
-            const status = snapData.status || snapshot.status || 'Unknown';
-            const alertLevel = snapData.alertLevel || snapshot.severity || '';
-            const fireType = snapData.fireType || snapshot.category || '';
-            const updated = snapData.updated || '';
-            
-            const statusColor = getStatusColor(status);
-            const alertColor = getAlertLevelColor(alertLevel);
-            
-            // Card border color based on alert level (like Discord bot embeds)
-            let borderColor = alertColor;
-            let bgColor = `${alertColor}10`; // 10 = ~6% opacity in hex
-            
-            html += `<div class="lg-update" style="--c:${borderColor}">
-              <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
-                <span class="lg-meta-10"><i class="far fa-clock" style="margin-right:3px;"></i>${escapeHtml(lgUpdateTime(snapshot, timeStr))}</span>
-              </div>
-              <div class="lg-chips spaced">`;
-            
-            if (alertLevel) {
-              // Alert level emoji based on type
-              let emoji = '🟡';
-              if (alertLevel.toLowerCase().includes('emergency')) emoji = '🔴';
-              else if (alertLevel.toLowerCase().includes('watch')) emoji = '🟠';
-              else if (alertLevel.toLowerCase().includes('advice')) emoji = '🟢';
-              html += `<span style="background:${alertColor}; color:#fff; font-size:9px; padding:2px 6px; border-radius:3px; font-weight:600;">${emoji} ${escapeHtml(alertLevel)}</span>`;
-            }
-            if (status) {
-              // Status emoji
-              let statusEmoji = '📊';
-              const sl = status.toLowerCase();
-              if (sl.includes('out of control')) statusEmoji = '🔥';
-              else if (sl.includes('being controlled')) statusEmoji = '⚠️';
-              else if (sl.includes('under control')) statusEmoji = '✅';
-              else if (sl.includes('patrol')) statusEmoji = '👁️';
-              html += `<span style="background:${statusColor}; color:#fff; font-size:9px; padding:2px 6px; border-radius:3px; font-weight:500;">${statusEmoji} ${escapeHtml(status)}</span>`;
-            }
-            if (fireType) {
-              html += `<span style="background:rgba(251,146,60,0.2); color:#fb923c; font-size:9px; padding:2px 6px; border-radius:3px;">🔥 ${escapeHtml(fireType)}</span>`;
-            }
-            
-            html += `</div>`;
-            
-            if (updated) {
-              // Name the agency that actually published the update — this card
-              // is shared by all nine fire sources, not just RFS.
-              const who = (publishingAgency(item, snapData) || {}).label || formatSourceName(item.source);
-              html += `<div style="color:#94a3b8; font-size:10px; margin-top:4px;"><i class="fas fa-sync-alt" style="margin-right:3px;"></i>${escapeHtml(who)} updated: ${escapeHtml(updated)}</div>`;
-            }
-            
-            html += `</div>`;
-          } else if (item.source === 'breach') {
+          if (item.source === 'breach') {
             // What this version said, and which fields the next one changed.
             const newer = changes[idx] && changes[idx].data ? changes[idx].data : {};
             const changed = BREACH_FIELDS.filter(([k]) => (snapData[k] ?? '') !== (newer[k] ?? '')).map(([, label]) => label);
@@ -3033,7 +2970,7 @@
                 <span class="lg-meta-10"><i class="far fa-clock" style="margin-right:3px;"></i>${escapeHtml(lgUpdateTime(snapshot, timeStr))}</span>
               </div>
               <div class="lg-chips spaced">
-                <span style="background:${stColor}; color:#fff; font-size:9px; padding:2px 6px; border-radius:3px; font-weight:600;">${escapeHtml(stLabel)}</span>`;
+                <span class="lg-badge" style="--badge:${stColor}">${escapeHtml(stLabel)}</span>`;
             if (snapData.type) html += `<span style="background:rgba(167,139,250,0.2); color:#c4b5fd; font-size:9px; padding:2px 6px; border-radius:3px;">${escapeHtml(snapData.type)}</span>`;
             html += `</div>`;
             if (snapData.affected) html += `<div style="color:#94a3b8; font-size:10px; margin-top:4px;"><i class="fas fa-users" style="margin-right:3px;"></i>${escapeHtml(snapData.affected)}</div>`;
@@ -3061,7 +2998,7 @@
                 <span class="lg-meta-10"><i class="far fa-clock" style="margin-right:3px;"></i>${escapeHtml(timeStr)}</span>
               </div>
               <div class="lg-chips spaced">
-                <span style="background:${statusColor}; color:#fff; font-size:9px; padding:2px 6px; border-radius:3px; font-weight:600;">${statusEmoji} ${escapeHtml(status)}</span>`;
+                <span class="lg-badge" style="--badge:${statusColor}">${statusEmoji} ${escapeHtml(status)}</span>`;
             if (type) {
               html += `<span style="background:rgba(236,72,153,0.2); color:#f472b6; font-size:9px; padding:2px 6px; border-radius:3px;">${escapeHtml(type)}</span>`;
             }
@@ -3122,7 +3059,7 @@
               <div class="lg-chips">`;
             
             if (status) {
-              html += `<span style="background:${sourceColor}; color:#fff; font-size:9px; padding:2px 6px; border-radius:3px;">${escapeHtml(status)}</span>`;
+              html += `<span class="lg-badge" style="--badge:${sourceColor}">${escapeHtml(status)}</span>`;
             }
             if (subcategory) {
               html += `<span style="background:rgba(148,163,184,0.15); color:#94a3b8; font-size:9px; padding:2px 6px; border-radius:3px;">${escapeHtml(formatSubcategory(subcategory))}</span>`;
@@ -3837,7 +3774,7 @@
         const alertLevel = data.ALERT_LEVEL || item.severity || '';
         if (alertLevel) {
           const alertColor = getAlertLevelColor(alertLevel);
-          badge = `<span style="background:${alertColor}; color:#fff; font-size:9px; padding:2px 6px; border-radius:3px; font-weight:600; text-transform:uppercase;">${escapeHtml(alertLevel)}</span>`;
+          badge = `<span class="lg-badge" style="--badge:${alertColor}">${escapeHtml(alertLevel)}</span>`;
         }
       }
       

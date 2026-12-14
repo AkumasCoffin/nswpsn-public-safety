@@ -14,7 +14,7 @@ import re
 from pathlib import Path
 from collections import defaultdict
 
-AVIATION_DIR = Path("data/Extended/nsw-aviation").resolve()
+AVIATION_DIR = Path("data/agencies-extended/nsw-aviation").resolve()
 
 # Source per-type files → display label and emoji
 TYPE_INFO = {

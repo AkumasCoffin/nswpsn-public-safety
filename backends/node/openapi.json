@@ -10072,6 +10072,14 @@
               "type": "string"
             },
             "description": "1: include each record as the source gave it, in data"
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            },
+            "description": "With full=1: keep only these keys of each record's data, comma-separated (e.g. status,alertLevel,size). Unknown keys are left out"
           }
         ],
         "security": [

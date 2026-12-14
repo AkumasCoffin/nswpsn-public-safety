@@ -82,7 +82,7 @@
     ],
   };
 
-  // Known vehicle types per department, from data/emergency-vehicles.csv.
+  // Known vehicle types per department, from data/fleet/emergency-vehicles.csv.
   // Agencies without a list fall back to free-text entry in the composer.
   const vehicleTypes = {
     "NSW Ambulance": [
