@@ -155,7 +155,7 @@ fleetsRouter.post('/api/fleets/join', async (c) => {
 
 fleetsRouter.get('/api/fleets/admin', staffGate, async (c) => {
   try {
-    return c.json(await staffOverview());
+    return c.json(await staffOverview(c.req.query('all') === '1'));
   } catch (err) {
     return fail(c, err, 'load');
   }
@@ -181,6 +181,79 @@ fleetsRouter.post('/api/fleets/admin/:id{[0-9]+}/members/:userId/decision', staf
     return c.json({ ok: true });
   } catch (err) {
     return fail(c, err, 'decision');
+  }
+});
+
+// Staff: view and manage any fleet (Moderation > Fleets). Same rules as the
+// owner's own controls (the owner can't be removed), but no membership needed.
+
+fleetsRouter.get('/api/fleets/admin/:id{[0-9]+}', staffGate, async (c) => {
+  const fleetId = Number(c.req.param('id'));
+  try {
+    const fleet = await getFleet(fleetId);
+    if (!fleet) return c.json({ error: 'fleet not found' }, 404);
+    const [members, presets, jobs, invites] = await Promise.all([
+      listMembers(fleetId), listPresets(fleetId), listJobs(fleetId, 30), listInvites(fleetId),
+    ]);
+    return c.json({ fleet, members, presets, jobs, invites_open: invites.filter((i) => !i.used_at).length });
+  } catch (err) {
+    return fail(c, err, 'load');
+  }
+});
+
+fleetsRouter.patch('/api/fleets/admin/:id{[0-9]+}', staffGate, async (c) => {
+  const fleetId = Number(c.req.param('id'));
+  const parsed = z
+    .object({
+      name: nameSchema,
+      job_timeout_min: z.number().int().min(1).max(120),
+      vehicle_count: countSchema.nullable().default(null),
+      driver_count: countSchema.nullable().default(null),
+      service_area: z.string().trim().max(120).default(''),
+      assign_mode: z.enum(['fc', 'self']),
+    })
+    .safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'name 2 to 80 characters, timeout 1 to 120 minutes, counts 1 to 1000' }, 400);
+  try {
+    if (!(await getFleet(fleetId))) return c.json({ error: 'fleet not found' }, 404);
+    const { assign_mode, ...rest } = parsed.data;
+    await updateFleet(fleetId, rest);
+    await setAssignMode(fleetId, assign_mode);
+    log.info({ fleetId, by: uid(c) }, 'fleets: staff edited settings');
+    return c.json({ ok: true });
+  } catch (err) {
+    return fail(c, err, 'save');
+  }
+});
+
+fleetsRouter.patch('/api/fleets/admin/:id{[0-9]+}/members/:userId', staffGate, async (c) => {
+  const parsed = z.object({ is_coordinator: z.boolean(), is_driver: z.boolean() }).safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'invalid body' }, 400);
+  try {
+    await updateMemberRoles(Number(c.req.param('id')), c.req.param('userId'), parsed.data);
+    log.info({ fleetId: c.req.param('id'), userId: c.req.param('userId'), by: uid(c) }, 'fleets: staff changed roles');
+    return c.json({ ok: true });
+  } catch (err) {
+    return fail(c, err, 'save');
+  }
+});
+
+fleetsRouter.delete('/api/fleets/admin/:id{[0-9]+}/members/:userId', staffGate, async (c) => {
+  try {
+    await removeMember(Number(c.req.param('id')), c.req.param('userId'));
+    log.info({ fleetId: c.req.param('id'), userId: c.req.param('userId'), by: uid(c) }, 'fleets: staff removed member');
+    return c.json({ ok: true });
+  } catch (err) {
+    return fail(c, err, 'remove');
+  }
+});
+
+fleetsRouter.post('/api/fleets/admin/:id{[0-9]+}/jobs/:jobId{[0-9]+}/cancel', staffGate, async (c) => {
+  try {
+    await closeJob(Number(c.req.param('jobId')), Number(c.req.param('id')), uid(c) as string, 'cancelled');
+    return c.json({ ok: true });
+  } catch (err) {
+    return fail(c, err, 'cancel');
   }
 });
 

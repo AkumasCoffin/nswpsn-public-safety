@@ -389,6 +389,28 @@
     .al-pill { display: inline-block; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; border: 1px solid; }
     .al-pill.approved { color: #86efac; border-color: rgba(34,197,94,0.5); background: rgba(34,197,94,0.12); }
     .al-pill.pending { color: #fde68a; border-color: rgba(234,179,8,0.5); background: rgba(234,179,8,0.12); }
+    .al-pill.rejected { color: #cbd5e1; border-color: rgba(148,163,184,0.45); background: rgba(148,163,184,0.1); }
+    .al-pill.st-on { color: #86efac; border-color: rgba(34,197,94,0.5); background: rgba(34,197,94,0.12); }
+    .al-pill.st-at_job { color: #93c5fd; border-color: rgba(59,130,246,0.5); background: rgba(59,130,246,0.12); }
+    .al-pill.st-busy, .al-pill.st-awaiting_fc { color: #fde68a; border-color: rgba(234,179,8,0.5); background: rgba(234,179,8,0.12); }
+    .al-pill.st-off, .al-pill.st-done, .al-pill.st-cancelled { color: #cbd5e1; border-color: rgba(148,163,184,0.45); background: rgba(148,163,184,0.1); }
+    .al-pill.st-offered { color: #fdba74; border-color: rgba(249,115,22,0.5); background: rgba(249,115,22,0.12); }
+    .al-pill.st-accepted { color: #86efac; border-color: rgba(34,197,94,0.5); background: rgba(34,197,94,0.12); }
+    .al-pill.st-missed { color: #fca5a5; border-color: rgba(239,68,68,0.5); background: rgba(239,68,68,0.12); }
+    .fm-head { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: center; justify-content: space-between; margin-bottom: 0.8rem; }
+    .fm-head h3 { margin: 0; font-size: 1.15rem; color: #fff; display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+    .fm-sub { font-size: 0.8rem; color: var(--text-soft); margin-top: 0.2rem; }
+    .fm-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0.6rem; margin: 0.4rem 0 1rem; }
+    .fm-stat { border: 1px solid rgba(148,163,184,0.18); border-radius: 10px; padding: 0.55rem 0.7rem; background: rgba(15,23,42,0.45); }
+    .fm-stat .v { font-size: 1.3rem; font-weight: 700; color: #fff; } .fm-stat .k { font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-soft); }
+    .fm-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.7rem; }
+    .fm-grid label { display: block; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-soft); margin-bottom: 0.25rem; }
+    .fm-grid input, .fm-grid select { width: 100%; box-sizing: border-box; padding: 0.5rem 0.65rem; font-size: 0.86rem; }
+    .fm-roles { display: flex; gap: 0.8rem; flex-wrap: wrap; font-size: 0.82rem; }
+    .fm-roles label { display: inline-flex; align-items: center; gap: 0.3rem; cursor: pointer; }
+    .fm-roles input { accent-color: var(--accent); }
+    @media (max-width: 800px) { .fm-grid { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 520px) { .fm-grid { grid-template-columns: 1fr; } }
     .al-pill.suspended { color: #fca5a5; border-color: rgba(239,68,68,0.5); background: rgba(239,68,68,0.12); }
     @media (max-width: 900px) {
       .al-two { grid-template-columns: 1fr; }
@@ -3308,7 +3330,7 @@
           </button>
           <div class="tab-dd-menu" id="requests-dd-menu" role="menu" aria-label="Moderation section">
             <button class="tab-dd-item active" role="menuitem" data-kind="signup" onclick="openRequestsView('signup')"><i class="fas fa-user-plus"></i> Signup requests</button>
-            <button class="tab-dd-item" role="menuitem" data-kind="fleets" id="dd-fleets-item" style="display:none;" onclick="openRequestsView('fleets')"><i class="fas fa-truck"></i> Fleet signups <span class="dd-count" id="dd-fleets-badge" style="display:none;"></span></button>
+            <button class="tab-dd-item" role="menuitem" data-kind="fleets" id="dd-fleets-item" style="display:none;" onclick="openRequestsView('fleets')"><i class="fas fa-truck"></i> Fleets <span class="dd-count" id="dd-fleets-badge" style="display:none;"></span></button>
             <button class="tab-dd-item" role="menuitem" data-kind="data" onclick="openRequestsView('data')"><i class="fas fa-table"></i> Data changes <span class="dd-count" id="dd-data-badge" style="display:none;"></span></button>
             <button class="tab-dd-item" role="menuitem" data-kind="apikeys" id="dd-apikeys-item" onclick="openRequestsView('apikeys')"><i class="fas fa-key"></i> API keys <span class="dd-count" id="dd-apikeys-badge" style="display:none;"></span></button>
             <button class="tab-dd-item" role="menuitem" data-kind="approvals" onclick="openRequestsView('approvals')"><i class="fas fa-clock"></i> Wire approvals <span class="dd-count" id="dd-approvals-badge" style="display:none;"></span></button>
@@ -3666,8 +3688,8 @@
         <!-- Fleet signups: tow companies registering a fleet (signup page),
              and people joining a fleet by invite. Both wait for staff. -->
         <div id="requests-fleets-view" style="display:none;">
-          <div class="dev-section-h">Fleet signups</div>
-          <p class="al-help">Tow companies register a fleet on the signup page. Nothing works until you approve the fleet. Coordinators and drivers the owner invites join straight away, without staff approval.</p>
+          <div class="dev-section-h">Fleets</div>
+          <p class="al-help">Fleets register on the signup page and do nothing until you approve them. Coordinators and drivers the owner invites join straight away. Open a fleet with Manage to change its settings, members and jobs. See <a href="fleet-accounts" target="_blank" style="color:var(--accent)">what fleets get</a>.</p>
           <div id="al-fleets"><div class="loading"><i class="fas fa-spinner"></i></div></div>
         </div>
 
@@ -3819,7 +3841,7 @@
           <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="alLoad()"><i class="fas fa-sync-alt"></i> Refresh</button>
         </div>
 
-        <p class="al-help">Fleet signups and people joining fleets are approved under <a href="#" onclick="openRequestsView('fleets'); return false;" style="color:var(--accent)">Moderation &rsaquo; Fleet signups</a>.</p>
+        <p class="al-help">Fleets are approved and managed under <a href="#" onclick="openRequestsView('fleets'); return false;" style="color:var(--accent)">Moderation &rsaquo; Fleets</a>.</p>
 
         <h3 class="dev-section-h">Subscribers</h3>
         <div id="al-subs"><div class="loading"><i class="fas fa-spinner"></i></div></div>
@@ -17366,10 +17388,13 @@
       const b = document.getElementById('dd-fleets-badge');
       if (b) { b.textContent = n; b.style.display = n ? '' : 'none'; }
     }
+    let alFleetOpen = null;
+    let alFleetShowRejected = false;
     async function alLoadFleets(badgeOnly) {
       const el = document.getElementById('al-fleets');
+      if (!badgeOnly && alFleetOpen) return alLoadFleet(alFleetOpen);
       let d;
-      try { d = await alApi('GET', '/api/fleets/admin'); }
+      try { d = await alApi('GET', `/api/fleets/admin${alFleetShowRejected ? '?all=1' : ''}`); }
       catch (e) { if (!badgeOnly && el) el.innerHTML = `<div class="al-help">${escapeHtml(e.message)}</div>`; return; }
       alFleetsBadge(d);
       if (badgeOnly || !el) return;
@@ -17385,8 +17410,9 @@
           ? btn('Approve', 'btn-primary', `alFleetDecide(${f.id}, 'approved')`) + btn('Reject', 'btn-secondary', `alFleetDecide(${f.id}, 'rejected')`)
           : f.status === 'approved' ? btn('Suspend', 'btn-secondary', `alFleetDecide(${f.id}, 'suspended')`)
           : btn('Restore', 'btn-secondary', `alFleetDecide(${f.id}, 'approved')`);
+        const manage = f.status === 'rejected' ? '' : btn('Manage', 'btn-secondary', `alOpenFleet(${f.id})`);
         return `<tr><td><b>${escapeHtml(f.name)}</b></td><td>${escapeHtml(f.owner_name || f.owner_user_id)}</td><td>${escapeHtml(size(f))}</td><td>${escapeHtml(f.service_area || '—')}</td>
-          <td><span class="al-pill ${escapeHtml(f.status)}">${escapeHtml(f.status)}</span></td><td>${f.status === 'pending' ? '' : `${f.members} · ${f.jobs_7d}`}</td><td>${when(f.created_at)}</td><td class="al-actbtns">${acts}</td></tr>`;
+          <td><span class="al-pill ${escapeHtml(f.status)}">${escapeHtml(f.status)}</span></td><td>${f.status === 'pending' ? '' : `${f.members} · ${f.jobs_7d}`}</td><td>${when(f.created_at)}</td><td class="al-actbtns">${manage}${acts}</td></tr>`;
       };
       const head = '<thead><tr><th>Company</th><th>Owner</th><th>Size</th><th>Service area</th><th>Status</th><th>Members · jobs 7d</th><th>Applied</th><th></th></tr></thead>';
       const members = (d.pending_members || []).map((m) => `<tr>
@@ -17398,8 +17424,90 @@
         + (pendingFleets.length ? `<div class="al-scroll"><table class="nd-table">${head}<tbody>${pendingFleets.map(fleetRow).join('')}</tbody></table></div>` : '<div class="al-help">None waiting.</div>')
         // Members no longer wait for staff (migration 150); only shown if any are left over.
         + (members ? `<div class="al-sub">People joining a fleet (${(d.pending_members || []).length})</div><div class="al-scroll"><table class="nd-table"><thead><tr><th>User</th><th>Fleet</th><th>Role</th><th>Invited by</th><th>Joined</th><th></th></tr></thead><tbody>${members}</tbody></table></div>` : '')
-        + `<div class="al-sub">All fleets (${otherFleets.length})</div>`
+        + `<div class="al-sub" style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap"><span>All fleets (${otherFleets.length})</span><label style="text-transform:none;letter-spacing:0;font-size:0.8rem;display:inline-flex;gap:0.35rem;align-items:center;cursor:pointer"><input type="checkbox" ${alFleetShowRejected ? 'checked' : ''} onchange="alFleetShowRejected = this.checked; alLoadFleets()"> Show rejected</label></div>`
         + (otherFleets.length ? `<div class="al-scroll"><table class="nd-table">${head}<tbody>${otherFleets.map(fleetRow).join('')}</tbody></table></div>` : '<div class="al-help">No approved fleets yet.</div>');
+    }
+    function alOpenFleet(id) { alFleetOpen = id; alLoadFleet(id); document.getElementById('requests-fleets-view')?.scrollIntoView({ block: 'start' }); }
+    function alCloseFleet() { alFleetOpen = null; alLoadFleets(); }
+    const AL_DUTY = { off: 'Off duty', on: 'Available', at_job: 'At job', busy: 'Busy' };
+    const AL_JOB = { awaiting_fc: 'Needs assigning', offered: 'Offered', accepted: 'Accepted', done: 'Done', cancelled: 'Cancelled', missed: 'Missed' };
+    async function alLoadFleet(id) {
+      const el = document.getElementById('al-fleets');
+      if (!el) return;
+      let d;
+      try { d = await alApi('GET', `/api/fleets/admin/${id}`); }
+      catch (e) { el.innerHTML = `<div class="al-help">${escapeHtml(e.message)}</div><button class="btn btn-secondary btn-sm" onclick="alCloseFleet()">Back to fleets</button>`; return; }
+      const f = d.fleet;
+      const when = (t) => t ? new Date(t).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
+      const btn = (label, cls, call) => `<button class="btn ${cls} btn-sm" onclick="${call}">${label}</button>`;
+      const name = (uid) => { const m = d.members.find((x) => x.user_id === uid); return m ? (m.display_name || 'Unnamed user') : (uid ? 'Former member' : '—'); };
+      const act = d.members.filter((m) => m.status === 'active');
+      const open = d.jobs.filter((j) => ['awaiting_fc', 'offered', 'accepted'].includes(j.status));
+      const stat = (v, k) => `<div class="fm-stat"><div class="v">${v}</div><div class="k">${k}</div></div>`;
+      const statusBtn = f.status === 'approved' ? btn('Suspend', 'btn-secondary', `alFleetDecide(${f.id}, 'suspended')`)
+        : f.status === 'pending' ? btn('Approve', 'btn-primary', `alFleetDecide(${f.id}, 'approved')`) + btn('Reject', 'btn-secondary', `alFleetDecide(${f.id}, 'rejected')`)
+        : btn('Restore', 'btn-secondary', `alFleetDecide(${f.id}, 'approved')`);
+      const owner = d.members.find((m) => m.is_owner);
+      const members = d.members.map((m) => `<tr>
+          <td><b>${escapeHtml(m.display_name || 'Unnamed user')}</b>${m.is_owner ? ' <span class="al-pill">Owner</span>' : ''}</td>
+          <td><div class="fm-roles"><label><input type="checkbox" ${m.is_coordinator ? 'checked' : ''} onchange="alFleetRoles(${f.id}, '${escapeHtml(m.user_id)}', this)" data-r="c"> Coordinator</label><label><input type="checkbox" ${m.is_driver ? 'checked' : ''} onchange="alFleetRoles(${f.id}, '${escapeHtml(m.user_id)}', this)" data-r="d"> Driver</label></div></td>
+          <td>${m.status === 'active' ? `<span class="al-pill st-${escapeHtml(m.duty)}">${AL_DUTY[m.duty] || escapeHtml(m.duty)}</span>` : `<span class="al-pill pending">${escapeHtml(m.status)}</span>`}</td>
+          <td>${m.has_ntfy ? 'Yes' : '<span style="color:#fca5a5">No</span>'}</td>
+          <td class="al-actbtns">${m.is_owner ? '' : btn('Remove', 'btn-secondary', `alFleetRemove(${f.id}, '${escapeHtml(m.user_id)}')`)}</td></tr>`).join('');
+      const presets = d.presets.map((p) => `<tr><td><b>${escapeHtml(p.name)}</b></td><td>${p.enabled ? 'Active' : '<span style="color:var(--text-soft)">Paused</span>'}</td><td>${p.mode === 'spike' ? 'Spike + keyword' : 'Any mention'}</td>
+          <td>${escapeHtml([...(p.presets || []), ...(p.keywords || []).map((k) => k.keyword || k)].join(', ') || '—')}</td><td>${p.talkgroups.length || 'All'}</td><td>${p.drivers.length}</td></tr>`).join('');
+      const jobs = d.jobs.map((j) => `<tr><td>#${j.id}</td><td>${escapeHtml((j.labels || []).join(', '))}</td><td><span class="al-pill st-${escapeHtml(j.status)}">${AL_JOB[j.status] || escapeHtml(j.status)}</span></td>
+          <td>${escapeHtml(j.preset_name || '—')}</td><td>${escapeHtml(j.talkgroup_name || '')} · TG ${j.talkgroup}</td><td>${escapeHtml(name(j.driver_user_id))}</td><td>${when(j.created_at)}</td>
+          <td class="al-actbtns">${['awaiting_fc', 'offered', 'accepted'].includes(j.status) ? btn('Cancel', 'btn-secondary', `alFleetCancelJob(${f.id}, ${j.id})`) : ''}</td></tr>`).join('');
+      el.innerHTML = `
+        <div class="dev-card">
+          <div style="margin-bottom:0.8rem">${btn('<i class="fas fa-arrow-left"></i> All fleets', 'btn-secondary', 'alCloseFleet()')}</div>
+          <div class="fm-head"><div><h3><i class="fas fa-truck" style="color:var(--accent)"></i>${escapeHtml(f.name)} <span class="al-pill ${escapeHtml(f.status)}">${escapeHtml(f.status)}</span></h3>
+            <div class="fm-sub">Owner ${escapeHtml(owner ? owner.display_name || 'Unnamed user' : '—')} · registered ${when(f.created_at)} · ${f.assign_mode === 'self' ? 'Self assign' : 'Coordinator assigns'}</div></div>
+            <div class="al-actbtns">${statusBtn}</div></div>
+          <div class="fm-stats">${stat(act.length, 'Members')}${stat(act.filter((m) => m.is_driver && m.duty === 'on').length, 'Drivers available')}${stat(open.length, 'Open jobs')}${stat(d.jobs.filter((j) => Date.now() - new Date(j.created_at).getTime() < 7 * 864e5).length, 'Jobs, 7 days')}${stat(d.presets.length, 'Presets')}${stat(d.invites_open, 'Open invites')}</div>
+          <div class="al-sub">Settings</div>
+          <div class="fm-grid">
+            <div><label for="fmName">Name</label><input class="nd-input" id="fmName" maxlength="80" value="${escapeHtml(f.name)}"></div>
+            <div><label for="fmArea">Service area</label><input class="nd-input" id="fmArea" maxlength="120" value="${escapeHtml(f.service_area || '')}"></div>
+            <div><label for="fmMode">Job routing</label><select class="nd-input" id="fmMode"><option value="fc" ${f.assign_mode === 'fc' ? 'selected' : ''}>Coordinator assigns</option><option value="self" ${f.assign_mode === 'self' ? 'selected' : ''}>Self assign</option></select></div>
+            <div><label for="fmVeh">Vehicles</label><input class="nd-input" id="fmVeh" type="number" min="1" max="1000" value="${f.vehicle_count ?? ''}"></div>
+            <div><label for="fmDrv">Drivers</label><input class="nd-input" id="fmDrv" type="number" min="1" max="1000" value="${f.driver_count ?? ''}"></div>
+            <div><label for="fmTo">Job timeout (min)</label><input class="nd-input" id="fmTo" type="number" min="1" max="120" value="${f.job_timeout_min}"></div>
+          </div>
+          <div style="margin-top:0.7rem;text-align:right">${btn('Save settings', 'btn-primary', `alFleetSave(${f.id})`)}</div>
+          <div class="al-sub">Members (${d.members.length})</div>
+          <div class="al-scroll"><table class="nd-table"><thead><tr><th>Name</th><th>Role</th><th>Status</th><th>ntfy</th><th></th></tr></thead><tbody>${members || '<tr><td colspan="5">No members.</td></tr>'}</tbody></table></div>
+          <div class="al-sub">Presets (${d.presets.length})</div>
+          ${presets ? `<div class="al-scroll"><table class="nd-table"><thead><tr><th>Name</th><th>State</th><th>When</th><th>Matches</th><th>Talkgroups</th><th>Drivers</th></tr></thead><tbody>${presets}</tbody></table></div>` : '<div class="al-help">No presets yet. The owner or a coordinator makes them on the Fleet account page.</div>'}
+          <div class="al-sub">Recent jobs (${d.jobs.length})</div>
+          ${jobs ? `<div class="al-scroll"><table class="nd-table"><thead><tr><th>Job</th><th>Matched</th><th>Status</th><th>Preset</th><th>Talkgroup</th><th>Driver</th><th>Created</th><th></th></tr></thead><tbody>${jobs}</tbody></table></div>` : '<div class="al-help">No jobs yet.</div>'}
+        </div>`;
+    }
+    async function alFleetSave(id) {
+      const num = (x) => { const v = document.getElementById(x).value.trim(); return v === '' ? null : Number(v); };
+      const body = { name: document.getElementById('fmName').value.trim(), service_area: document.getElementById('fmArea').value.trim(), assign_mode: document.getElementById('fmMode').value,
+        vehicle_count: num('fmVeh'), driver_count: num('fmDrv'), job_timeout_min: num('fmTo') };
+      try { await alApi('PATCH', `/api/fleets/admin/${id}`, body); showToast('Saved'); alLoadFleet(id); }
+      catch (e) { showToast(e.message, 'error'); }
+    }
+    async function alFleetRoles(id, userId, box) {
+      const row = box.closest('tr');
+      const is_coordinator = row.querySelector('[data-r="c"]').checked;
+      const is_driver = row.querySelector('[data-r="d"]').checked;
+      try { await alApi('PATCH', `/api/fleets/admin/${id}/members/${encodeURIComponent(userId)}`, { is_coordinator, is_driver }); showToast('Saved'); }
+      catch (e) { showToast(e.message, 'error'); }
+      alLoadFleet(id);
+    }
+    async function alFleetRemove(id, userId) {
+      if (!(await uiConfirm('Remove this person from the fleet? Their open job offers are withdrawn and they lose the fleet jobs channel.', { okText: 'Remove', danger: true }))) return;
+      try { await alApi('DELETE', `/api/fleets/admin/${id}/members/${encodeURIComponent(userId)}`); showToast('Removed'); alLoadFleet(id); }
+      catch (e) { showToast(e.message, 'error'); }
+    }
+    async function alFleetCancelJob(id, jobId) {
+      if (!(await uiConfirm(`Cancel job #${jobId}? Any driver offers are withdrawn.`, { okText: 'Cancel job', danger: true }))) return;
+      try { await alApi('POST', `/api/fleets/admin/${id}/jobs/${jobId}/cancel`); showToast('Cancelled'); alLoadFleet(id); }
+      catch (e) { showToast(e.message, 'error'); }
     }
     async function alFleetDecide(id, status) {
       if (status !== 'approved' && !(await uiConfirm(status === 'rejected' ? 'Reject this fleet application?' : 'Suspend this fleet? Its presets stop creating jobs until you restore it.', { okText: status === 'rejected' ? 'Reject' : 'Suspend', danger: true }))) return;

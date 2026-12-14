@@ -548,7 +548,7 @@ export async function deletePreset(fleetId: number, id: number): Promise<void> {
 // Staff
 // ---------------------------------------------------------------------------
 
-export async function staffOverview(): Promise<Record<string, unknown>> {
+export async function staffOverview(includeRejected = false): Promise<Record<string, unknown>> {
   const p = await db();
   const [fleets, pendingMembers] = await Promise.all([
     p.query(
@@ -557,8 +557,9 @@ export async function staffOverview(): Promise<Record<string, unknown>> {
               (SELECT COUNT(*)::int FROM fleet_members m WHERE m.fleet_id = f.id AND m.status = 'active') AS members,
               (SELECT COUNT(*)::int FROM fleet_jobs j WHERE j.fleet_id = f.id AND j.created_at > now() - interval '7 days') AS jobs_7d
          FROM fleets f LEFT JOIN user_profiles up ON up.user_id = f.owner_user_id
-        WHERE f.status <> 'rejected'
+        WHERE $1 OR f.status <> 'rejected'
         ORDER BY (f.status = 'pending') DESC, f.name`,
+      [includeRejected],
     ),
     p.query(
       `SELECT m.fleet_id, f.name AS fleet_name, m.user_id, up.display_name, m.is_coordinator, m.is_driver,

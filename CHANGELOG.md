@@ -22,6 +22,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased] — Fleet accounts
 
 ### Added
+- **site:** public `/fleet-accounts` page explaining fleet accounts (tow
+  companies, news crews, others) with a sample dashboard; linked from the
+  signup fleet option and the Fleet account page, and in the sitemap.
+- **staff:** Moderation › Fleets (was Fleet signups) now manages any fleet:
+  settings, job routing, member roles and removal, presets and recent jobs
+  with cancel. Rejected fleets can be shown.
 - **alerts:** fleet accounts for tow companies on the new `/fleet-account`
   page. Owners apply and invite coordinators and drivers (staff approve both),
   set up fleet presets per area with their own drivers, and matches become jobs:

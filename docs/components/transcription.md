@@ -344,8 +344,13 @@ vehicles (`api/fleet.ts`, `wire?tab=fleet`), which are unrelated. Code:
   Supabase user metadata (`fleet_application`) and it is filed on the account's
   first `/api/profiles/sync`; Discord signups keep it in localStorage across
   the OAuth redirect. Staff approve fleets (only the fleet, not its members) under the staff page's
-  Moderation › Fleet signups. The owner can edit size and area in Fleet
-  settings.
+  Moderation › Fleets, which also manages any fleet: Manage opens its
+  settings (name, area, size, timeout, job routing), members (roles, remove;
+  the owner can't be removed), presets (read only) and recent jobs (cancel
+  open ones), via the staff-only `/api/fleets/admin/:id` routes. Rejected
+  fleets are hidden unless "Show rejected" (`?all=1`) is ticked. The owner can
+  edit size and area in Fleet settings. The public `/fleet-accounts` page
+  explains fleets and shows a sample dashboard.
 - **Joining.** The owner then makes single-use invite links (7 days, only a hash
   stored) for coordinators and drivers; whoever redeems one joins straight
   away, with no staff approval (migration 150 let in anyone still waiting). A person can be in several fleets. A driver is a normal account:
