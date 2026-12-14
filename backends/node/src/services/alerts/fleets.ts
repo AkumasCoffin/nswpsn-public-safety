@@ -357,13 +357,15 @@ export async function redeemInvite(userId: string, code: string): Promise<{ flee
     if (existing.rows[0] && existing.rows[0].status !== 'rejected') {
       throw new FleetError('you are already in this fleet, or waiting to be', 409);
     }
+    // The owner's invite is the approval: they join straight away. Only the
+    // fleet itself goes through staff (migration 150).
     await c.query(
-      `INSERT INTO fleet_members (fleet_id, user_id, is_coordinator, is_driver, status, invited_by)
-       VALUES ($1, $2, $3, $4, 'pending', $5)
+      `INSERT INTO fleet_members (fleet_id, user_id, is_coordinator, is_driver, status, invited_by, decided_at, decided_by)
+       VALUES ($1, $2, $3, $4, 'active', $5, now(), $5)
        ON CONFLICT (fleet_id, user_id) DO UPDATE
          SET is_coordinator = EXCLUDED.is_coordinator, is_driver = EXCLUDED.is_driver,
-             status = 'pending', invited_by = EXCLUDED.invited_by, created_at = now(),
-             decided_at = NULL, decided_by = NULL`,
+             status = 'active', invited_by = EXCLUDED.invited_by, created_at = now(),
+             decided_at = now(), decided_by = EXCLUDED.invited_by, duty = 'off'`,
       [inv.fleet_id, userId, inv.is_coordinator, inv.is_driver, inv.created_by],
     );
     await c.query(

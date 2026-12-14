@@ -343,12 +343,12 @@ vehicles (`api/fleet.ts`, `wire?tab=fleet`), which are unrelated. Code:
   same form. Email signups that need confirming carry the application in the
   Supabase user metadata (`fleet_application`) and it is filed on the account's
   first `/api/profiles/sync`; Discord signups keep it in localStorage across
-  the OAuth redirect. Staff approve fleets and joiners under the staff page's
+  the OAuth redirect. Staff approve fleets (only the fleet, not its members) under the staff page's
   Moderation › Fleet signups. The owner can edit size and area in Fleet
   settings.
 - **Joining.** The owner then makes single-use invite links (7 days, only a hash
-  stored) for coordinators and drivers; whoever redeems one waits for staff
-  approval too. A person can be in several fleets. A driver is a normal account:
+  stored) for coordinators and drivers; whoever redeems one joins straight
+  away, with no staff approval (migration 150 let in anyone still waiting). A person can be in several fleets. A driver is a normal account:
   joining needs no role, and an active member can set up the same personal ntfy
   login as `/alerts` without `alerts:ntfy` (personal keywords still need the
   role). Fleet jobs never use the personal alerts topic: each membership gets

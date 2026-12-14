@@ -325,7 +325,7 @@
     // ---- no fleet / invite / pending --------------------------------------
     function joinCard() {
       return card('Join a fleet', 'Invite', `
-        <p>Your fleet owner sent you an invite link. Joining puts you in the fleet once staff approve it.</p>
+        <p>Your fleet owner sent you an invite link. Joining puts you in the fleet straight away.</p>
         <div class="al-actions"><button class="btn btn-primary" id="flJoin">Join fleet</button><button class="btn btn-secondary" id="flJoinCancel">Not now</button></div>`);
     }
     function applyCard() {
@@ -544,7 +544,7 @@
       let invite = '';
       if (me.is_owner) {
         const link = newInvite ? `<div class="al-kv" style="margin-top:0.8rem"><label class="form-label">Invite link</label><input class="form-input" readonly value="${esc(newInvite.link)}"><button class="btn btn-secondary al-copy" data-copy="${esc(newInvite.link)}" aria-label="Copy invite link"><i class="fa-regular fa-copy"></i></button></div>
-          <div class="al-note warn">Send this to the person now; it works once, for 7 days, and isn't shown again. Staff approve them after they join.</div>` : '';
+          <div class="al-note warn">Send this to the person now; it works once, for 7 days, and isn't shown again. They're in the fleet as soon as they open it.</div>` : '';
         const invRows = (data.invites || []).filter((i) => !i.used_at).map((i) => `<tr><td>${esc(i.note || '—')}</td><td>${[i.is_coordinator && 'Coordinator', i.is_driver && 'Driver'].filter(Boolean).join(', ')}</td><td class="hide-sm">${fmtTime(i.expires_at)}</td><td style="text-align:right"><button class="btn btn-secondary al-copy" data-revoke="${esc(i.id)}" title="Revoke invite" aria-label="Revoke invite"><i class="fa-solid fa-ban"></i></button></td></tr>`).join('');
         invite = `<div class="form-label" style="margin-top:1.4rem">Invite someone</div>
           <div class="fl-invite">
@@ -727,7 +727,8 @@
       on('flJoin', 'click', () => act(async () => {
         const r = await api('POST', '/api/fleets/join', { code: inviteCode });
         inviteCode = null; history.replaceState(null, '', 'fleet-account');
-        await uiAlert(`You've joined ${r.fleet_name}. Staff will approve you shortly; you'll see the fleet here once they do.`);
+        await uiAlert(`You've joined ${r.fleet_name}. Set up ntfy and go Available to start getting jobs.`);
+        fleetId = r.fleet_id;
       }, load));
       on('flJoinCancel', 'click', () => { inviteCode = null; history.replaceState(null, '', 'fleet-account'); load(); });
       on('flPick', 'change', (ev) => { fleetId = Number(ev.target.value); editing = null; newInvite = null; refresh(); });

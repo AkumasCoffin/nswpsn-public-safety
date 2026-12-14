@@ -48,6 +48,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   jobs beside your status and job routing on desktop, status-coloured job
   cards, avatars with duty dots.
 
+### Changed (fleet members)
+- **alerts:** coordinators and drivers a fleet owner invites join straight
+  away; only the fleet itself needs staff approval. Migration 150 lets in
+  anyone still waiting.
+
 ### Changed (driver status)
 - **alerts:** fleet drivers have four statuses: Off duty, Available, At job
   and Busy. Only Available drivers are offered jobs; accepting sets At job

@@ -3667,7 +3667,7 @@
              and people joining a fleet by invite. Both wait for staff. -->
         <div id="requests-fleets-view" style="display:none;">
           <div class="dev-section-h">Fleet signups</div>
-          <p class="al-help">Tow companies register a fleet on the signup page. Nothing works until you approve the fleet; each coordinator or driver who joins by invite waits for your approval too.</p>
+          <p class="al-help">Tow companies register a fleet on the signup page. Nothing works until you approve the fleet. Coordinators and drivers the owner invites join straight away, without staff approval.</p>
           <div id="al-fleets"><div class="loading"><i class="fas fa-spinner"></i></div></div>
         </div>
 
@@ -17396,8 +17396,8 @@
       el.innerHTML =
         `<div class="al-sub">New fleets waiting (${pendingFleets.length})</div>`
         + (pendingFleets.length ? `<div class="al-scroll"><table class="nd-table">${head}<tbody>${pendingFleets.map(fleetRow).join('')}</tbody></table></div>` : '<div class="al-help">None waiting.</div>')
-        + `<div class="al-sub">People joining a fleet (${(d.pending_members || []).length})</div>`
-        + (members ? `<div class="al-scroll"><table class="nd-table"><thead><tr><th>User</th><th>Fleet</th><th>Role</th><th>Invited by</th><th>Joined</th><th></th></tr></thead><tbody>${members}</tbody></table></div>` : '<div class="al-help">None waiting.</div>')
+        // Members no longer wait for staff (migration 150); only shown if any are left over.
+        + (members ? `<div class="al-sub">People joining a fleet (${(d.pending_members || []).length})</div><div class="al-scroll"><table class="nd-table"><thead><tr><th>User</th><th>Fleet</th><th>Role</th><th>Invited by</th><th>Joined</th><th></th></tr></thead><tbody>${members}</tbody></table></div>` : '')
         + `<div class="al-sub">All fleets (${otherFleets.length})</div>`
         + (otherFleets.length ? `<div class="al-scroll"><table class="nd-table">${head}<tbody>${otherFleets.map(fleetRow).join('')}</tbody></table></div>` : '<div class="al-help">No approved fleets yet.</div>');
     }
