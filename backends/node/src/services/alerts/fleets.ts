@@ -69,6 +69,8 @@ export interface MemberRow {
   is_driver: boolean;
   status: 'pending' | 'active' | 'rejected';
   duty: Duty;
+  /** Opt-in "missed job" pushes (owner / coordinator). */
+  notify_missed?: boolean;
   has_ntfy: boolean;
 }
 
@@ -148,7 +150,7 @@ function apiBase(): string {
 
 const MEMBER_SELECT = `
   SELECT m.fleet_id, m.user_id, up.display_name, m.is_owner, m.is_coordinator, m.is_driver,
-         m.status, m.duty, (s.user_id IS NOT NULL AND m.jobs_topic IS NOT NULL) AS has_ntfy
+         m.status, m.duty, m.notify_missed, (s.user_id IS NOT NULL AND m.jobs_topic IS NOT NULL) AS has_ntfy
     FROM fleet_members m
     LEFT JOIN user_profiles up ON up.user_id = m.user_id
     LEFT JOIN alert_subscribers s ON s.user_id = m.user_id`;
@@ -171,6 +173,7 @@ export async function myMemberships(userId: string): Promise<Array<MemberRow & {
     is_driver: row.is_driver,
     status: row.status,
     duty: row.duty,
+    notify_missed: row.notify_missed,
     has_ntfy: row.has_ntfy,
     fleet: {
       id: row.fleet_id,
@@ -461,6 +464,11 @@ export async function removeMember(fleetId: number, userId: string): Promise<voi
   }
 }
 
+export async function setNotifyMissed(fleetId: number, userId: string, on: boolean): Promise<void> {
+  const p = await db();
+  await p.query('UPDATE fleet_members SET notify_missed = $3 WHERE fleet_id = $1 AND user_id = $2', [fleetId, userId, on]);
+}
+
 export async function setDuty(fleetId: number, userId: string, duty: Duty): Promise<void> {
   const p = await db();
   await p.query('UPDATE fleet_members SET duty = $3 WHERE fleet_id = $1 AND user_id = $2', [fleetId, userId, duty]);
@@ -669,8 +677,18 @@ async function topicsFor(c: PoolClient | Awaited<ReturnType<typeof db>>, sql: st
 
 const onDutyCoordinators = (c: PoolClient, fleetId: number) =>
   topicsFor(c, `m.fleet_id = $1 AND m.is_coordinator AND m.duty = 'on'`, [fleetId]);
-const ownerAndCoordinators = (c: PoolClient, fleetId: number) =>
-  topicsFor(c, `m.fleet_id = $1 AND (m.is_owner OR (m.is_coordinator AND m.duty = 'on'))`, [fleetId]);
+/**
+ * Who hears about missed jobs: only owners and coordinators who switched
+ * "Missed job alerts" on (off by default, migration 151), and not while they
+ * are At job or Busy. Missed jobs always stay on the board.
+ */
+const missedAlertRecipients = (c: PoolClient, fleetId: number) =>
+  topicsFor(
+    c,
+    `m.fleet_id = $1 AND m.notify_missed AND (m.is_owner OR m.is_coordinator)
+       AND m.duty NOT IN ('at_job', 'busy')`,
+    [fleetId],
+  );
 const onDutyPresetDrivers = (c: PoolClient, fleetId: number, presetId: number | null) =>
   topicsFor(
     c,
@@ -793,7 +811,7 @@ export async function createJob(n: NewJob): Promise<number> {
     if (drivers.length === 0) {
       await c.query(`UPDATE fleet_jobs SET status = 'missed', closed_at = now() WHERE id = $1`, [job.id]);
       await event(c, job.id, null, 'missed', fleet.assign_mode === 'self' ? 'no driver on duty' : 'no coordinator or driver on duty');
-      const heads = await ownerAndCoordinators(c, n.fleetId);
+      const heads = await missedAlertRecipients(c, n.fleetId);
       pushes.push(() => notify(heads, `Missed ${jobTitle(job)}`, jobBody(job, 'Nobody on this preset was on duty.'), job.id, 'high'));
       return job.id;
     }
@@ -887,12 +905,12 @@ export async function respond(
           await c.query(`UPDATE fleet_jobs SET status = 'awaiting_fc' WHERE id = $1`, [job.id]);
           await event(c, job.id, null, 'to_fc', 'driver declined');
           const fcs = await onDutyCoordinators(c, job.fleet_id);
-          const heads = fcs.length > 0 ? fcs : await ownerAndCoordinators(c, job.fleet_id);
+          const heads = fcs.length > 0 ? fcs : await missedAlertRecipients(c, job.fleet_id);
           pushes.push(() => notify(heads, `Declined: ${jobTitle(job)}`, 'The driver declined. Assign someone else.', job.id, 'high'));
         } else {
           await c.query(`UPDATE fleet_jobs SET status = 'missed', closed_at = now() WHERE id = $1`, [job.id]);
           await event(c, job.id, null, 'missed', 'every driver declined');
-          const heads = await ownerAndCoordinators(c, job.fleet_id);
+          const heads = await missedAlertRecipients(c, job.fleet_id);
           pushes.push(() => notify(heads, `Missed ${jobTitle(job)}`, 'Every driver it was offered to declined.', job.id, 'high'));
         }
       }
@@ -1011,7 +1029,7 @@ export async function sweepExpiredJobs(): Promise<void> {
         }
         await c.query(`UPDATE fleet_jobs SET status = 'missed', closed_at = now() WHERE id = $1`, [id]);
         await event(c, id, null, 'missed', 'timed out');
-        const heads = await ownerAndCoordinators(c, job.fleet_id);
+        const heads = await missedAlertRecipients(c, job.fleet_id);
         pushes.push(() => notify(heads, `Missed ${jobTitle(job)}`, 'Nobody accepted this job in time.', id, 'high'));
       });
     } catch (err) {

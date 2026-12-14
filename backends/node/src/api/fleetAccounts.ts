@@ -14,6 +14,7 @@
  *   PATCH  /api/fleets/:id/members/:userId          — owner: coordinator / driver flags (own row too)
  *   DELETE /api/fleets/:id/members/:userId          — owner removes, or a member leaves
  *   PUT    /api/fleets/:id/duty                     — my duty status
+ *   PUT    /api/fleets/:id/notify-missed            — owner/FC: my missed-job pushes on/off (default off)
  *   POST   /api/fleets/:id/presets                  — owner/FC: new fleet preset
  *   PUT    /api/fleets/:id/presets/:presetId        — owner/FC: edit preset + drivers
  *   DELETE /api/fleets/:id/presets/:presetId        — owner/FC
@@ -63,6 +64,7 @@ import {
   staffOverview,
   ensureJobsTopic,
   setAssignMode,
+  setNotifyMissed,
   updateFleet,
   updateMemberRoles,
   type MemberRow,
@@ -313,6 +315,20 @@ fleetsRouter.delete('/api/fleets/:id{[0-9]+}/members/:userId', async (c) => {
     return c.json({ ok: true });
   } catch (err) {
     return fail(c, err, 'remove');
+  }
+});
+
+fleetsRouter.put('/api/fleets/:id{[0-9]+}/notify-missed', async (c) => {
+  const m = await member(c);
+  if (m instanceof Response) return m;
+  if (!isManager(m.me)) return c.json({ error: 'only owners and coordinators get missed-job alerts' }, 403);
+  const parsed = z.object({ on: z.boolean() }).safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'invalid body' }, 400);
+  try {
+    await setNotifyMissed(m.fleetId, m.userId, parsed.data.on);
+    return c.json({ ok: true });
+  } catch (err) {
+    return fail(c, err, 'save');
   }
 });
 

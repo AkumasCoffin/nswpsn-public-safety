@@ -48,6 +48,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   jobs beside your status and job routing on desktop, status-coloured job
   cards, avatars with duty dots.
 
+### Changed (missed-job notices)
+- **alerts:** "missed job" pushes are now opt-in: owners and coordinators
+  switch on "Missed job alerts" on the fleet page (off by default), and they
+  are never sent while you're At job or Busy. Missed jobs still show on the
+  board. Migration 151.
+
 ### Changed (fleet members)
 - **alerts:** coordinators and drivers a fleet owner invites join straight
   away; only the fleet itself needs staff approval. Migration 150 lets in

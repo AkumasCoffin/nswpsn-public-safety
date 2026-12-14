@@ -379,8 +379,10 @@ vehicles (`api/fleet.ts`, `wire?tab=fleet`), which are unrelated. Code:
   on-duty driver on the preset gets it and the first to accept takes it (row
   lock, so two accepts can't both win); the others get "taken". If a coordinator
   doesn't assign in time, it goes to the preset's on-duty drivers. Nobody taking
-  it marks it missed and tells the owner and on-duty coordinators. The timeout is
-  per fleet (`job_timeout_min`, default 5).
+  it marks it missed. Missed-job pushes are opt-in per owner / coordinator
+  ("Missed job alerts" on the fleet page, `fleet_members.notify_missed`, off by
+  default, migration 151) and never sent while that person is At job or Busy.
+  Missed jobs always stay on the board. The timeout is per fleet (`job_timeout_min`, default 5).
 - **Driver status** (`fleet_members.duty`, migration 149): Off duty (`off`),
   Available (`on`), At job (`at_job`) and Busy (`busy`). Only Available drivers
   are offered jobs (an assigned job still reaches whoever the coordinator

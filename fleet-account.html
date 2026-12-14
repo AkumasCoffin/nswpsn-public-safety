@@ -423,6 +423,7 @@
           : 'Only Available drivers are offered jobs. Accepting one sets you to At job until you mark it done; Busy keeps you on shift without new jobs.'}</p>` : '';
       return card('Your status', canDuty ? dutyName(me.duty) : 'Owner', `
         <div class="fl-me-block">${duty || '<p style="margin:0">You manage this fleet. To take jobs or assign them, tick Driver or Coordinator on your own row under Members.</p>'}</div>
+        ${me.is_owner || me.is_coordinator ? `<div class="fl-me-block"><label class="al-mode" style="margin:0"><input type="checkbox" id="flNotifyMissed" ${me.notify_missed ? 'checked' : ''}><span>Missed job alerts<small>Get a push when a job nobody took is marked missed. Off by default; never sent while you're At job or Busy. Missed jobs always show on the board.</small></span></label></div>` : ''}
         <div class="fl-me-block">${ntfyBlock()}</div>`);
     }
 
@@ -736,6 +737,7 @@
         const r = await api('POST', '/api/alerts/me/setup');
         ntfy = r; creds = { password: r.password, problem: r.login_problem };
       }));
+      on('flNotifyMissed', 'change', (ev) => act(() => api('PUT', `/api/fleets/${fleetId}/notify-missed`, { on: ev.target.checked })));
       document.querySelectorAll('[data-duty]').forEach((b) => b.addEventListener('click', () => act(async () => {
         if (b.dataset.duty !== 'off' && !data.me.has_ntfy) throw new Error('Set up ntfy first, so jobs can reach you.');
         await api('PUT', `/api/fleets/${fleetId}/duty`, { duty: b.dataset.duty });
