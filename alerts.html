@@ -59,6 +59,49 @@
     .al-status.dirty { color: #fde68a; }
     @media (max-width: 600px) { .al-actions .btn { flex: 1 1 auto; justify-content: center; } .al-save .btn { flex: 1 1 auto; } .al-status { flex-basis: 100%; } }
     @media (max-width: 600px) { .al-kv { grid-template-columns: 1fr auto; } .al-kv .form-label { grid-column: 1 / -1; } .al-tg { grid-template-columns: auto 1fr 4.5rem; } .al-tg .short { display: none; } }
+    /* ---- dashboard layout (matches fleet-account.html) ---- */
+    .fl-hero { background: radial-gradient(circle at 0 0, rgba(249,115,22,0.14), transparent 55%), var(--bg-elevated); }
+    .fl-hero-top { display: flex; flex-wrap: wrap; gap: 0.8rem 1.2rem; align-items: flex-start; justify-content: space-between; }
+    .fl-hero-name { display: flex; align-items: center; gap: 0.8rem; min-width: 0; }
+    .fl-hero-icon { flex: 0 0 auto; width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-size: 1.2rem; border: 1px solid rgba(249,115,22,0.45); }
+    .fl-hero h2 { margin: 0; font-size: 1.3rem; color: #fff; line-height: 1.2; }
+    .fl-hero-sub { font-size: 0.82rem; color: var(--text-muted); margin-top: 0.2rem; display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; }
+    .fl-hero-sub i { color: var(--text-soft); margin-right: 0.3rem; }
+    .fl-hero-pills { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .fl-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.7rem; margin-top: 1.1rem; }
+    .fl-stat { border: 1px solid rgba(148,163,184,0.18); border-radius: var(--radius-md); padding: 0.7rem 0.85rem; background: rgba(15,23,42,0.45); }
+    .fl-stat .v { font-size: 1.55rem; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; line-height: 1.1; }
+    .fl-stat .v.sm { font-size: 1.05rem; padding: 0.25rem 0; }
+    .fl-stat .k { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.09em; color: var(--text-soft); margin-top: 0.25rem; }
+    .fl-stat.good .v { color: #4ade80; } .fl-stat.warn .v { color: #facc15; } .fl-stat.hot .v { color: var(--accent); }
+    .fl-dash { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); gap: 1.5rem; align-items: start; }
+    .fl-col { display: flex; flex-direction: column; gap: 1.5rem; min-width: 0; }
+    .fl-col .card { margin: 0; }
+    .fl-side .al-kv .form-input { font-size: 0.78rem; }
+    .fl-side .al-actions .btn { flex: 1 1 auto; justify-content: center; }
+    .fl-empty { text-align: center; padding: 1rem 0.5rem; color: var(--text-soft); }
+    .fl-empty i { display: block; font-size: 1.4rem; margin-bottom: 0.45rem; color: rgba(148,163,184,0.45); }
+    .al-onoff { display: flex; border: 1px solid var(--border-subtle); border-radius: 999px; overflow: hidden; margin-bottom: 0.9rem; }
+    .al-onoff button { flex: 1 1 0; background: none; border: 0; color: var(--text-soft); padding: 0.5rem 0.8rem; cursor: pointer; font-size: 0.86rem; }
+    .al-onoff button.on { background: #16a34a; color: #fff; }
+    .al-onoff button.on[data-enabled="0"] { background: #475569; }
+    .al-mode { padding: 0.6rem 0.7rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: rgba(15,23,42,0.35); }
+    .al-mode:has(input:checked) { border-color: rgba(249,115,22,0.6); background: rgba(249,115,22,0.07); }
+    .al-savebar { position: sticky; bottom: 0.8rem; z-index: 5; border-color: rgba(249,115,22,0.35); }
+    .al-chips .pill { text-transform: none; }
+    @media (max-width: 1250px) {
+      .fl-dash { grid-template-columns: 1fr; }
+      .fl-side { order: -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem; align-items: start; }
+    }
+    @media (max-width: 700px) {
+      .fl-side { display: flex; }
+      .fl-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+      .fl-stat { padding: 0.55rem 0.6rem; }
+      .fl-stat .v { font-size: 1.25rem; } .fl-stat .v.sm { font-size: 0.92rem; }
+      .fl-stat .k { font-size: 0.6rem; letter-spacing: 0.06em; }
+      .fl-hero-icon { width: 40px; height: 40px; font-size: 1rem; }
+      .fl-hero h2 { font-size: 1.12rem; }
+    }
   </style>
 </head>
 <body>
@@ -175,7 +218,11 @@
       s.textContent = dirty ? 'Unsaved changes' : '';
       s.classList.toggle('dirty', dirty);
     }
-    function markDirty() { dirty = true; setStatus(); }
+    function markDirty() {
+      dirty = true; setStatus();
+      const hero = document.querySelector('.fl-hero');
+      if (hero) hero.outerHTML = overviewCard();
+    }
 
     // ---- cards ------------------------------------------------------------
     // One card for everything the app needs: server, username, password, topic.
@@ -190,9 +237,9 @@
       const notes = [];
       if (creds) notes.push('<div class="al-note warn"><i class="fa-solid fa-key"></i> Copy the password now. It isn\'t stored here and won\'t be shown again; "New password" makes another.</div>');
       if (creds && creds.problem) notes.push(`<div class="al-note bad"><i class="fa-solid fa-circle-exclamation"></i> The login didn't pass its check: ${esc(creds.problem)}. Try "New password"; if it still fails, let staff know.</div>`);
-      if (!me.live) notes.push('<div class="al-note warn"><i class="fa-solid fa-triangle-exclamation"></i> Alerts aren\'t switched on server-wide yet. You can set everything up now.</div>');
+      if (!me.live && me.personal === false) notes.push('<div class="al-note warn"><i class="fa-solid fa-triangle-exclamation"></i> Alerts aren\'t switched on server-wide yet. You can set everything up now.</div>');
       return card('Connect the ntfy app', creds ? 'New login' : 'Private topic', `
-        <p>In the ntfy app, subscribe to your topic and choose <b>Use another server</b> with the server below. When it asks you to log in, use your username and password. Nobody else can read your topic.</p>
+        <p style="margin-top:0">In the ntfy app, subscribe to your topic, choose <b>Use another server</b> with the server below, and log in with your username and password. Nobody else can read your topic.</p>
         <div class="al-kv">
           ${field('Server', me.ntfy.server)}
           ${field('Username', me.ntfy.username)}
@@ -206,13 +253,39 @@
         </div>`);
     }
 
+    function overviewCard() {
+      const l = opts.limits;
+      const stat = (v, k, cls = '', sm = false) => `<div class="fl-stat ${cls}"><div class="v${sm ? ' sm' : ''}">${v}</div><div class="k">${k}</div></div>`;
+      const last = me.last_sent_at ? new Date(me.last_sent_at).toLocaleString('en-AU', { hour12: false, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Never';
+      const tgs = draft.talkgroups.size;
+      return `<article class="card card-wide fl-hero"><div class="card-body">
+        <div class="fl-hero-top">
+          <div class="fl-hero-name"><span class="fl-hero-icon"><i class="fa-solid fa-bell"></i></span>
+            <div><h2>Your transcript alerts</h2><div class="fl-hero-sub"><span><i class="fa-solid fa-user"></i>${esc(me.ntfy.username)}</span><span><i class="fa-solid fa-hashtag"></i>Private topic</span></div></div></div>
+          <div class="fl-hero-pills">
+            <span class="pill ${draft.enabled ? 'pill-green' : 'pill-gray'}">${draft.enabled ? 'On' : 'Paused'}</span>
+            <span class="pill ${draft.mode === 'spike' ? 'pill-orange' : 'pill-blue'}">${draft.mode === 'spike' ? 'Spike + keyword' : 'Any mention'}</span>
+          </div>
+        </div>
+        <div class="fl-stats">
+          ${stat(draft.presets.size, 'Presets on', draft.presets.size ? 'hot' : '')}
+          ${stat(draft.keywords.length, 'Keywords', draft.keywords.length ? 'hot' : '')}
+          ${stat(tgs || 'All', 'Talkgroups')}
+          ${stat(`${l.cooldown_min} min`, 'Cooldown', '', true)}
+          ${stat(`${l.max_per_min}/min`, 'Push limit', '', true)}
+          ${stat(esc(last), 'Last alert', me.last_sent_at ? 'good' : '', true)}
+        </div>
+        ${me.live ? '' : '<div class="al-note warn"><i class="fa-solid fa-triangle-exclamation"></i> Alerts aren\'t switched on server-wide yet. You can set everything up now.</div>'}
+      </div></article>`;
+    }
+
     function modeCard() {
       const l = opts.limits;
-      return card('When to alert', draft.enabled ? 'On' : 'Off', `
+      return card('When to alert', draft.enabled ? 'On' : 'Paused', `
+        <div class="al-onoff" role="group" aria-label="Alerts on or paused"><button data-enabled="1" class="${draft.enabled ? 'on' : ''}">On</button><button data-enabled="0" class="${draft.enabled ? '' : 'on'}">Paused</button></div>
         <label class="al-mode"><input type="radio" name="alMode" value="any" ${draft.mode === 'any' ? 'checked' : ''}><span>Any mention<small>Push as soon as one reception matches.</small></span></label>
         <label class="al-mode"><input type="radio" name="alMode" value="spike" ${draft.mode === 'spike' ? 'checked' : ''}><span>Spike + keyword<small>Only when the talkgroup is also busier than usual: ${l.spike_min}+ receptions in ${l.spike_window_min} minutes and ${l.spike_ratio}× its normal rate, i.e. a bigger job.</small></span></label>
-        <label class="al-mode"><input type="checkbox" id="alEnabled" ${draft.enabled ? 'checked' : ''}><span>Alerts on<small>Untick to pause without losing your settings.</small></span></label>
-        <p style="margin-bottom:0">Matches on one talkgroup are grouped into one push. The same keyword on the same talkgroup then stays quiet for ${l.cooldown_min} min, so an ongoing job doesn't keep alerting; a different keyword can still alert. At most ${l.max_per_min} pushes a minute.</p>`, false);
+        <p class="al-note" style="margin-bottom:0">Matches on one talkgroup are grouped into one push. The same keyword on the same talkgroup then stays quiet for ${l.cooldown_min} min, so an ongoing job doesn't keep alerting; a different keyword can still alert. At most ${l.max_per_min} pushes a minute.</p>`, false);
     }
 
     function presetsCard() {
@@ -239,7 +312,7 @@
           <label class="al-inline"><input type="checkbox" id="alKwExact"> Exact only</label>
           <button class="btn btn-secondary" id="alKwAdd">Add</button>
         </div>
-        <div class="al-chips">${chips || '<span style="color:var(--text-soft)">No keywords yet.</span>'}</div>`);
+        <div class="al-chips">${chips || '<div class="fl-empty" style="width:100%"><i class="fa-solid fa-tags"></i>No keywords yet. Presets above cover the common ones; add your own here.</div>'}</div>`);
     }
 
     function tgHint() {
@@ -291,7 +364,7 @@
     }
 
     function saveCard() {
-      return `<article class="card card-wide"><div class="card-body al-save">
+      return `<article class="card card-wide al-savebar"><div class="card-body al-save">
         <span class="al-status${dirty ? ' dirty' : ''}" id="alStatus">${dirty ? 'Unsaved changes' : ''}</span>
         <button class="btn btn-danger" id="alDelete">Remove alerts</button>
         <button class="btn btn-primary" id="alSave">Save changes</button>
@@ -310,7 +383,9 @@
         root.innerHTML = connectCard() + fleetOnlyCard();
         return wire();
       }
-      root.innerHTML = connectCard() + modeCard() + previewCard() + presetsCard() + keywordsCard() + talkgroupsCard() + saveCard();
+      root.innerHTML = overviewCard()
+        + `<div class="card-wide fl-dash"><div class="fl-col fl-main">${presetsCard() + keywordsCard() + talkgroupsCard()}</div><div class="fl-col fl-side">${modeCard() + connectCard() + previewCard()}</div></div>`
+        + saveCard();
       wire();
     }
 
@@ -389,7 +464,11 @@
         }
         catch (err) { await uiAlert(err.message); }
       });
-      document.getElementById('alEnabled')?.addEventListener('change', (e) => { draft.enabled = e.target.checked; markDirty(); });
+      document.querySelectorAll('[data-enabled]').forEach((b) => b.addEventListener('click', () => {
+        const on = b.dataset.enabled === '1';
+        if (draft.enabled === on) return;
+        draft.enabled = on; dirty = true; render();
+      }));
       document.querySelectorAll('input[name="alMode"]').forEach((r) => r.addEventListener('change', () => { draft.mode = r.value; markDirty(); }));
       document.querySelectorAll('[data-preset]').forEach((el) => el.addEventListener('change', () => {
         if (el.checked) draft.presets.add(el.dataset.preset); else draft.presets.delete(el.dataset.preset);
