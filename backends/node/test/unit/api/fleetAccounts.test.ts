@@ -14,6 +14,7 @@ const F = vi.hoisted(() => ({
   createInvite: vi.fn(async () => 'CODE123456789'),
   setDuty: vi.fn(async () => undefined),
   removeMember: vi.fn(async () => undefined),
+  setAssignMode: vi.fn(async () => undefined),
 }));
 vi.mock('../../../src/services/alerts/fleets.js', async (orig) => {
   const real = await orig<typeof import('../../../src/services/alerts/fleets.js')>();
@@ -67,6 +68,18 @@ describe('fleet account routes', () => {
     expect((await app(null).request('/api/fleets/1')).status).toBe(401);
     F.activeMembership.mockResolvedValueOnce(null);
     expect((await app('u1').request('/api/fleets/1')).status).toBe(403);
+  });
+
+  it('owner and coordinators switch the routing mode; drivers cannot', async () => {
+    const put = (body: unknown) => app('u1').request('/api/fleets/1/assign-mode', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    F.activeMembership.mockResolvedValue(member());
+    expect((await put({ mode: 'self' })).status).toBe(403);
+    F.activeMembership.mockResolvedValue(member({ is_driver: false, is_coordinator: true }));
+    expect((await put({ mode: 'self' })).status).toBe(200);
+    expect(F.setAssignMode).toHaveBeenCalledWith(1, 'self');
+    F.activeMembership.mockResolvedValue(member({ is_owner: true, is_driver: false }));
+    expect((await put({ mode: 'fc' })).status).toBe(200);
+    expect((await put({ mode: 'whatever' })).status).toBe(400);
   });
 
   it('only the owner can invite', async () => {

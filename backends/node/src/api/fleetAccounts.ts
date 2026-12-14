@@ -7,10 +7,11 @@
  *   POST   /api/fleets                              — apply for a fleet (staff approve); normally from signup
  *   POST   /api/fleets/join                         — redeem an invite (staff approve)
  *   GET    /api/fleets/:id                          — fleet, me, members, presets, jobs
- *   PATCH  /api/fleets/:id                          — owner: name, job timeout
+ *   PATCH  /api/fleets/:id                          — owner: name, job timeout, size, area
+ *   PUT    /api/fleets/:id/assign-mode              — owner/FC: fc (coordinators assign) or self (drivers take jobs)
  *   POST   /api/fleets/:id/invites                  — owner: new invite link (shown once)
  *   DELETE /api/fleets/:id/invites/:inviteId        — owner: revoke an unused invite
- *   PATCH  /api/fleets/:id/members/:userId          — owner: coordinator / driver flags
+ *   PATCH  /api/fleets/:id/members/:userId          — owner: coordinator / driver flags (own row too)
  *   DELETE /api/fleets/:id/members/:userId          — owner removes, or a member leaves
  *   PUT    /api/fleets/:id/duty                     — my duty status
  *   POST   /api/fleets/:id/presets                  — owner/FC: new fleet preset
@@ -60,6 +61,7 @@ import {
   savePreset,
   setDuty,
   staffOverview,
+  setAssignMode,
   updateFleet,
   updateMemberRoles,
   type MemberRow,
@@ -221,6 +223,20 @@ fleetsRouter.patch('/api/fleets/:id{[0-9]+}', async (c) => {
   if (!parsed.success) return c.json({ error: 'name 2 to 80 characters, timeout 1 to 120 minutes, counts 1 to 1000' }, 400);
   try {
     await updateFleet(m.fleetId, parsed.data);
+    return c.json({ ok: true });
+  } catch (err) {
+    return fail(c, err, 'save');
+  }
+});
+
+fleetsRouter.put('/api/fleets/:id{[0-9]+}/assign-mode', async (c) => {
+  const m = await member(c);
+  if (m instanceof Response) return m;
+  if (!isManager(m.me)) return c.json({ error: 'only the owner or a coordinator can change this' }, 403);
+  const parsed = z.object({ mode: z.enum(['fc', 'self']) }).safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'mode must be fc or self' }, 400);
+  try {
+    await setAssignMode(m.fleetId, parsed.data.mode);
     return c.json({ ok: true });
   } catch (err) {
     return fail(c, err, 'save');

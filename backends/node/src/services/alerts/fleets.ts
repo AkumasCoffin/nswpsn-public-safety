@@ -38,7 +38,11 @@ export interface FleetRow {
   vehicle_count?: number | null;
   driver_count?: number | null;
   service_area?: string;
+  /** 'fc': coordinators assign (drivers if none on duty); 'self': drivers take jobs directly. */
+  assign_mode?: AssignMode;
 }
+
+export type AssignMode = 'fc' | 'self';
 
 export const applicationSchema = z.object({
   name: z.string().trim().min(2).max(80),
@@ -205,7 +209,7 @@ export async function isActiveFleetMember(userId: string): Promise<boolean> {
 export async function getFleet(fleetId: number): Promise<FleetRow | null> {
   const p = await db();
   const r = await p.query<FleetRow>(
-    `SELECT id, name, owner_user_id, status, job_timeout_min, created_at, vehicle_count, driver_count, service_area
+    `SELECT id, name, owner_user_id, status, job_timeout_min, created_at, vehicle_count, driver_count, service_area, assign_mode
        FROM fleets WHERE id = $1`,
     [fleetId],
   );
@@ -236,10 +240,11 @@ export async function applyForFleet(userId: string, app: FleetApplication): Prom
     );
     const id = f.rows[0]!.id;
     // The owner's membership is active from the start; the FLEET is what
-    // staff approve, and nothing works until they do.
+    // staff approve, and nothing works until they do. Owning a fleet doesn't
+    // make someone a coordinator or driver: they tick those for themselves.
     await c.query(
       `INSERT INTO fleet_members (fleet_id, user_id, is_owner, is_coordinator, is_driver, status, invited_by)
-       VALUES ($1, $2, true, true, false, 'active', $2)`,
+       VALUES ($1, $2, true, false, false, 'active', $2)`,
       [id, userId],
     );
     return id;
@@ -253,6 +258,12 @@ export class FleetError extends Error {
   ) {
     super(message);
   }
+}
+
+/** Owner or coordinator switches how new jobs are routed. Open jobs keep their route. */
+export async function setAssignMode(fleetId: number, mode: AssignMode): Promise<void> {
+  const p = await db();
+  await p.query('UPDATE fleets SET assign_mode = $2 WHERE id = $1', [fleetId, mode]);
 }
 
 export async function updateFleet(
@@ -704,17 +715,17 @@ export interface NewJob {
   receptions: JobReception[];
 }
 
-/** Create a job from a fleet preset match and route it (FC, else drivers). */
+/** Create a job from a fleet preset match and route it (FC mode: FC, else drivers; self mode: drivers). */
 export async function createJob(n: NewJob): Promise<number> {
   const pushes: Array<() => Promise<void>> = [];
   const jobId = await inTx(async (c) => {
-    const f = await c.query<{ job_timeout_min: number; status: string }>(
-      'SELECT job_timeout_min, status FROM fleets WHERE id = $1',
+    const f = await c.query<{ job_timeout_min: number; status: string; assign_mode: AssignMode }>(
+      'SELECT job_timeout_min, status, assign_mode FROM fleets WHERE id = $1',
       [n.fleetId],
     );
     const fleet = f.rows[0];
     if (!fleet || fleet.status !== 'approved') return 0;
-    const fcs = await onDutyCoordinators(c, n.fleetId);
+    const fcs = fleet.assign_mode === 'self' ? [] : await onDutyCoordinators(c, n.fleetId);
     const status = fcs.length > 0 ? 'awaiting_fc' : 'offered';
     const r = await c.query<JobRow>(
       `INSERT INTO fleet_jobs (fleet_id, preset_id, preset_name, talkgroup, talkgroup_name, labels, receptions, status, expires_at)
@@ -733,7 +744,7 @@ export async function createJob(n: NewJob): Promise<number> {
     const drivers = await onDutyPresetDrivers(c, n.fleetId, n.presetId);
     if (drivers.length === 0) {
       await c.query(`UPDATE fleet_jobs SET status = 'missed', closed_at = now() WHERE id = $1`, [job.id]);
-      await event(c, job.id, null, 'missed', 'no coordinator or driver on duty');
+      await event(c, job.id, null, 'missed', fleet.assign_mode === 'self' ? 'no driver on duty' : 'no coordinator or driver on duty');
       const heads = await ownerAndCoordinators(c, n.fleetId);
       pushes.push(() => notify(heads, `Missed ${jobTitle(job)}`, jobBody(job, 'Nobody on this preset was on duty.'), job.id, 'high'));
       return job.id;

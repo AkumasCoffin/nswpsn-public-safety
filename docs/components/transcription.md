@@ -332,7 +332,7 @@ For tow companies. Page `/fleet-account` (`fleet-account.html`), linked from the
 avatar dropdown for fleet members as "Fleet account". Not the Wire's fleet
 vehicles (`api/fleet.ts`, `wire?tab=fleet`), which are unrelated. Code:
 `src/services/alerts/fleets.ts` (store and job logic), `src/api/fleetAccounts.ts`
-(routes), migrations 145 and 146.
+(routes), migrations 145 to 147.
 
 - **Registering.** A fleet is registered from the signup page's "Register a
   Fleet" option (`signup?as=fleet`): company name, vehicles, drivers and service
@@ -358,8 +358,16 @@ vehicles (`api/fleet.ts`, `wire?tab=fleet`), which are unrelated. Code:
   `fleet:<presetId>`, so they share the start-up baseline, the per talkgroup and
   keyword cooldown and the per-minute cap. A match creates a job instead of a
   push.
-- **Routing.** With a coordinator on duty the job waits for one to assign it
-  (`awaiting_fc`). The assigned driver gets Accept / Decline; a decline or no
+- **Roles.** The owner is not a coordinator or driver by default; they tick
+  those for themselves, and for each member, in the Members list. Owner and
+  coordinators manage presets, see the job board and a Job routing card with
+  who is on duty, and switch the routing mode.
+- **Routing.** Each fleet has `assign_mode` (migration 147), switched on the
+  page by the owner or a coordinator (`PUT /api/fleets/:id/assign-mode`).
+  `self`: every job goes straight to the preset's on-duty drivers as below,
+  even with a coordinator on duty (coordinators can still assign or reassign
+  open jobs). `fc` (default): with a coordinator on duty the job waits for one
+  to assign it (`awaiting_fc`). The assigned driver gets Accept / Decline; a decline or no
   answer hands it back to the coordinators. With no coordinator on duty, every
   on-duty driver on the preset gets it and the first to accept takes it (row
   lock, so two accepts can't both win); the others get "taken". If a coordinator

@@ -65,6 +65,10 @@
     .fl-duty button.on { background: var(--accent); color: #fff; }
     .fl-duty button[data-duty="on"].on { background: #16a34a; }
     .fl-duty button[data-duty="busy"].on { background: #ca8a04; }
+    .fl-route { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; }
+    .fl-onduty { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.8rem; margin-top: 1rem; }
+    .fl-onduty .fl-who { display: inline-flex; align-items: center; gap: 0.35rem; margin: 0 0.4rem 0.35rem 0; padding: 0.25rem 0.6rem; border: 1px solid var(--border-subtle); border-radius: 999px; font-size: 0.84rem; }
+    .fl-onduty .fl-none { color: var(--text-soft); font-size: 0.84rem; }
     .fl-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
     .fl-table th { text-align: left; color: var(--text-soft); font-weight: 500; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--border-subtle); }
     .fl-table td { padding: 0.5rem; border-bottom: 1px solid rgba(148,163,184,0.08); vertical-align: middle; }
@@ -102,6 +106,7 @@
     .fl-editor-save .spacer { flex: 1; }
     @media (max-width: 900px) { .fl-me { grid-template-columns: 1fr; gap: 0.4rem; } }
     @media (max-width: 700px) {
+      .fl-onduty { grid-template-columns: 1fr; }
       .fl-grid2 { grid-template-columns: 1fr; }
       .fl-table .hide-sm { display: none; }
       .fl-member { grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.35rem 0.6rem; padding: 0.7rem 0.2rem; }
@@ -174,9 +179,9 @@
       <div class="breadcrumb">Account</div>
       <h1>🚚 Fleet account</h1>
       <p>
-        Fleet accounts for tow companies. Radio transcripts that match a fleet preset become jobs: with a
-        coordinator on duty they go to the coordinator to assign, otherwise every on-duty driver on that
-        preset gets the job and the first to accept takes it. AusAware has no affiliation with any agency.
+        Fleet accounts for tow companies. Radio transcripts that match a fleet preset become jobs. On self
+        assign every on-duty driver on that preset gets the job and the first to accept takes it; on
+        coordinator assign an on-duty coordinator picks the driver. AusAware has no affiliation with any agency.
       </p>
     </header>
     <section class="card-grid" id="flContent"><div class="card card-wide"><div class="al-msg">Loading…</div></div></section>
@@ -287,7 +292,9 @@
       const canDuty = me.is_driver || me.is_coordinator;
       const opts = me.is_driver ? [['off', 'Off'], ['on', 'On duty'], ['busy', 'Busy']] : [['off', 'Off'], ['on', 'On duty']];
       const duty = canDuty ? `<div class="fl-duty">${opts.map(([v, l]) => `<button data-duty="${v}" class="${me.duty === v ? 'on' : ''}">${l}</button>`).join('')}</div>
-        <p class="al-note">${me.is_coordinator && !me.is_driver ? 'While a coordinator is on duty, new jobs come to coordinators to assign.' : 'Only on-duty drivers are offered jobs. Accepting one marks you busy until you mark it done.'}</p>` : '';
+        <p class="al-note">${me.is_coordinator && !me.is_driver
+          ? (selfAssign() ? 'The fleet is on self assign, so jobs go straight to drivers. You can still assign or reassign open jobs from the board.' : 'While a coordinator is on duty, new jobs come to coordinators to assign.')
+          : 'Only on-duty drivers are offered jobs. Accepting one marks you busy until you mark it done.'}</p>` : '';
       const live = data.live ? '' : '<div class="al-note warn">Transcript alerts aren\'t switched on server-wide yet, so no jobs will be created.</div>';
       return card(`You · ${esc(data.fleet.name)}`, esc(roleText(me)), `<div class="fl-me"><div>${duty || '<p style="margin:0">You manage this fleet. Owners don\'t go on duty unless they\'re also a coordinator or driver.</p>'}</div><div>${ntfyBlock()}${live}</div></div>`);
     }
@@ -333,6 +340,34 @@
       return card('My jobs', `${data.my_jobs.filter((j) => j.status === 'offered' && j.offer_status === 'sent').length} waiting`, list || '<p style="margin:0">No jobs in the last 3 days.</p>');
     }
 
+    const selfAssign = () => data.fleet.assign_mode === 'self';
+
+    // Owner and coordinators: how new jobs are routed, and who is on duty now.
+    function routingCard() {
+      const act = data.members.filter((m) => m.status === 'active');
+      const names = (list) => list.map((m) => `<span class="fl-who">${esc(m.display_name || 'Unnamed user')}${m.has_ntfy ? '' : ' <span class="pill pill-red">No ntfy</span>'}</span>`).join('') || '<span class="fl-none">Nobody</span>';
+      const fcs = act.filter((m) => m.is_coordinator && m.duty === 'on');
+      const drivers = act.filter((m) => m.is_driver && m.duty === 'on');
+      const busy = act.filter((m) => m.is_driver && m.duty === 'busy');
+      const mode = selfAssign() ? 'self' : 'fc';
+      const note = mode === 'self'
+        ? 'New jobs go straight to the preset\'s on-duty drivers; the first to accept takes it. Coordinators can still assign or reassign open jobs.'
+        : (fcs.length ? 'New jobs wait for an on-duty coordinator to assign a driver.' : 'No coordinator is on duty, so new jobs go straight to the preset\'s on-duty drivers until one is.');
+      return card('Job routing', `${drivers.length} driver${drivers.length === 1 ? '' : 's'} on duty`, `
+        <div class="fl-route">
+          <div class="fl-duty" role="group" aria-label="Job routing">
+            <button data-assign="fc" class="${mode === 'fc' ? 'on' : ''}">Coordinator assigns</button>
+            <button data-assign="self" class="${mode === 'self' ? 'on' : ''}">Self assign</button>
+          </div>
+          <p class="al-note" style="margin:0">${note}</p>
+        </div>
+        <div class="fl-onduty">
+          <div><div class="form-label">Coordinators on duty</div>${names(fcs)}</div>
+          <div><div class="form-label">Drivers on duty</div>${names(drivers)}</div>
+          <div><div class="form-label">Busy on a job</div>${names(busy)}</div>
+        </div>`);
+    }
+
     function boardCard() {
       const open = data.jobs.filter((j) => ['awaiting_fc', 'offered', 'accepted'].includes(j.status));
       const closed = data.jobs.filter((j) => !open.includes(j)).slice(0, 15);
@@ -346,12 +381,12 @@
       const shown = data.members.filter((m) => me.is_owner || m.status === 'active');
       const rows = shown.map((m) => {
         const pending = m.status === 'pending';
-        const roles = me.is_owner && !m.is_owner && !pending
+        const roles = me.is_owner && !pending
           ? `<label class="al-inline"><input type="checkbox" data-role="is_coordinator" data-uid="${esc(m.user_id)}" ${m.is_coordinator ? 'checked' : ''}> Coordinator</label>
              <label class="al-inline"><input type="checkbox" data-role="is_driver" data-uid="${esc(m.user_id)}" ${m.is_driver ? 'checked' : ''}> Driver</label>`
           : esc(roleText(m));
         return `<div class="fl-member">
-          <span class="name">${esc(m.display_name || 'Unnamed user')}</span>
+          <span class="name">${esc(m.display_name || 'Unnamed user')}${m.is_owner ? ' <span class="pill pill-gray">Owner</span>' : ''}</span>
           <span class="roles">${roles}</span>
           <span class="status">${pending ? '<span class="pill pill-gray">Awaiting staff</span>' : dutyPill(m.duty)}</span>
           <span class="ntfy">${m.has_ntfy ? '<span class="pill pill-green">ntfy</span>' : '<span class="pill pill-red">No ntfy</span>'}</span>
@@ -466,7 +501,7 @@
       if (inviteCode) { root.innerHTML = joinCard(); return wire(); }
       if (!data) { root.innerHTML = pendingCard() + (mine.some((m) => m.is_owner) ? '' : applyCard()); return wire(); }
       const manager = data.me.is_owner || data.me.is_coordinator;
-      root.innerHTML = pickerCard(active) + meCard() + myJobsCard() + (manager ? boardCard() + presetsCard() : '') + membersCard() + settingsCard() + pendingCard();
+      root.innerHTML = pickerCard(active) + meCard() + myJobsCard() + (manager ? routingCard() + boardCard() + presetsCard() : '') + membersCard() + settingsCard() + pendingCard();
       wire();
       if (focusJob) { document.getElementById(`flJob${focusJob}`)?.scrollIntoView({ block: 'center' }); }
     }
@@ -577,6 +612,10 @@
         tgFilter = ''; render(); document.getElementById('flPresets')?.scrollIntoView();
       }));
       wirePresetEditor();
+      document.querySelectorAll('[data-assign]').forEach((b) => b.addEventListener('click', () => {
+        if (b.classList.contains('on')) return;
+        act(() => api('PUT', `/api/fleets/${fleetId}/assign-mode`, { mode: b.dataset.assign }));
+      }));
       document.querySelectorAll('[data-role]').forEach((el) => el.addEventListener('change', () => {
         const uid = el.dataset.uid;
         const m = data.members.find((x) => x.user_id === uid);

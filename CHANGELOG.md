@@ -33,6 +33,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `/signup?as=fleet`), which makes the owner's personal account and files the
   fleet with company name, vehicles, drivers and service area. Staff approve
   fleets and joiners under Moderation › Fleet signups. Migration 146.
+- **alerts:** fleets have a Job routing switch (owner or coordinators):
+  "Self assign" sends every job straight to on-duty drivers, "Coordinator
+  assigns" keeps the coordinator step. The card also shows who is on duty.
+  Migration 147.
+
+### Changed (fleets)
+- **alerts:** a new fleet's owner is no longer made a coordinator
+  automatically; the owner sets coordinator / driver for themselves and for
+  members.
 
 ### Changed
 - **alerts:** "Sustained activity" mode is replaced by "Spike + keyword": a
