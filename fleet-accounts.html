@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script defer src="https://analytics.forcequit.xyz/script.js" data-website-id="32d5fcbf-4330-4223-a341-12b063edf831"></script>
+  <meta charset="UTF-8" />
+  <title>AusAware – Fleet accounts for tow companies and news crews</title>
+  <meta name="description" content="AusAware fleet accounts turn NSW radio transcripts into jobs for your crew: area presets, keywords, talkgroups, driver status and first-to-accept jobs over ntfy.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0" />
+  <meta name="theme-color" content="#0f172a">
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/ausaware-icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/ausaware-icon-180.png">
+  <link rel="manifest" href="./site.webmanifest">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+  <script src="auth-common.js"></script>
+  <script src="api-session.js"></script>
+  <script src="agencies.js"></script>
+  <style>
+    /* Dashboard styles copied from fleet-account.html so the sample matches the real page. */
+    .al-msg { text-align: center; color: var(--text-muted); padding: 2.5rem 1rem; }
+    .al-kv { display: grid; grid-template-columns: max-content 1fr auto; gap: 0.5rem 0.8rem; align-items: center; }
+    .al-kv .form-label { margin: 0; }
+    .fl-side .al-kv .form-input { font-size: 0.78rem; }
+    .al-kv .form-input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; padding: 0.45rem 0.6rem; }
+    .al-copy { padding: 0.45rem 0.65rem; }
+    .al-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+    .al-note { margin-top: 0.8rem; font-size: 0.82rem; line-height: 1.5; }
+    .al-note.warn { color: #fde68a; }
+    .al-note.bad { color: #fca5a5; }
+    .al-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.5rem; }
+    .al-opt { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.6rem 0.7rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-md, 10px); background: rgba(15,23,42,0.35); cursor: pointer; font-size: 0.86rem; color: var(--text-main); }
+    .al-opt:hover { border-color: rgba(249,115,22,0.6); }
+    .al-opt input { margin-top: 0.2rem; accent-color: var(--accent); }
+    .al-opt small { display: block; color: var(--text-soft); font-size: 0.76rem; margin-top: 0.15rem; line-height: 1.4; }
+    .al-row { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+    .al-row .form-input { flex: 1; min-width: 200px; width: auto; }
+    .al-inline { display: inline-flex; gap: 0.4rem; align-items: center; font-size: 0.82rem; color: var(--text-soft); cursor: pointer; }
+    .al-inline input { accent-color: var(--accent); }
+    .al-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.8rem; }
+    .al-chips .pill { text-transform: none; letter-spacing: 0; font-size: 0.78rem; gap: 0.35rem; padding: 0.25rem 0.35rem 0.25rem 0.65rem; }
+    .al-chips .pill .also { opacity: 0.75; font-weight: 400; }
+    .al-chips .pill button { background: none; border: 0; color: inherit; cursor: pointer; padding: 0 0.2rem; font-size: 0.8rem; }
+    .al-tg-list { max-height: 440px; overflow: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-md, 10px); margin-top: 0.7rem; }
+    .al-tg-agency { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; padding: 0.45rem 0.75rem; background: var(--bg-elevated); border-bottom: 1px solid var(--border-subtle); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-soft); }
+    .al-tg-agency button { background: none; border: 0; color: var(--accent); cursor: pointer; font-size: 0.75rem; text-transform: none; letter-spacing: 0; }
+    .al-tg { display: grid; grid-template-columns: auto 1fr auto 5.5rem; gap: 0.7rem; align-items: center; padding: 0.45rem 0.75rem; border-bottom: 1px solid rgba(148,163,184,0.08); font-size: 0.85rem; cursor: pointer; }
+    .al-tg:hover { background: rgba(148,163,184,0.06); }
+    .al-tg input { accent-color: var(--accent); }
+    .al-tg .short { color: var(--text-soft); font-size: 0.76rem; }
+    .al-tg .tgid { color: var(--text-muted); font-size: 0.76rem; font-variant-numeric: tabular-nums; text-align: right; }
+    .al-mode { display: flex; gap: 0.6rem; align-items: flex-start; margin-bottom: 0.7rem; cursor: pointer; font-size: 0.88rem; color: var(--text-main); }
+    .al-mode input { margin-top: 0.2rem; accent-color: var(--accent); }
+    .al-mode small { display: block; color: var(--text-soft); font-size: 0.78rem; margin-top: 0.1rem; }
+    .al-save { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; justify-content: flex-end; }
+    .al-status { margin-right: auto; font-size: 0.82rem; color: var(--text-soft); }
+    .al-status.dirty { color: #fde68a; }
+    @media (max-width: 600px) { .al-kv { grid-template-columns: 1fr auto; } .al-kv .form-label { grid-column: 1 / -1; } .al-tg { grid-template-columns: auto 1fr 4.5rem; } .al-tg .short { display: none; } }
+  
+    .fl-pick { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+    .fl-duty { display: inline-flex; border: 1px solid var(--border-subtle); border-radius: 999px; overflow: hidden; }
+    .fl-duty button { background: none; border: 0; color: var(--text-soft); padding: 0.5rem 1rem; cursor: pointer; font-size: 0.86rem; }
+    .fl-duty button.on { background: var(--accent); color: #fff; }
+    .fl-duty button[data-duty="on"].on { background: #16a34a; }
+    .fl-duty button[data-duty="busy"].on { background: #ca8a04; }
+    .fl-duty button[data-duty="at_job"].on { background: #2563eb; }
+    .fl-route { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; }
+    .fl-onduty { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.8rem; margin-top: 1rem; }
+    .fl-onduty .fl-who { display: inline-flex; align-items: center; gap: 0.35rem; margin: 0 0.4rem 0.35rem 0; padding: 0.25rem 0.6rem; border: 1px solid var(--border-subtle); border-radius: 999px; font-size: 0.84rem; }
+    .fl-onduty .fl-none { color: var(--text-soft); font-size: 0.84rem; }
+    .fl-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    .fl-table th { text-align: left; color: var(--text-soft); font-weight: 500; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--border-subtle); }
+    .fl-table td { padding: 0.5rem; border-bottom: 1px solid rgba(148,163,184,0.08); vertical-align: middle; }
+    .fl-job { border: 1px solid var(--border-subtle); border-radius: var(--radius-md, 10px); padding: 0.75rem 0.85rem; margin-bottom: 0.6rem; background: rgba(15,23,42,0.35); }
+    .fl-job.focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    .fl-job-head { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+    .fl-job-title { font-weight: 600; color: var(--text-main); margin-right: auto; }
+    .fl-job-meta { font-size: 0.78rem; color: var(--text-soft); margin-top: 0.25rem; }
+    .fl-rx { font-size: 0.84rem; margin-top: 0.5rem; padding-left: 0.6rem; border-left: 2px solid var(--border-subtle); color: var(--text-main); }
+    .fl-rx b { color: var(--text-soft); font-weight: 500; font-variant-numeric: tabular-nums; }
+    .fl-job-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-top: 0.6rem; }
+    .fl-job-actions select { width: auto; min-width: 180px; padding: 0.4rem 0.5rem; }
+    .fl-job-actions .btn { padding: 0.4rem 0.8rem; font-size: 0.82rem; }
+    .fl-events { font-size: 0.78rem; color: var(--text-soft); margin-top: 0.5rem; }
+    .fl-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
+    .fl-me { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.2rem 2rem; align-items: start; }
+    .fl-me .al-note { margin-top: 0.6rem; }
+    .fl-job-head { flex-wrap: nowrap; align-items: flex-start; }
+    .fl-job-head .fl-job-title { flex: 1 1 auto; min-width: 0; }
+    .fl-job-head .pill { flex: 0 0 auto; white-space: nowrap; }
+    .fl-job.mine { border-color: rgba(249,115,22,0.65); background: rgba(249,115,22,0.07); }
+    .fl-job-actions.big .btn { flex: 1 1 0; padding: 0.7rem 1rem; font-size: 0.95rem; }
+    .fl-members { border-top: 1px solid var(--border-subtle); }
+    .fl-member { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.6fr) 9rem 6rem 2.6rem; gap: 0.6rem; align-items: center; padding: 0.55rem 0.3rem; border-bottom: 1px solid rgba(148,163,184,0.08); font-size: 0.86rem; }
+    .fl-member.head { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-soft); padding-top: 0.2rem; }
+    .fl-member .name { font-weight: 500; color: var(--text-main); overflow-wrap: anywhere; }
+    .fl-member .roles { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; color: var(--text-soft); }
+    .fl-member .act { text-align: right; }
+    .fl-member .pill { white-space: nowrap; }
+    .fl-invite { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 0.6rem; align-items: center; }
+    .fl-preset-row { display: grid; grid-template-columns: minmax(0, 1fr) 9rem 7rem auto; gap: 0.6rem; align-items: center; padding: 0.55rem 0.3rem; border-bottom: 1px solid rgba(148,163,184,0.08); font-size: 0.86rem; }
+    .fl-preset-row .meta { color: var(--text-soft); font-size: 0.8rem; }
+    .fl-preset-row .name { color: var(--text-main); font-weight: 500; display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
+    .fl-editor-save { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle); }
+    .fl-editor-save .spacer { flex: 1; }
+    /* ---- dashboard layout (design pass) ---- */
+    .fl-hero { background: radial-gradient(circle at 0 0, rgba(249,115,22,0.14), transparent 55%), var(--bg-elevated); }
+    .fl-hero-top { display: flex; flex-wrap: wrap; gap: 0.8rem 1.2rem; align-items: flex-start; justify-content: space-between; }
+    .fl-hero-name { display: flex; align-items: center; gap: 0.8rem; min-width: 0; }
+    .fl-hero-icon { flex: 0 0 auto; width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-size: 1.2rem; border: 1px solid rgba(249,115,22,0.45); }
+    .fl-hero h2 { margin: 0; font-size: 1.3rem; color: #fff; line-height: 1.2; overflow-wrap: anywhere; }
+    .fl-hero-sub { font-size: 0.82rem; color: var(--text-muted); margin-top: 0.2rem; display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; }
+    .fl-hero-sub i { color: var(--text-soft); margin-right: 0.3rem; }
+    .fl-hero-pills { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .fl-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.7rem; margin-top: 1.1rem; }
+    .fl-stat { border: 1px solid rgba(148,163,184,0.18); border-radius: var(--radius-md); padding: 0.7rem 0.85rem; background: rgba(15,23,42,0.45); }
+    .fl-stat .v { font-size: 1.55rem; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; line-height: 1.1; }
+    .fl-stat .k { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.09em; color: var(--text-soft); margin-top: 0.25rem; }
+    .fl-stat.good .v { color: #4ade80; } .fl-stat.warn .v { color: #facc15; } .fl-stat.bad .v { color: #f87171; } .fl-stat.hot .v { color: var(--accent); }
+    .fl-dash { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 390px); gap: 1.5rem; align-items: start; }
+    .fl-col { display: flex; flex-direction: column; gap: 1.5rem; min-width: 0; }
+    .fl-col .card { margin: 0; }
+    .fl-side .fl-onduty { grid-template-columns: 1fr; gap: 0.7rem; }
+    .fl-side .fl-route { flex-direction: column; align-items: stretch; }
+    .fl-side .fl-duty { display: flex; }
+    .fl-side .fl-duty button { flex: 1 1 0; padding: 0.5rem 0.4rem; white-space: nowrap; font-size: 0.82rem; }
+    .fl-sec { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-soft); margin: 1.1rem 0 0.55rem; display: flex; align-items: center; gap: 0.6rem; }
+    .fl-sec::after { content: ""; flex: 1; height: 1px; background: rgba(148,163,184,0.15); }
+    .fl-empty { text-align: center; padding: 1.4rem 0.5rem; color: var(--text-soft); }
+    .fl-empty i { display: block; font-size: 1.5rem; margin-bottom: 0.5rem; color: rgba(148,163,184,0.45); }
+    .fl-job { border-left-width: 3px; }
+    .fl-job.st-awaiting_fc { border-left-color: #eab308; }
+    .fl-job.st-offered { border-left-color: #f97316; }
+    .fl-job.st-accepted { border-left-color: #22c55e; }
+    .fl-job.st-missed { border-left-color: #ef4444; }
+    .fl-job.st-done, .fl-job.st-cancelled, .fl-job.taken { border-left-color: #475569; opacity: 0.85; }
+    .fl-current { border-color: rgba(34,197,94,0.55); background: radial-gradient(circle at 0 0, rgba(34,197,94,0.12), transparent 55%), var(--bg-elevated); }
+    .fl-current .card-title i { color: #4ade80; margin-right: 0.35rem; }
+    .fl-current .fl-job { background: rgba(2,6,23,0.35); margin-bottom: 0; }
+    .fl-current .fl-job + .fl-job { margin-top: 0.6rem; }
+    .fl-job-title .id { color: var(--text-soft); font-weight: 500; font-size: 0.8rem; margin-right: 0.35rem; font-variant-numeric: tabular-nums; }
+    .fl-job-meta { display: flex; flex-wrap: wrap; gap: 0.15rem 0.9rem; }
+    .fl-job-meta i { margin-right: 0.3rem; opacity: 0.7; }
+    .fl-job-meta .due { color: #fde68a; }
+    .fl-rx-wrap { margin-top: 0.55rem; padding: 0.5rem 0.65rem; border-radius: 8px; background: rgba(2,6,23,0.45); border: 1px solid rgba(148,163,184,0.1); }
+    .fl-rx-wrap .fl-rx { margin-top: 0; padding: 0.15rem 0 0.15rem 0.6rem; }
+    .fl-rx-wrap .fl-rx + .fl-rx { margin-top: 0.3rem; }
+    .fl-avatar { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 0.74rem; font-weight: 700; color: #fff; background: #334155; position: relative; }
+    .fl-avatar .dot { position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--bg-elevated); background: #64748b; }
+    .fl-avatar .dot.on { background: #22c55e; } .fl-avatar .dot.busy { background: #eab308; } .fl-avatar .dot.at_job { background: #3b82f6; }
+    .fl-member .name { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+    .fl-person { display: flex; align-items: center; gap: 0.55rem; padding: 0.4rem 0; }
+    .fl-person + .fl-person { border-top: 1px solid rgba(148,163,184,0.08); }
+    .fl-person .nm { color: var(--text-main); font-size: 0.86rem; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .fl-me-block + .fl-me-block { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid rgba(148,163,184,0.12); }
+    @media (max-width: 1250px) {
+      .fl-dash { grid-template-columns: 1fr; }
+      .fl-side { order: -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem; align-items: start; }
+    }
+    @media (max-width: 900px) { .fl-me { grid-template-columns: 1fr; gap: 0.4rem; } }
+    @media (max-width: 700px) {
+      .fl-onduty { grid-template-columns: 1fr; }
+      .fl-side { display: flex; }
+      .fl-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+      .fl-stat { padding: 0.55rem 0.6rem; }
+      .fl-stat .v { font-size: 1.25rem; }
+      .fl-stat .k { font-size: 0.6rem; letter-spacing: 0.06em; }
+      .fl-stats.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+      .fl-stats.n3 .fl-stat { padding: 0.6rem 0.6rem; }
+      .fl-stats.n3 .fl-stat .v span { font-size: 0.95rem !important; }
+      .fl-hero-icon { width: 40px; height: 40px; font-size: 1rem; }
+      .fl-hero h2 { font-size: 1.12rem; }
+      .fl-grid2 { grid-template-columns: 1fr; }
+      .fl-table .hide-sm { display: none; }
+      .fl-member { grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.35rem 0.6rem; padding: 0.7rem 0.2rem; }
+      .fl-member.head { display: none; }
+      .fl-member .name { grid-column: 1; grid-row: 1; }
+      .fl-member .status { grid-column: 2; grid-row: 1; justify-self: end; }
+      .fl-member .roles { grid-column: 1; grid-row: 2; }
+      .fl-member .ntfy { grid-column: 2; grid-row: 2; justify-self: end; }
+      .fl-member .act { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
+      .fl-member .act:empty { display: none; }
+      .fl-invite { grid-template-columns: auto auto 1fr; }
+      .fl-invite .form-input { grid-column: 1 / -1; }
+      .fl-invite .btn { justify-self: end; }
+      .fl-preset-row { grid-template-columns: minmax(0, 1fr) auto; }
+      .fl-preset-row .meta.tg { display: none; }
+      .fl-preset-row .meta.drv { grid-column: 1; grid-row: 2; }
+      .fl-preset-row .btn { grid-column: 2; grid-row: 1 / span 2; }
+      .fl-editor-save .btn { flex: 1 1 auto; }
+      .fl-editor-save .spacer { display: none; }
+      .fl-job-actions select { flex: 1 1 100%; }
+      .al-actions .btn { flex: 1 1 auto; justify-content: center; }
+    }
+  
+    /* ---- about page ---- */
+    .fa-hero { background: radial-gradient(circle at 100% 0, rgba(34,197,94,0.10), transparent 50%), radial-gradient(circle at 0 0, rgba(249,115,22,0.16), transparent 55%), var(--bg-elevated); }
+    .fa-hero .card-body { padding: 1.6rem 1.6rem 1.5rem; }
+    .fa-kicker { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--accent); font-weight: 600; }
+    .fa-hero h2 { margin: 0.35rem 0 0.6rem; font-size: 1.65rem; line-height: 1.25; color: #fff; max-width: 46rem; }
+    .fa-hero p { max-width: 50rem; margin: 0 0 0.6rem; }
+    .fa-cta { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.1rem; }
+    .fa-cta .btn { gap: 0.5rem; }
+    .fa-who { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.8rem; margin-top: 1.3rem; }
+    .fa-who > div { border: 1px solid rgba(148,163,184,0.18); border-radius: var(--radius-md); padding: 0.8rem 0.9rem; background: rgba(15,23,42,0.45); font-size: 0.84rem; color: var(--text-muted); line-height: 1.5; }
+    .fa-who b { display: flex; align-items: center; gap: 0.5rem; color: #fff; font-size: 0.92rem; margin-bottom: 0.25rem; }
+    .fa-who i { color: var(--accent); width: 1.1rem; text-align: center; }
+    .fa-feats { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0.8rem; }
+    .fa-feat { display: flex; gap: 0.75rem; align-items: flex-start; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 0.8rem 0.9rem; background: rgba(15,23,42,0.35); }
+    .fa-feat .ic { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); border: 1px solid rgba(249,115,22,0.35); font-size: 0.9rem; }
+    .fa-feat b { display: block; color: var(--text-main); font-size: 0.9rem; }
+    .fa-feat span { display: block; color: var(--text-soft); font-size: 0.8rem; line-height: 1.5; margin-top: 0.15rem; }
+    .fa-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.8rem; counter-reset: st; }
+    .fa-steps li { counter-increment: st; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 0.85rem 0.9rem; background: rgba(15,23,42,0.35); font-size: 0.84rem; color: var(--text-muted); line-height: 1.5; }
+    .fa-steps li::before { content: counter(st); display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; font-size: 0.8rem; margin-bottom: 0.5rem; }
+    .fa-steps b { color: #fff; display: block; margin-bottom: 0.15rem; }
+    .fa-sample-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; justify-content: space-between; }
+    .fa-sample-head h3 { margin: 0; font-size: 1.05rem; color: #fff; }
+    .fa-sample-head p { margin: 0.2rem 0 0; font-size: 0.84rem; color: var(--text-soft); }
+    .fa-sample-head .btn { gap: 0.5rem; }
+    .fa-sample { position: relative; border: 1px dashed rgba(249,115,22,0.45); border-radius: 16px; padding: 1.2rem; background: rgba(2,6,23,0.35); display: flex; flex-direction: column; gap: 1.5rem; }
+    .fa-sample .btn, .fa-sample button, .fa-sample input, .fa-sample select { pointer-events: none; }
+    .fa-ribbon { position: absolute; top: -0.7rem; left: 1rem; background: var(--accent); color: #fff; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; padding: 0.2rem 0.6rem; border-radius: 999px; }
+    .fa-fine { font-size: 0.8rem; color: var(--text-soft); line-height: 1.6; }
+    @media (max-width: 1250px) { .fa-sample .fl-side { order: 0; } }
+    @media (max-width: 1100px) { .fa-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 700px) {
+      .fa-hero .card-body { padding: 1.1rem; }
+      .fa-hero h2 { font-size: 1.3rem; }
+      .fa-who, .fa-steps { grid-template-columns: 1fr; }
+      .fa-cta .btn { flex: 1 1 auto; justify-content: center; }
+      .fa-sample { padding: 0.9rem 0.6rem; border-radius: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="mobile-header">
+    <div class="mobile-logo">Forcequit <span>Fleets</span></div>
+    <button class="mobile-menu-btn" onclick="toggleSidebar()">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+    </button>
+  </div>
+  <div class="menu-overlay" onclick="toggleSidebar()"></div>
+
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-logo"><img src="./assets/ausaware-icon-192.png" alt="" class="sidebar-logo-mark"><span class="sidebar-logo-text">Aus<span>Aware</span></span></div>
+    <div class="sidebar-byline">by Forcequit</div>
+    <div class="sidebar-subtitle">Live emergency awareness for Australia — incidents, radio and public safety data.</div>
+    <div class="sidebar-section-label">Sections</div>
+    <nav class="sidebar-nav">
+      <a href="/">Home / Overview</a>
+      <a href="live" style="color: #fca5a5;">Live Dashboard</a>
+      <a href="map">Incident Map</a>
+      <a href="logs">Incident Logs</a>
+      <a href="links">Useful Links</a>
+      <a href="data-sources">Data Sources</a>
+      <a href="about">About &amp; Contact</a>
+    </nav>
+    <div id="agencies-nav-mount"></div>
+
+    <div class="sidebar-section-label">Listen Live</div>
+    <div class="sidebar-highlight">
+      <div class="sidebar-highlight-title">Direct Feeds</div>
+      <div>Radio &amp; pager scanners hosted by Forcequit</div>
+      <div style="margin-top:0.45rem;">
+        <a class="listen-btn-wide" href="feeds">
+          Direct Feeds
+        </a>
+      </div>
+    </div>
+    <div style="margin-top:0.45rem;">
+      <a class="discord-btn-wide" href="https://discord.forcequit.xyz" target="_blank" rel="noopener noreferrer">
+        Support Discord
+      </a>
+    </div>
+    <div class="sidebar-footer">AusAware · Run by Forcequit</div>
+  </aside>
+
+    <main class="main">
+    <header class="main-header">
+      <div class="breadcrumb">Fleet accounts</div>
+      <h1>🚚 Fleet accounts</h1>
+      <p>Turn radio transcripts into jobs for your crew.</p>
+    </header>
+    <section class="card-grid">
+      <article class="card card-wide fa-hero"><div class="card-body">
+        <div class="fa-kicker">For tow companies and news crews</div>
+        <h2>Hear about the jobs in your area first, and get the right person moving.</h2>
+        <p>AusAware transcribes NSW emergency radio. A fleet account watches those transcripts for the words that matter to your business, in the areas you cover, and turns each match into a job your team can accept from their phone.</p>
+        <p>It's built for tow companies and news crews, but it may suit other teams that respond to incidents too.</p>
+        <div class="fa-cta"><a class="btn btn-primary" href="signup?as=fleet"><i class="fa-solid fa-truck"></i> Register a fleet</a><a class="btn btn-secondary" href="#sample"><i class="fa-solid fa-table-columns"></i> See a sample dashboard</a></div>
+        <div class="fa-who">
+          <div><b><i class="fa-solid fa-truck-pickup"></i>Tow companies</b>Crashes, breakdowns and "tow requested" on the talkgroups for your patch, sent to whichever driver is free.</div>
+          <div><b><i class="fa-solid fa-video"></i>News crews</b>Major incidents, road closures and fires as they're called in, so a camera crew can be on the way early.</div>
+          <div><b><i class="fa-solid fa-people-group"></i>Other teams</b>Roadside assist, recovery, security or anyone who needs to know when something happens nearby. Set your own keywords.</div>
+        </div>
+      </div></article>
+
+      <article class="card card-wide"><div class="card-header"><div class="card-title">What you get</div><div class="card-tag">Features</div></div><div class="card-body"><div class="fa-feats"><div class="fa-feat"><span class="ic"><i class="fa-solid fa-layer-group"></i></span><div><b>Presets per area</b><span>One preset for each area you cover, with its own keywords, talkgroups and drivers.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-tags"></i></span><div><b>Keywords that understand radio</b><span>Ready-made phrase lists plus your own words. Abbreviations match both ways (MVA and motor vehicle accident), and "no persons trapped" won't trigger.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-tower-broadcast"></i></span><div><b>Talkgroup filter</b><span>Pick the talkgroups for your patch by name, short label or TGID, or listen to all of them.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-chart-line"></i></span><div><b>Spike detection</b><span>Optionally only raise a job when a talkgroup is busier than usual, so you hear about the bigger ones.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-route"></i></span><div><b>Two ways to route jobs</b><span>Coordinator assigns a driver, or self assign where every available driver is offered the job and the first to accept takes it.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-user-clock"></i></span><div><b>Driver status</b><span>Off duty, Available, At job or Busy. Only Available drivers are offered jobs, and accepting sets them to At job.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-bell"></i></span><div><b>Push to phones with ntfy</b><span>Each member gets the fleet's jobs on their own private channel in the free ntfy app, with Accept and Decline right on the notification.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-hourglass-half"></i></span><div><b>Timeouts and missed jobs</b><span>Unclaimed jobs time out and show as missed on the board. Missed-job pushes are opt-in and never sent while someone is at a job.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-volume-xmark"></i></span><div><b>No repeat spam</b><span>The same keyword on the same talkgroup stays quiet for a while, so an ongoing job doesn't keep pinging.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-user-plus"></i></span><div><b>Invite your crew</b><span>Invite coordinators and drivers with a one-time link. Members keep their own accounts and can be in more than one fleet.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-user-shield"></i></span><div><b>Personal alerts stay separate</b><span>Fleet jobs use their own channel, so members can still run their own keyword alerts.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-clipboard-list"></i></span><div><b>Job board and history</b><span>Open jobs, who took what, and the transcript lines that triggered each job, all in one place.</span></div></div></div></div></article>
+
+      <article class="card card-wide"><div class="card-header"><div class="card-title">How it works</div><div class="card-tag">4 steps</div></div><div class="card-body"><ol class="fa-steps">
+        <li><b>Register</b>Sign up and register your fleet with your vehicles, drivers and service area. Our team checks and approves it.</li>
+        <li><b>Set up presets</b>Make a preset for each area: pick keywords and talkgroups and the drivers who cover it.</li>
+        <li><b>Invite your crew</b>Send invite links. Each member installs the ntfy app and subscribes to their fleet jobs channel.</li>
+        <li><b>Take jobs</b>Matches become jobs. A coordinator assigns them, or available drivers accept them first come, first served.</li>
+      </ol></div></article>
+
+      <article class="card card-wide" id="sample"><div class="card-body fa-sample-head"><div><h3>Sample dashboard</h3><p>What an owner or coordinator sees. All names and jobs below are made up.</p></div><a class="btn btn-secondary" href="signup?as=fleet"><i class="fa-solid fa-truck"></i> Register a fleet</a></div></article>
+      <div class="card-wide fa-sample" role="img" aria-label="Sample fleet dashboard with made-up data"><span class="fa-ribbon">Sample · made-up data</span><article class="card card-wide fl-hero"><div class="card-body"><div class="fl-hero-top">
+  <div class="fl-hero-name"><span class="fl-hero-icon"><i class="fa-solid fa-truck"></i></span><div><h2>Sample Towing Co.</h2><div class="fl-hero-sub"><span><i class="fa-solid fa-location-dot"></i>North Shore, Hills District</span><span><i class="fa-solid fa-truck-pickup"></i>5 vehicles · 5 drivers</span><span><i class="fa-solid fa-users"></i>6 members</span></div></div></div>
+  <div class="fl-hero-pills"><span class="pill pill-blue">Coordinator assigns</span><span class="pill pill-white">Owner, Coordinator</span></div></div>
+  <div class="fl-stats"><div class="fl-stat hot"><div class="v">3</div><div class="k">Open jobs</div></div><div class="fl-stat warn"><div class="v">2</div><div class="k">Need assigning</div></div><div class="fl-stat good"><div class="v">2</div><div class="k">Drivers available</div></div><div class="fl-stat "><div class="v">1</div><div class="k">Drivers at a job</div></div><div class="fl-stat "><div class="v">9</div><div class="k">Jobs, last 24h</div></div><div class="fl-stat bad"><div class="v">1</div><div class="k">Missed, last 24h</div></div></div></div></article>
+  <div class="fl-dash"><div class="fl-col fl-main"><article class="card card-wide"><div class="card-header"><div class="card-title">Job board</div><div class="card-tag">3 open</div></div><div class="card-body"><div class="fl-job st-awaiting_fc"><div class="fl-job-head"><span class="fl-job-title"><span class="id">#1042</span>Crash / MVA, Tow requested</span><span class="pill pill-yellow">Needs assigning</span></div>
+      <div class="fl-job-meta"><span><i class="fa-solid fa-tower-broadcast"></i>Traffic Ops North · TG 4102</span><span><i class="fa-solid fa-layer-group"></i>North Shore</span><span><i class="fa-regular fa-clock"></i>14 Dec, 08:41</span><span class="due"><i class="fa-solid fa-hourglass-half"></i>times out 08:46</span></div><div class="fl-rx-wrap"><div class="fl-rx"><b>08:41:12</b> Car versus pole, Pacific Highway at Pymble, request a tow truck to attend</div><div class="fl-rx"><b>08:40:31</b> Two vehicle MVA, no persons trapped, lane one blocked</div></div><div class="fl-job-actions"><select class="form-input" tabindex="-1"><option>Assign to…</option></select><button class="btn btn-secondary" tabindex="-1">Assign</button><button class="btn btn-danger" tabindex="-1">Cancel</button></div></div><div class="fl-job st-offered"><div class="fl-job-head"><span class="fl-job-title"><span class="id">#1041</span>Heavy vehicle</span><span class="pill pill-orange">Offered</span></div>
+      <div class="fl-job-meta"><span><i class="fa-solid fa-tower-broadcast"></i>Traffic Ops West · TG 4108</span><span><i class="fa-solid fa-layer-group"></i>Hills District</span><span><i class="fa-regular fa-clock"></i>14 Dec, 08:33</span><span class="due"><i class="fa-solid fa-hourglass-half"></i>times out 08:38</span></div><div class="fl-rx-wrap"><div class="fl-rx"><b>08:33:05</b> Truck broken down M2 westbound near Windsor Road, heavy tow required</div></div><div class="fl-job-actions"><select class="form-input" tabindex="-1"><option>Assign to…</option></select><button class="btn btn-secondary" tabindex="-1">Assign</button><button class="btn btn-danger" tabindex="-1">Cancel</button></div></div><div class="fl-job st-accepted"><div class="fl-job-head"><span class="fl-job-title"><span class="id">#1039</span>Crash / MVA</span><span class="pill pill-green">Accepted</span></div>
+      <div class="fl-job-meta"><span><i class="fa-solid fa-tower-broadcast"></i>Traffic Ops North · TG 4102</span><span><i class="fa-solid fa-layer-group"></i>North Shore</span><span><i class="fa-regular fa-clock"></i>14 Dec, 08:12</span><span><i class="fa-solid fa-user"></i>Jo Nguyen</span></div><div class="fl-rx-wrap"><div class="fl-rx"><b>08:12:47</b> Single vehicle into the guard rail, Mona Vale Road, car undriveable</div></div><div class="fl-job-actions"><button class="btn btn-secondary" tabindex="-1">Mark done</button><button class="btn btn-danger" tabindex="-1">Cancel</button></div></div><div class="fl-sec">Recent</div><div class="fl-job st-done"><div class="fl-job-head"><span class="fl-job-title"><span class="id">#1036</span>Tow requested</span><span class="pill pill-gray">Done</span></div>
+      <div class="fl-job-meta"><span><i class="fa-solid fa-tower-broadcast"></i>Traffic Ops North · TG 4102</span><span><i class="fa-solid fa-layer-group"></i>North Shore</span><span><i class="fa-regular fa-clock"></i>14 Dec, 07:20</span><span><i class="fa-solid fa-user"></i>Alex Reid</span></div></div><div class="fl-job st-missed"><div class="fl-job-head"><span class="fl-job-title"><span class="id">#1035</span>Persons trapped</span><span class="pill pill-red">Missed</span></div>
+      <div class="fl-job-meta"><span><i class="fa-solid fa-tower-broadcast"></i>Traffic Ops West · TG 4108</span><span><i class="fa-solid fa-layer-group"></i>Hills District</span><span><i class="fa-regular fa-clock"></i>14 Dec, 06:58</span></div></div></div></article></div><div class="fl-col fl-side"><article class="card card-wide"><div class="card-header"><div class="card-title">Your status</div><div class="card-tag">Available</div></div><div class="card-body"><div class="fl-me-block"><div class="fl-duty"><button tabindex="-1">Off duty</button><button tabindex="-1" class="on" data-duty="on">Available</button></div>
+  <p class="al-note">While a coordinator is on duty, new jobs come to coordinators to assign.</p></div>
+  <div class="fl-me-block"><div class="fl-sec" style="margin-top:0">Fleet jobs channel</div><p style="margin:0">Each member gets this fleet's jobs on their own private ntfy topic, separate from their personal alerts.</p></div></div></article><article class="card card-wide"><div class="card-header"><div class="card-title">Job routing</div><div class="card-tag">Coordinator</div></div><div class="card-body"><div class="fl-route"><div class="fl-duty"><button tabindex="-1" class="on">Coordinator assigns</button><button tabindex="-1">Self assign</button></div>
+  <p class="al-note" style="margin:0">New jobs wait for an on-duty coordinator to assign a driver.</p></div>
+  <div class="fl-onduty"><div><div class="form-label">Coordinators on duty</div><div class="fl-person"><span class="fl-avatar" style="background:#7c3aed" aria-hidden="true">SC<span class="dot on"></span></span><span class="nm">Sam Carter</span></div></div>
+  <div><div class="form-label">Drivers available</div><div class="fl-person"><span class="fl-avatar" style="background:#b45309" aria-hidden="true">AR<span class="dot on"></span></span><span class="nm">Alex Reid</span></div><div class="fl-person"><span class="fl-avatar" style="background:#be123c" aria-hidden="true">PS<span class="dot on"></span></span><span class="nm">Priya Shah</span></div></div>
+  <div><div class="form-label">At a job</div><div class="fl-person"><span class="fl-avatar" style="background:#0e7490" aria-hidden="true">JN<span class="dot at_job"></span></span><span class="nm">Jo Nguyen</span></div></div>
+  <div><div class="form-label">Busy</div><div class="fl-person"><span class="fl-avatar" style="background:#15803d" aria-hidden="true">RM<span class="dot busy"></span></span><span class="nm">Riley Moss</span></div></div></div></div></article></div></div><article class="card card-wide"><div class="card-header"><div class="card-title">Fleet presets</div><div class="card-tag">2</div></div><div class="card-body"><p>One preset per area you cover. Each has its own keywords and talkgroups and its own drivers.</p><div class="fl-members"><div class="fl-preset-row"><span class="name">North Shore</span><span class="meta tg">3 talkgroups</span><span class="meta drv">3 drivers</span><button class="btn btn-secondary" tabindex="-1">Edit</button></div><div class="fl-preset-row"><span class="name">Hills District</span><span class="meta tg">2 talkgroups</span><span class="meta drv">2 drivers</span><button class="btn btn-secondary" tabindex="-1">Edit</button></div></div></div></article><article class="card card-wide"><div class="card-header"><div class="card-title">Members</div><div class="card-tag">6 active</div></div><div class="card-body"><div class="fl-members"><div class="fl-member head"><span>Name</span><span>Role</span><span>Status</span><span>Alerts</span><span></span></div><div class="fl-member"><span class="name"><span class="fl-avatar" style="background:#7c3aed" aria-hidden="true">SC<span class="dot on"></span></span><span>Sam Carter</span><span class="pill pill-gray">Owner</span></span><span class="roles">Owner, Coordinator</span><span class="status"><span class="pill pill-green">Available</span></span><span class="ntfy"><span class="pill pill-green">ntfy</span></span><span class="act"></span></div><div class="fl-member"><span class="name"><span class="fl-avatar" style="background:#0e7490" aria-hidden="true">JN<span class="dot at_job"></span></span><span>Jo Nguyen</span></span><span class="roles">Driver</span><span class="status"><span class="pill pill-blue">At job</span></span><span class="ntfy"><span class="pill pill-green">ntfy</span></span><span class="act"></span></div><div class="fl-member"><span class="name"><span class="fl-avatar" style="background:#b45309" aria-hidden="true">AR<span class="dot on"></span></span><span>Alex Reid</span></span><span class="roles">Driver</span><span class="status"><span class="pill pill-green">Available</span></span><span class="ntfy"><span class="pill pill-green">ntfy</span></span><span class="act"></span></div><div class="fl-member"><span class="name"><span class="fl-avatar" style="background:#be123c" aria-hidden="true">PS<span class="dot on"></span></span><span>Priya Shah</span></span><span class="roles">Driver</span><span class="status"><span class="pill pill-green">Available</span></span><span class="ntfy"><span class="pill pill-green">ntfy</span></span><span class="act"></span></div><div class="fl-member"><span class="name"><span class="fl-avatar" style="background:#15803d" aria-hidden="true">RM<span class="dot busy"></span></span><span>Riley Moss</span></span><span class="roles">Driver</span><span class="status"><span class="pill pill-yellow">Busy</span></span><span class="ntfy"><span class="pill pill-green">ntfy</span></span><span class="act"></span></div><div class="fl-member"><span class="name"><span class="fl-avatar" style="background:#1d4ed8" aria-hidden="true">CD<span class="dot "></span></span><span>Chris Doyle</span></span><span class="roles">Driver</span><span class="status"><span class="pill pill-gray">Off duty</span></span><span class="ntfy"><span class="pill pill-green">ntfy</span></span><span class="act"></span></div></div></div></article></div>
+
+      <article class="card card-wide"><div class="card-header"><div class="card-title">Good to know</div></div><div class="card-body"><p class="fa-fine" style="margin-top:0">Transcripts are made by speech recognition, so words can be missed or misheard. A job is a lead to check, not a confirmed incident. AusAware has no affiliation with NSW Police, Fire and Rescue NSW, NSW Ambulance, the RFS, the SES or any other agency.</p>
+        <p class="fa-fine">Already in a fleet? Open <a href="fleet-account">Fleet account</a> from your profile menu. Want alerts just for yourself? See <a href="alerts">Transcript alerts</a>.</p></div></article>
+    </section>
+  </main>
+
+  <script>
+    function toggleSidebar() {
+      document.getElementById('sidebar').classList.toggle('open');
+      document.querySelector('.menu-overlay').classList.toggle('active');
+    }
+  </script>
+</body>
+</html>

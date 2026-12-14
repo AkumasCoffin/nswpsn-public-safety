@@ -51,6 +51,7 @@ Consequences you have to work with:
 | `/staff` | `staff.html` | Role-gated operations surface. Its Alerts tab (owner, staff) curates the transcript-alert abbreviations, presets and negation settings, and lists subscribers |
 | `/alerts` | `alerts.html` | Personal transcript keyword alerts over ntfy, for `alerts:ntfy` (and owner); linked from the avatar dropdown. See [`transcription.md`](transcription.md#per-user-transcript-alerts) |
 | `/fleet-account` | `fleet-account.html` | Fleet accounts for tow companies (registered from `/signup?as=fleet`, joined by invite): duty status, job board, fleet presets, members. Linked from the avatar dropdown for fleet members (`in_fleet` from `/api/check-editor`, also on `/api/check-admin`). See [`transcription.md`](transcription.md#fleet-accounts) |
+| `/fleet-accounts` | `fleet-accounts.html` | Public about page for fleet accounts (tow companies, news crews, others): features, how it works and a static sample dashboard with made-up data. Its dashboard CSS is copied from `fleet-account.html`, so keep the two in step. Linked from the signup fleet option and the Fleet account page |
 | `/dashboard` | `dashboard.html` | Discord-OAuth management UI for the bot |
 | `/login`, `/signup`, `/profile` | … | Accounts. `/signup` offers a plain account, contributor, or "Register a Fleet" (`?as=fleet`) |
 | `/api-docs` | `api-docs.html` | The API reference, signed in: what the person's active API keys can read (all of it for staff), in the vendored Scalar viewer. See [`../api.md`](../api.md) |
