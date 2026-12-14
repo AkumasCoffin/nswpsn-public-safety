@@ -35,6 +35,14 @@ describe('ntfy admin calls', () => {
     fetchMock.mockResolvedValue({ ok: false, status: 400, text: async () => '{"code":40031,"error":"invalid request: user does not exist"}' });
     await expect(ntfy.deleteNtfyUser('aa_x')).resolves.toBeUndefined();
   });
+  it('checks a login the way the app does', async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 403, text: async () => '' });
+    expect(await ntfy.checkLogin('aa_x', 'pw', 'aa-topic')).toBe(403);
+    expect(fetchMock.mock.calls[0]![0]).toBe('https://ntfy.example/aa-topic/auth');
+    expect(fetchMock.mock.calls[0]![1].headers.Authorization).toBe(`Basic ${Buffer.from('aa_x:pw').toString('base64')}`);
+    expect(ntfy.loginProblem(403)).toMatch(/access to the topic/);
+    expect(ntfy.loginProblem(200)).toBeNull();
+  });
   it('makes valid topic and user names', () => {
     expect(ntfy.newTopicName()).toMatch(/^[-_A-Za-z0-9]{1,64}$/);
     expect(ntfy.newNtfyUsername()).toMatch(/^[-_.+@a-zA-Z0-9]+$/);

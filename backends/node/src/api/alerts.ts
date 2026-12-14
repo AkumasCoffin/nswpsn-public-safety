@@ -41,7 +41,9 @@ import {
   newPassword,
   newTopicName,
   ntfyPublicUrl,
+  checkLogin,
   createNtfyUser,
+  loginProblem,
   grantTopic,
   publish,
   setNtfyPassword,
@@ -230,8 +232,13 @@ alertsRouter.post('/api/alerts/me/setup', userGate, async (c) => {
       await deleteNtfyUser(username).catch(() => undefined);
       throw err;
     }
+    // Prove the login works the way the app will use it, so a broken grant
+    // shows up here rather than as "not authorized" on someone's phone.
+    const status = await checkLogin(username, password, topic);
+    const problem = loginProblem(status);
+    if (problem) log.warn({ userId, ntfyUser: username, status }, 'alerts: new login failed its check');
     log.info({ userId, ntfyUser: username }, 'alerts: subscriber set up');
-    return c.json({ ...(await subscriberView(userId)), password });
+    return c.json({ ...(await subscriberView(userId)), password, login_problem: problem });
   } catch (err) {
     log.error({ err: (err as Error).message, userId }, 'alerts: setup failed');
     return c.json({ error: 'setup failed' }, 502);
@@ -248,7 +255,10 @@ alertsRouter.post('/api/alerts/me/password', userGate, async (c) => {
     await setNtfyPassword(s.ntfy_user, password);
     // Re-grant too, in case the ntfy user was removed and recreated by hand.
     await grantTopic(s.ntfy_user, s.topic);
-    return c.json({ username: s.ntfy_user, password });
+    const status = await checkLogin(s.ntfy_user, password, s.topic);
+    const problem = loginProblem(status);
+    if (problem) log.warn({ userId, ntfyUser: s.ntfy_user, status }, 'alerts: reset login failed its check');
+    return c.json({ username: s.ntfy_user, password, login_problem: problem });
   } catch (err) {
     log.error({ err: (err as Error).message, userId }, 'alerts: password reset failed');
     return c.json({ error: 'password reset failed' }, 502);

@@ -128,6 +128,33 @@ export async function deleteNtfyUser(username: string): Promise<void> {
   }
 }
 
+/**
+ * Check a subscriber login the way the ntfy app does before it subscribes:
+ * GET /<topic>/auth with their username and password. 200 means the app will
+ * accept it; 401 is a bad username or password; 403 is a good login without
+ * read access to the topic. Returns the HTTP status (0 if ntfy is unreachable).
+ */
+export async function checkLogin(username: string, password: string, topic: string): Promise<number> {
+  try {
+    const res = await fetch(`${base()}/${topic}/auth`, {
+      method: 'GET',
+      headers: { Authorization: `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}` },
+    });
+    await res.text().catch(() => '');
+    return res.status;
+  } catch {
+    return 0;
+  }
+}
+
+export function loginProblem(status: number): string | null {
+  if (status === 200) return null;
+  if (status === 401) return 'ntfy rejected the new username or password';
+  if (status === 403) return 'ntfy accepted the login but refused it access to the topic';
+  if (status === 0) return 'the backend could not reach ntfy to check the login';
+  return `ntfy answered ${status} when the login was checked`;
+}
+
 export interface Push {
   title: string;
   body: string;

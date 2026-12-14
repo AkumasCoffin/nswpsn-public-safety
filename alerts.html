@@ -19,47 +19,45 @@
   <script src="agencies.js"></script>
   <script src="ui-dialogs.js"></script>
   <style>
-    .al-main { padding: 2rem clamp(1rem, 4vw, 2.4rem) 4rem; }
-    .al-wrap { max-width: 920px; margin: 0 auto; }
-    .al-main h1 { font-size: 1.6rem; margin: 0 0 0.3rem; }
-    .al-sub { color: var(--text-muted); font-size: 0.9rem; margin: 0 0 1.5rem; line-height: 1.55; }
-    .al-card { background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 1.3rem 1.4rem; margin-bottom: 1.1rem; }
-    .al-card h2 { font-size: 1rem; margin: 0 0 0.25rem; display: flex; align-items: center; gap: 0.5rem; }
-    .al-hint { color: var(--text-soft); font-size: 0.8rem; margin: 0 0 0.9rem; line-height: 1.5; }
-    .al-msg { text-align: center; color: var(--text-muted); padding: 3rem 1rem; }
+    /* Page-specific bits only. Layout, cards, inputs, buttons and pills are the
+       site's own (.main-header, .card-grid, .card, .form-input, .btn, .pill). */
+    .al-msg { text-align: center; color: var(--text-muted); padding: 2.5rem 1rem; }
+    .al-kv { display: grid; grid-template-columns: max-content 1fr auto; gap: 0.5rem 0.8rem; align-items: center; }
+    .al-kv .form-label { margin: 0; }
+    .al-kv .form-input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; padding: 0.45rem 0.6rem; }
+    .al-copy { padding: 0.45rem 0.65rem; }
+    .al-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+    .al-note { margin-top: 0.8rem; font-size: 0.82rem; line-height: 1.5; }
+    .al-note.warn { color: #fde68a; }
+    .al-note.bad { color: #fca5a5; }
+    .al-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.5rem; }
+    .al-opt { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.6rem 0.7rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-md, 10px); background: rgba(15,23,42,0.35); cursor: pointer; font-size: 0.86rem; color: var(--text-main); }
+    .al-opt:hover { border-color: rgba(249,115,22,0.6); }
+    .al-opt input { margin-top: 0.2rem; accent-color: var(--accent); }
+    .al-opt small { display: block; color: var(--text-soft); font-size: 0.76rem; margin-top: 0.15rem; line-height: 1.4; }
     .al-row { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
-    .al-creds { display: grid; grid-template-columns: max-content 1fr auto; gap: 0.45rem 0.7rem; align-items: center; font-size: 0.85rem; }
-    .al-creds code { background: var(--bg-elevated-soft); border: 1px solid var(--border-subtle); border-radius: 6px; padding: 0.3rem 0.5rem; overflow-wrap: anywhere; }
-    .al-creds .k { color: var(--text-soft); }
-    .al-once { border-color: #facc15; }
-    .al-once .al-hint { color: #fde68a; }
-    .al-copy { background: none; border: 1px solid var(--border-subtle); color: var(--text-muted); border-radius: 6px; padding: 0.25rem 0.5rem; cursor: pointer; }
-    .al-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0.5rem; }
-    .al-check { display: flex; gap: 0.55rem; align-items: flex-start; padding: 0.55rem 0.65rem; border: 1px solid var(--border-subtle); border-radius: 8px; cursor: pointer; font-size: 0.85rem; }
-    .al-check:hover { border-color: var(--accent); }
-    .al-check small { display: block; color: var(--text-soft); font-size: 0.74rem; margin-top: 0.15rem; }
-    .al-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.7rem; }
-    .al-chip { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.4rem 0.3rem 0.65rem; border-radius: 999px; background: var(--accent-soft); border: 1px solid var(--accent); font-size: 0.8rem; }
-    .al-chip .also { color: var(--text-soft); font-size: 0.72rem; }
-    .al-chip button { background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 0 0.25rem; }
-    .al-chip.exact { border-style: dashed; }
-    .al-input { padding: 0.55rem 0.7rem; background: var(--bg-elevated-soft); border: 1px solid var(--border-subtle); border-radius: 8px; color: var(--text-main); font: inherit; font-size: 0.88rem; }
-    .al-input:focus { outline: none; border-color: var(--accent); }
-    .al-tg-tools { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; margin-bottom: 0.6rem; }
-    .al-tg-list { max-height: 420px; overflow: auto; border: 1px solid var(--border-subtle); border-radius: 8px; }
-    .al-tg-agency { position: sticky; top: 0; background: var(--bg-elevated); display: flex; align-items: center; justify-content: space-between; padding: 0.45rem 0.7rem; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-soft); border-bottom: 1px solid var(--border-subtle); }
-    .al-tg-agency button { background: none; border: none; color: var(--accent); font-size: 0.75rem; cursor: pointer; text-transform: none; letter-spacing: 0; }
-    .al-tg { display: grid; grid-template-columns: auto 1fr auto auto; gap: 0.6rem; align-items: center; padding: 0.4rem 0.7rem; font-size: 0.84rem; border-bottom: 1px solid rgba(148,163,184,0.08); cursor: pointer; }
+    .al-row .form-input { flex: 1; min-width: 200px; width: auto; }
+    .al-inline { display: inline-flex; gap: 0.4rem; align-items: center; font-size: 0.82rem; color: var(--text-soft); cursor: pointer; }
+    .al-inline input { accent-color: var(--accent); }
+    .al-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.8rem; }
+    .al-chips .pill { text-transform: none; letter-spacing: 0; font-size: 0.78rem; gap: 0.35rem; padding: 0.25rem 0.35rem 0.25rem 0.65rem; }
+    .al-chips .pill .also { opacity: 0.75; font-weight: 400; }
+    .al-chips .pill button { background: none; border: 0; color: inherit; cursor: pointer; padding: 0 0.2rem; font-size: 0.8rem; }
+    .al-tg-list { max-height: 440px; overflow: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-md, 10px); margin-top: 0.7rem; }
+    .al-tg-agency { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; padding: 0.45rem 0.75rem; background: var(--bg-elevated); border-bottom: 1px solid var(--border-subtle); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-soft); }
+    .al-tg-agency button { background: none; border: 0; color: var(--accent); cursor: pointer; font-size: 0.75rem; text-transform: none; letter-spacing: 0; }
+    .al-tg { display: grid; grid-template-columns: auto 1fr auto 5.5rem; gap: 0.7rem; align-items: center; padding: 0.45rem 0.75rem; border-bottom: 1px solid rgba(148,163,184,0.08); font-size: 0.85rem; cursor: pointer; }
     .al-tg:hover { background: rgba(148,163,184,0.06); }
+    .al-tg input { accent-color: var(--accent); }
     .al-tg .short { color: var(--text-soft); font-size: 0.76rem; }
-    .al-tg .tgid { font-variant-numeric: tabular-nums; color: var(--text-muted); font-size: 0.76rem; }
-    .al-modes label { display: flex; gap: 0.5rem; align-items: flex-start; font-size: 0.86rem; margin-bottom: 0.4rem; cursor: pointer; }
-    .al-modes small { color: var(--text-soft); display: block; font-size: 0.76rem; }
-    .al-bar { position: sticky; bottom: 0; display: flex; gap: 0.6rem; align-items: center; justify-content: flex-end; padding: 0.8rem 0; background: linear-gradient(transparent, var(--bg-main, #0f172a) 40%); }
-    .al-status { color: var(--text-soft); font-size: 0.8rem; margin-right: auto; }
-    .al-preview-out { margin-top: 0.6rem; font-size: 0.82rem; color: var(--text-muted); }
-    .al-preview-out b { color: var(--text-main); }
-    .al-warn { color: #fde68a; font-size: 0.82rem; }
+    .al-tg .tgid { color: var(--text-muted); font-size: 0.76rem; font-variant-numeric: tabular-nums; text-align: right; }
+    .al-mode { display: flex; gap: 0.6rem; align-items: flex-start; margin-bottom: 0.7rem; cursor: pointer; font-size: 0.88rem; color: var(--text-main); }
+    .al-mode input { margin-top: 0.2rem; accent-color: var(--accent); }
+    .al-mode small { display: block; color: var(--text-soft); font-size: 0.78rem; margin-top: 0.1rem; }
+    .al-save { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; justify-content: flex-end; }
+    .al-status { margin-right: auto; font-size: 0.82rem; color: var(--text-soft); }
+    .al-status.dirty { color: #fde68a; }
+    @media (max-width: 600px) { .al-kv { grid-template-columns: 1fr auto; } .al-kv .form-label { grid-column: 1 / -1; } .al-tg { grid-template-columns: auto 1fr 4.5rem; } .al-tg .short { display: none; } }
   </style>
 </head>
 <body>
@@ -86,14 +84,38 @@
       <a href="about">About &amp; Contact</a>
     </nav>
     <div id="agencies-nav-mount"></div>
+
+    <div class="sidebar-section-label">Listen Live</div>
+    <div class="sidebar-highlight">
+      <div class="sidebar-highlight-title">Direct Feeds</div>
+      <div>Radio &amp; pager scanners hosted by Forcequit</div>
+      <div style="margin-top:0.45rem;">
+        <a class="listen-btn-wide" href="feeds">
+          Direct Feeds
+        </a>
+      </div>
+    </div>
+    <div style="margin-top:0.45rem;">
+      <a class="discord-btn-wide" href="https://discord.forcequit.xyz" target="_blank" rel="noopener noreferrer">
+        Support Discord
+      </a>
+    </div>
     <div class="sidebar-footer">AusAware · Run by Forcequit</div>
   </aside>
 
-  <main class="main al-main"><div class="al-wrap">
-    <h1><i class="fa-solid fa-bell" style="color:#facc15"></i> Transcript alerts</h1>
-    <p class="al-sub">Get a push on your phone when a radio reception's transcript mentions something you care about, on the talkgroups for your area. Alerts come through the ntfy app on your own private, password-protected topic. They are for awareness only: AusAware is not a dispatch service and has no affiliation with any agency.</p>
-    <div id="alContent"><div class="al-msg">Loading…</div></div>
-  </div></main>
+  <main class="main">
+    <header class="main-header">
+      <div class="breadcrumb">Account</div>
+      <h1>🔔 Transcript alerts</h1>
+      <p>
+        Get a push on your phone when a radio reception's transcript mentions something you care about,
+        on the talkgroups for your area. Alerts arrive in the ntfy app on your own private,
+        password-protected topic. They are for awareness only: AusAware is not a dispatch service and
+        has no affiliation with any agency.
+      </p>
+    </header>
+    <section class="card-grid" id="alContent"><div class="card card-wide"><div class="al-msg">Loading…</div></div></section>
+  </main>
 
   <script>
     function toggleSidebar() {
@@ -110,7 +132,7 @@
     let me = null;        // GET /api/alerts/me
     let opts = null;      // GET /api/alerts/options
     let draft = null;     // editable copy of the settings
-    let creds = null;     // { username, password } shown once after setup / reset
+    let creds = null;     // { password, problem } right after setup / reset; never stored
     let tgFilter = '';
     let dirty = false;
 
@@ -130,7 +152,12 @@
       if (!res.ok) { const e = new Error((j && j.error) || `HTTP ${res.status}`); e.status = res.status; throw e; }
       return j;
     }
-    function msg(html) { root.innerHTML = `<div class="al-msg">${html}</div>`; }
+    const card = (title, tag, body, wide = true) => `
+      <article class="card${wide ? ' card-wide' : ''}">
+        <div class="card-header"><div class="card-title">${title}</div>${tag ? `<div class="card-tag">${tag}</div>` : ''}</div>
+        <div class="card-body">${body}</div>
+      </article>`;
+    function msg(html) { root.innerHTML = card('Transcript alerts', '', `<div class="al-msg">${html}</div>`); }
 
     function fromMe(m) {
       return {
@@ -141,68 +168,83 @@
         keywords: (m.keywords || []).map((k) => ({ keyword: k.keyword, exact: !!k.exact, also: k.also || [] })),
       };
     }
-    function markDirty() { dirty = true; const s = document.getElementById('alStatus'); if (s) s.textContent = 'Unsaved changes'; }
+    function setStatus() {
+      const s = document.getElementById('alStatus');
+      if (!s) return;
+      s.textContent = dirty ? 'Unsaved changes' : '';
+      s.classList.toggle('dirty', dirty);
+    }
+    function markDirty() { dirty = true; setStatus(); }
 
-    // ---- sections ---------------------------------------------------------
-    function credsCard() {
-      const server = me.ntfy.server;
-      const row = (k, v, copy) => `<span class="k">${k}</span><code>${esc(v)}</code>${copy ? `<button class="al-copy" data-copy="${esc(v)}" title="Copy"><i class="fa-regular fa-copy"></i></button>` : '<span></span>'}`;
-      const once = creds ? `
-        <div class="al-card al-once">
-          <h2><i class="fa-solid fa-key"></i> Your ntfy password</h2>
-          <p class="al-hint">Shown once. Copy it now: it isn't stored here. You can set a new one any time.</p>
-          <div class="al-creds">${row('Username', creds.username, true)}${row('Password', creds.password, true)}</div>
-        </div>` : '';
-      return once + `
-        <div class="al-card">
-          <h2><i class="fa-solid fa-mobile-screen"></i> Connect the ntfy app</h2>
-          <p class="al-hint">Install ntfy (Android, iPhone or web). In its settings, add a user for the server below with your username and password, then subscribe to your topic on that server. Nobody else can read your topic.</p>
-          <div class="al-creds">
-            ${row('Server', server, true)}
-            ${row('Username', me.ntfy.username, true)}
-            ${row('Topic', me.ntfy.topic, true)}
-          </div>
-          <div class="al-row" style="margin-top:0.9rem">
-            <button class="btn btn-secondary" id="alTest"><i class="fa-solid fa-paper-plane"></i>&nbsp; Send a test push</button>
-            <button class="btn btn-secondary" id="alPw"><i class="fa-solid fa-key"></i>&nbsp; New password</button>
-          </div>
-          ${me.live ? '' : '<p class="al-warn" style="margin-top:0.8rem"><i class="fa-solid fa-triangle-exclamation"></i> Alerts aren\'t switched on server-wide yet. You can set everything up now.</p>'}
-        </div>`;
+    // ---- cards ------------------------------------------------------------
+    // One card for everything the app needs: server, username, password, topic.
+    function connectCard() {
+      const field = (label, value, copy = true) => `
+        <label class="form-label">${label}</label>
+        <input class="form-input" readonly value="${esc(value)}">
+        ${copy ? `<button class="btn btn-secondary al-copy" data-copy="${esc(value)}" title="Copy ${label.toLowerCase()}"><i class="fa-regular fa-copy"></i></button>` : '<span></span>'}`;
+      const pw = creds
+        ? field('Password', creds.password)
+        : `<label class="form-label">Password</label><input class="form-input" readonly value="••••••••••••" aria-label="Password hidden"><span></span>`;
+      const notes = [];
+      if (creds) notes.push('<div class="al-note warn"><i class="fa-solid fa-key"></i> Copy the password now. It isn\'t stored here and won\'t be shown again; "New password" makes another.</div>');
+      if (creds && creds.problem) notes.push(`<div class="al-note bad"><i class="fa-solid fa-circle-exclamation"></i> The login didn't pass its check: ${esc(creds.problem)}. Try "New password"; if it still fails, let staff know.</div>`);
+      if (!me.live) notes.push('<div class="al-note warn"><i class="fa-solid fa-triangle-exclamation"></i> Alerts aren\'t switched on server-wide yet. You can set everything up now.</div>');
+      return card('Connect the ntfy app', creds ? 'New login' : 'Private topic', `
+        <p>In the ntfy app, subscribe to your topic and choose <b>Use another server</b> with the server below. When it asks you to log in, use your username and password. Nobody else can read your topic.</p>
+        <div class="al-kv">
+          ${field('Server', me.ntfy.server)}
+          ${field('Username', me.ntfy.username)}
+          ${pw}
+          ${field('Topic', me.ntfy.topic)}
+        </div>
+        ${notes.join('')}
+        <div class="al-actions">
+          <button class="btn btn-secondary" id="alTest"><i class="fa-solid fa-paper-plane"></i>&nbsp; Send a test push</button>
+          <button class="btn btn-secondary" id="alPw"><i class="fa-solid fa-key"></i>&nbsp; New password</button>
+        </div>`);
+    }
+
+    function modeCard() {
+      const l = opts.limits;
+      return card('When to alert', draft.enabled ? 'On' : 'Off', `
+        <label class="al-mode"><input type="radio" name="alMode" value="any" ${draft.mode === 'any' ? 'checked' : ''}><span>Any mention<small>Push as soon as one reception matches.</small></span></label>
+        <label class="al-mode"><input type="radio" name="alMode" value="sustained" ${draft.mode === 'sustained' ? 'checked' : ''}><span>Sustained activity<small>Only once that talkgroup has had ${l.sustained_min}+ receptions in ${l.sustained_window_min} minutes, i.e. a bigger job.</small></span></label>
+        <label class="al-mode"><input type="checkbox" id="alEnabled" ${draft.enabled ? 'checked' : ''}><span>Alerts on<small>Untick to pause without losing your settings.</small></span></label>
+        <p style="margin-bottom:0">Matches on one talkgroup are grouped into one push. The same keyword on the same talkgroup then waits ${l.cooldown_min} min before it can alert you again; a different keyword can. At most ${l.max_per_min} pushes a minute.</p>`, false);
     }
 
     function presetsCard() {
       const list = opts.presets.map((p) => `
-        <label class="al-check" title="${esc(p.phrases.join(', '))}">
+        <label class="al-opt" title="${esc(p.phrases.join(', '))}">
           <input type="checkbox" data-preset="${esc(p.key)}" ${draft.presets.has(p.key) ? 'checked' : ''}>
           <span>${esc(p.label)}<small>${esc(p.description || p.phrases.slice(0, 4).join(', '))}</small></span>
         </label>`).join('');
-      return `
-        <div class="al-card">
-          <h2><i class="fa-solid fa-layer-group"></i> Presets</h2>
-          <p class="al-hint">Ready-made phrase lists kept up to date by staff. Hover one to see what it listens for.</p>
-          <div class="al-presets">${list || '<span class="al-hint">No presets yet.</span>'}</div>
-        </div>`;
+      return card('Presets', `${draft.presets.size} on`, `
+        <p>Ready-made phrase lists kept up to date by staff. Hover one to see what it listens for.</p>
+        <div class="al-list">${list || '<span>No presets yet.</span>'}</div>`);
     }
 
     function keywordsCard() {
       const chips = draft.keywords.map((k, i) => `
-        <span class="al-chip ${k.exact ? 'exact' : ''}" title="${k.exact ? 'Exact: abbreviations not expanded' : ''}">
-          ${esc(k.keyword)}${k.also.length ? ` <span class="also">also: ${esc(k.also.join(', '))}</span>` : ''}
-          <button data-kwdel="${i}" title="Remove"><i class="fa-solid fa-xmark"></i></button>
+        <span class="pill ${k.exact ? 'pill-gray' : 'pill-orange'}" title="${k.exact ? 'Exact: abbreviations not expanded' : ''}">
+          ${esc(k.keyword)}${k.also.length ? ` <span class="also">· also ${esc(k.also.join(', '))}</span>` : ''}
+          <button data-kwdel="${i}" title="Remove" aria-label="Remove ${esc(k.keyword)}"><i class="fa-solid fa-xmark"></i></button>
         </span>`).join('');
-      return `
-        <div class="al-card">
-          <h2><i class="fa-solid fa-tags"></i> Your keywords</h2>
-          <p class="al-hint">Words or short phrases. Abbreviations match their long form both ways (AFA ↔ automatic fire alarm), small gaps are allowed ("persons are trapped"), one typo in a long word is fine, and "no persons trapped" or "false alarm" won't alert. Up to ${opts.limits.max_keywords}.</p>
-          <div class="al-row">
-            <input class="al-input" id="alKw" maxlength="60" placeholder="e.g. AFA, persons trapped, tilt tray" style="flex:1; min-width:220px">
-            <label class="al-hint" style="margin:0; display:flex; gap:0.35rem; align-items:center"><input type="checkbox" id="alKwExact"> Exact only</label>
-            <button class="btn btn-secondary" id="alKwAdd">Add</button>
-          </div>
-          <div class="al-chips">${chips || '<span class="al-hint" style="margin:0">No keywords yet.</span>'}</div>
-        </div>`;
+      return card('Your keywords', `${draft.keywords.length} / ${opts.limits.max_keywords}`, `
+        <p>Words or short phrases. Abbreviations match their long form both ways (AFA ↔ automatic fire alarm), small gaps are fine ("persons are trapped"), one typo in a long word is fine, and "no persons trapped" or "false alarm" won't alert.</p>
+        <div class="al-row">
+          <input class="form-input" id="alKw" maxlength="60" placeholder="e.g. AFA, persons trapped, tilt tray, M5">
+          <label class="al-inline"><input type="checkbox" id="alKwExact"> Exact only</label>
+          <button class="btn btn-secondary" id="alKwAdd">Add</button>
+        </div>
+        <div class="al-chips">${chips || '<span style="color:var(--text-soft)">No keywords yet.</span>'}</div>`);
     }
 
+    function tgHint() {
+      const n = draft.talkgroups.size;
+      return n === 0 ? 'All talkgroups' : `${n} picked`;
+    }
     function talkgroupsCard() {
       const f = tgFilter.trim().toLowerCase();
       const byAgency = new Map();
@@ -224,62 +266,47 @@
             <span class="tgid">TG ${t.id}</span>
           </label>`).join('');
       }
-      const n = draft.talkgroups.size;
-      return `
-        <div class="al-card">
-          <h2><i class="fa-solid fa-tower-broadcast"></i> Talkgroups for your area</h2>
-          <p class="al-hint">Only receptions on these talkgroups can alert you. ${n === 0 ? '<b>None picked: every talkgroup counts.</b>' : `<b>${n} picked.</b>`}</p>
-          <div class="al-tg-tools">
-            <input class="al-input" id="alTgSearch" placeholder="Search name, short label or TGID" value="${esc(tgFilter)}" style="flex:1; min-width:220px">
+      return `<article class="card card-wide" id="alTgCard">
+        <div class="card-header"><div class="card-title">Talkgroups for your area</div><div class="card-tag" id="alTgTag">${tgHint()}</div></div>
+        <div class="card-body">
+          <p>Only receptions on the talkgroups you pick can alert you. Pick none to hear from all of them.</p>
+          <div class="al-row">
+            <input class="form-input" id="alTgSearch" placeholder="Search name, short label or TGID" value="${esc(tgFilter)}">
             <button class="btn btn-secondary" id="alTgClear">Clear selection</button>
           </div>
-          <div class="al-tg-list" id="alTgList">${html || '<div class="al-msg" style="padding:1.2rem">No talkgroups match.</div>'}</div>
-        </div>`;
-    }
-
-    function modeCard() {
-      const l = opts.limits;
-      return `
-        <div class="al-card">
-          <h2><i class="fa-solid fa-sliders"></i> When to alert</h2>
-          <div class="al-modes">
-            <label><input type="radio" name="alMode" value="any" ${draft.mode === 'any' ? 'checked' : ''}><span>Any mention<small>Push as soon as one reception matches.</small></span></label>
-            <label><input type="radio" name="alMode" value="sustained" ${draft.mode === 'sustained' ? 'checked' : ''}><span>Sustained activity<small>Only when that talkgroup has had ${l.sustained_min}+ receptions in ${l.sustained_window_min} minutes, i.e. a bigger job.</small></span></label>
-          </div>
-          <label class="al-row" style="margin-top:0.6rem; font-size:0.86rem; cursor:pointer"><input type="checkbox" id="alEnabled" ${draft.enabled ? 'checked' : ''}> Alerts on</label>
-          <p class="al-hint" style="margin-top:0.6rem">Matches on one talkgroup are grouped into one push. After that, the same keyword on the same talkgroup waits ${l.cooldown_min} min before it can alert you again; a different keyword can. At most ${l.max_per_min} pushes a minute.</p>
-        </div>`;
+          <div class="al-tg-list">${html || '<div class="al-msg" style="padding:1.2rem">No talkgroups match.</div>'}</div>
+        </div>
+      </article>`;
     }
 
     function previewCard() {
-      return `
-        <div class="al-card">
-          <h2><i class="fa-solid fa-flask"></i> Try a sentence</h2>
-          <p class="al-hint">Checks your <b>saved</b> settings against some text, without sending anything.</p>
-          <div class="al-row">
-            <input class="al-input" id="alPrevText" maxlength="500" placeholder="e.g. M V A on the Pacific Hwy, persons are trapped" style="flex:1; min-width:220px">
-            <button class="btn btn-secondary" id="alPrev">Check</button>
-          </div>
-          <div class="al-preview-out" id="alPrevOut"></div>
-        </div>`;
+      return card('Try a sentence', 'Saved settings', `
+        <p>Checks your saved settings against some text, without sending anything.</p>
+        <div class="al-row">
+          <input class="form-input" id="alPrevText" maxlength="500" placeholder="e.g. M V A on the Pacific Hwy, persons are trapped">
+          <button class="btn btn-secondary" id="alPrev">Check</button>
+        </div>
+        <div class="al-note" id="alPrevOut"></div>`, false);
+    }
+
+    function saveCard() {
+      return `<article class="card card-wide"><div class="card-body al-save">
+        <span class="al-status${dirty ? ' dirty' : ''}" id="alStatus">${dirty ? 'Unsaved changes' : ''}</span>
+        <button class="btn btn-danger" id="alDelete">Remove alerts</button>
+        <button class="btn btn-primary" id="alSave">Save changes</button>
+      </div></article>`;
     }
 
     function render() {
-      root.innerHTML =
-        credsCard() + modeCard() + presetsCard() + keywordsCard() + talkgroupsCard() + previewCard() + `
-        <div class="al-bar">
-          <span class="al-status" id="alStatus">${dirty ? 'Unsaved changes' : ''}</span>
-          <button class="btn btn-danger" id="alDelete">Remove alerts</button>
-          <button class="btn btn-primary" id="alSave">Save</button>
-        </div>`;
+      root.innerHTML = connectCard() + modeCard() + previewCard() + presetsCard() + keywordsCard() + talkgroupsCard() + saveCard();
       wire();
     }
 
     function renderTalkgroupsOnly() {
-      const card = document.getElementById('alTgList')?.closest('.al-card');
-      if (!card) return render();
+      const cardEl = document.getElementById('alTgCard');
+      if (!cardEl) return render();
       const pos = document.getElementById('alTgSearch')?.selectionStart;
-      card.outerHTML = talkgroupsCard();
+      cardEl.outerHTML = talkgroupsCard();
       wireTalkgroups();
       const s = document.getElementById('alTgSearch');
       if (s) { s.focus(); if (pos != null) s.setSelectionRange(pos, pos); }
@@ -294,9 +321,8 @@
         const id = Number(el.dataset.tg);
         if (el.checked) draft.talkgroups.add(id); else draft.talkgroups.delete(id);
         markDirty();
-        const hint = el.closest('.al-card').querySelector('.al-hint');
-        const n = draft.talkgroups.size;
-        if (hint) hint.innerHTML = `Only receptions on these talkgroups can alert you. ${n === 0 ? '<b>None picked: every talkgroup counts.</b>' : `<b>${n} picked.</b>`}`;
+        const tag = document.getElementById('alTgTag');
+        if (tag) tag.textContent = tgHint();
       }));
       document.querySelectorAll('[data-tgall]').forEach((el) => el.addEventListener('click', (ev) => {
         ev.preventDefault();
@@ -315,7 +341,7 @@
     function addKeyword() {
       const inp = document.getElementById('alKw');
       const exact = document.getElementById('alKwExact').checked;
-      const parts = inp.value.split(',').map((s) => s.trim()).filter(Boolean);
+      const parts = inp.value.split(',').map((x) => x.trim()).filter(Boolean);
       for (const kw of parts) {
         if (!draft.keywords.some((k) => k.keyword.toLowerCase() === kw.toLowerCase())) {
           draft.keywords.push({ keyword: kw, exact, also: [] });
@@ -341,8 +367,8 @@
         finally { b.disabled = false; }
       });
       document.getElementById('alPw')?.addEventListener('click', async () => {
-        if (!(await uiConfirm('Set a new ntfy password? The old one stops working, so you\'ll need to sign in again in the app.', { okText: 'New password' }))) return;
-        try { const r = await api('POST', '/api/alerts/me/password'); creds = { username: r.username, password: r.password }; render(); window.scrollTo(0, 0); }
+        if (!(await uiConfirm('Set a new ntfy password? The old one stops working, so you\'ll need to log in again in the app.', { okText: 'New password' }))) return;
+        try { const r = await api('POST', '/api/alerts/me/password'); creds = { password: r.password, problem: r.login_problem }; render(); window.scrollTo(0, 0); }
         catch (err) { await uiAlert(err.message); }
       });
       document.getElementById('alEnabled')?.addEventListener('change', (e) => { draft.enabled = e.target.checked; markDirty(); });
@@ -363,17 +389,16 @@
         if (!text) return;
         try {
           const r = await api('POST', '/api/alerts/me/preview', { text });
-          out.innerHTML = r.junk ? 'Ignored: looks like transcription filler.'
+          out.innerHTML = (r.junk ? 'Ignored: looks like transcription filler.'
             : r.cancelled ? 'No alert: the text cancels itself (e.g. "false alarm").'
             : r.matched.length ? `<b>Would alert:</b> ${esc(r.matched.join(', '))}`
-            : 'No match.';
-          out.innerHTML += `<br><span class="al-hint">Read as: ${esc(r.normalized)}</span>`;
+            : 'No match.') + `<br><span style="color:var(--text-soft)">Read as: ${esc(r.normalized)}</span>`;
         } catch (err) { out.textContent = err.message; }
       });
       document.getElementById('alSave')?.addEventListener('click', save);
       document.getElementById('alDelete')?.addEventListener('click', async () => {
         if (!(await uiConfirm('Remove your alerts? This deletes your ntfy login and all your settings.', { okText: 'Remove', danger: true }))) return;
-        try { await api('DELETE', '/api/alerts/me'); creds = null; await load(); }
+        try { await api('DELETE', '/api/alerts/me'); creds = null; dirty = false; await load(); }
         catch (err) { await uiAlert(err.message); }
       });
     }
@@ -400,19 +425,16 @@
     }
 
     function renderSetup() {
-      root.innerHTML = `
-        <div class="al-card" style="text-align:center; padding:2.2rem 1.4rem">
-          <h2 style="justify-content:center">Set up your alerts</h2>
-          <p class="al-hint">This creates your own ntfy login and a private topic only you can read. You'll pick keywords and talkgroups next.</p>
-          ${me.ntfy_configured ? '<button class="btn btn-primary" id="alSetup">Set up alerts</button>' : '<p class="al-warn">Alerts aren\'t configured on the server yet.</p>'}
-        </div>`;
+      root.innerHTML = card('Set up your alerts', 'Step 1', `
+        <p>This creates your own ntfy login and a private topic only you can read. You'll pick keywords and talkgroups next.</p>
+        ${me.ntfy_configured ? '<div class="al-actions"><button class="btn btn-primary" id="alSetup">Set up alerts</button></div>' : '<div class="al-note warn">Alerts aren\'t configured on the server yet.</div>'}`);
       document.getElementById('alSetup')?.addEventListener('click', async (e) => {
-        e.currentTarget.disabled = true;
+        const b = e.currentTarget; b.disabled = true;
         try {
           const r = await api('POST', '/api/alerts/me/setup');
-          creds = { username: r.ntfy.username, password: r.password };
+          creds = { password: r.password, problem: r.login_problem };
           me = r; draft = fromMe(me); render();
-        } catch (err) { await uiAlert(err.message); e.currentTarget.disabled = false; }
+        } catch (err) { await uiAlert(err.message); b.disabled = false; }
       });
     }
 
@@ -430,7 +452,6 @@
     }
 
     window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
-    // Wait for the Supabase session to be restored before the first call.
     setTimeout(load, 0);
   })();
   </script>
