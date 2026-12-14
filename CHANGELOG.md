@@ -45,6 +45,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 - **alerts:** the "Sign in" link on `/alerts` now returns to the page after
   login.
+- **alerts:** "Fleet account" now shows in the avatar menu for fleet owners,
+  coordinators and drivers (the menu reads `/api/check-editor`, which lacked
+  `in_fleet`).
 - **alerts:** "New password" always shows the new password once ntfy has
   changed it. Before, a failure in the follow-up topic grant returned an error
   after the old password was already gone, leaving the user locked out.

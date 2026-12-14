@@ -599,6 +599,23 @@ describe('GET /api/check-editor/:userId', () => {
     expect(body['has_access']).toBe(false);
     expect(body['is_team_member']).toBe(true);
   });
+
+  it('reports fleet membership for the avatar menu', async () => {
+    // roles, editor request, fleet membership
+    resultQueue = [{ rows: [] }, { rows: [], rowCount: 0 }, { rows: [{ '?column?': 1 }], rowCount: 1 }];
+    const app = makeApp();
+    const res = await app.request('/api/check-editor/u-fleet');
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body['in_fleet']).toBe(true);
+  });
+
+  it('in_fleet is false for a non-member', async () => {
+    resultQueue = [{ rows: [] }, { rows: [], rowCount: 0 }, { rows: [], rowCount: 0 }];
+    const app = makeApp();
+    const res = await app.request('/api/check-editor/u-none');
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body['in_fleet']).toBe(false);
+  });
 });
 
 describe('GET /api/check-admin/:userId', () => {

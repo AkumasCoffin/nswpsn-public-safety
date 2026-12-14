@@ -687,6 +687,16 @@ editorRouter.delete('/api/editor-requests/:id', requireRole(isOwner), async (c) 
 
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
+// Fleet accounts (migration 145): true for any fleet member, including owners
+// and joiners still waiting for staff approval. Drives the avatar menu's
+// "Fleet account" item. A missing table (migration not run yet) reads false.
+async function isInFleet(pool: NonNullable<Awaited<ReturnType<typeof getPool>>>, userId: string): Promise<boolean> {
+  return pool
+    .query("SELECT 1 FROM fleet_members WHERE user_id = $1 AND status <> 'rejected' LIMIT 1", [userId])
+    .then((r) => (r.rowCount ?? 0) > 0)
+    .catch(() => false);
+}
+
 // GET /api/check-editor/:userId  — public, returns role booleans only.
 // ---------------------------------------------------------------------------
 editorRouter.get('/api/check-editor/:userId', async (c) => {
@@ -734,6 +744,8 @@ editorRouter.get('/api/check-editor/:userId', async (c) => {
       can_feed_media: isOwner || isWireContributor || isWireManager,
       can_moderate_wire: isOwner || isStaff || isWireManager,
       has_request: hasRequest,
+      // The avatar menu (auth-common.js) reads this one, not check-admin.
+      in_fleet: await isInFleet(pool, userId),
       roles: rawRoles,
     });
   } catch (err) {
@@ -797,10 +809,7 @@ editorRouter.get('/api/check-admin/:userId', async (c) => {
     const canEditAgencyData = isOwner || isDataFeeder;
     // Fleet accounts (migration 145): shows the Fleet menu item to members,
     // including those still waiting for staff approval.
-    const inFleet = await pool
-      .query("SELECT 1 FROM fleet_members WHERE user_id = $1 AND status <> 'rejected' LIMIT 1", [userId])
-      .then((r) => (r.rowCount ?? 0) > 0)
-      .catch(() => false);
+    const inFleet = await isInFleet(pool, userId);
 
     return c.json({
       user_id: userId,
