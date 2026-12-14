@@ -264,15 +264,24 @@ alertsRouter.post('/api/alerts/me/password', userGate, async (c) => {
     if (!s) return c.json({ error: 'not set up' }, 404);
     const password = newPassword();
     await setNtfyPassword(s.ntfy_user, password);
-    // Re-grant too, in case the ntfy user was removed and recreated by hand.
-    await grantTopic(s.ntfy_user, s.topic);
+    // From here the old password is gone, so the new one must reach the user
+    // whatever happens next; a failure below is reported alongside it rather
+    // than as an error that would leave them locked out with nothing to use.
+    let problem: string | null = null;
+    try {
+      // Re-grant too, in case the ntfy user was removed and recreated by hand.
+      await grantTopic(s.ntfy_user, s.topic);
+    } catch (err) {
+      log.error({ err: (err as Error).message, userId, ntfyUser: s.ntfy_user }, 'alerts: re-grant after password reset failed');
+      problem = 'ntfy did not confirm access to your topic';
+    }
     const status = await checkLogin(s.ntfy_user, password, s.topic);
-    const problem = loginProblem(status);
+    problem = loginProblem(status) ?? problem;
     if (problem) log.warn({ userId, ntfyUser: s.ntfy_user, status }, 'alerts: reset login failed its check');
     return c.json({ username: s.ntfy_user, password, login_problem: problem });
   } catch (err) {
     log.error({ err: (err as Error).message, userId }, 'alerts: password reset failed');
-    return c.json({ error: 'password reset failed' }, 502);
+    return c.json({ error: 'could not set a new password; your current one still works' }, 502);
   }
 });
 

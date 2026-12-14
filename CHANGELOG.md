@@ -45,6 +45,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 - **alerts:** the "Sign in" link on `/alerts` now returns to the page after
   login.
+- **alerts:** "New password" always shows the new password once ntfy has
+  changed it. Before, a failure in the follow-up topic grant returned an error
+  after the old password was already gone, leaving the user locked out.
 
 ## [Unreleased] — Per-user transcript alerts
 

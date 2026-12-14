@@ -380,7 +380,13 @@
       });
       document.getElementById('alPw')?.addEventListener('click', async () => {
         if (!(await uiConfirm('Set a new ntfy password? The old one stops working, so you\'ll need to log in again in the app.', { okText: 'New password' }))) return;
-        try { const r = await api('POST', '/api/alerts/me/password'); creds = { password: r.password, problem: r.login_problem }; render(); window.scrollTo(0, 0); }
+        try {
+          const r = await api('POST', '/api/alerts/me/password');
+          if (!r || !r.password) throw new Error('The server didn\'t send the new password back. Try "New password" again, or let staff know.');
+          creds = { password: r.password, problem: r.login_problem };
+          render();
+          document.getElementById('alPw')?.closest('.card')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        }
         catch (err) { await uiAlert(err.message); }
       });
       document.getElementById('alEnabled')?.addEventListener('change', (e) => { draft.enabled = e.target.checked; markDirty(); });
