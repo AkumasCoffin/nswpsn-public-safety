@@ -308,6 +308,11 @@ Because the answer depends on the key, it comes with
 gets in (`aircraft:history` and `summaries:history` have endpoints of their
 own, so they do not), and the answer is narrowed to the feeds the key holds.
 
+`full=1` puts each record as the source gave it in `data`; add
+`fields=status,alertLevel,size` to keep only those keys of it. That is how to
+read one incident's every snapshot cheaply: an RFS record otherwise carries
+the whole fire perimeter each time.
+
 Page with `cursor` (the previous page's `next_cursor`); `offset` works too, up
 to 10,000. `total` is the number of matching records, or 0 when they could not
 be counted in time, and is not computed for a page fetched by cursor. A page

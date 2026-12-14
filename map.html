@@ -33,6 +33,7 @@
   <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
   <script src="livetraffic-vocab.js?v=3"></script>
   <script src="fire-vocab.js?v=4"></script>
+  <script src="fire-trail.js?v=1"></script>
   <script src="fleet-vocab.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js" integrity="sha384-948ahk4ZmxYVYOc+rxN1H2gM1EJ2Duhp7uHtZ4WSLkV4Vtx5MUqnV+l7u9B+jFv+" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
@@ -7978,9 +7979,9 @@ function initPagerHoursFromStorage() {
      *
      * The archive keeps a snapshot every time a record is re-fetched, so
      * the trail is already there — it is what the logs page timeline is
-     * built from. This reads the same rows and reports only the three
-     * fields worth watching move: how contained it is, what the public
-     * is being told, and how much is turned out to it.
+     * built from. Fires get FireTrail's full-history timeline (warning,
+     * status, type, size); ACT Ambulance reads the newest rows here and
+     * reports its status and units moving.
      *
      * Fetched once per record, on first hover, and cached on the item.
      * Hovering is the signal that someone wants the detail; fetching for
@@ -8035,6 +8036,22 @@ function initPagerHoursFromStorage() {
       if (seen === 'loading') return undefined;
       _changeTrails.set(key, 'loading');
       try {
+        // Fires: the full-history timeline shared with the logs page. It
+        // reads every snapshot (trimmed to four fields); the newest 50
+        // reached back only hours on a long fire, so a fire that went
+        // Emergency Warning -> Advice over days showed no changes at all.
+        if (source !== 'act_ambulance' && window.FireTrail) {
+          const fetchJson = async (url) => {
+            const r = await apiFetch(url);
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return (await r.json()).data;
+          };
+          const { snapshots } = await FireTrail.load(fetchJson, PROXY_BASE, source, sourceId);
+          const entries = FireTrail.build(snapshots);
+          entries.kind = 'fire';
+          _changeTrails.set(key, entries);
+          return entries;
+        }
         const url = `${PROXY_BASE}/api/v1/history?source=${encodeURIComponent(source)}`
           + `&source_id=${encodeURIComponent(sourceId)}&limit=50&order=desc&full=1&unique=0`;
         const res = await apiFetch(url);
@@ -8106,6 +8123,15 @@ function initPagerHoursFromStorage() {
     function renderFireChanges(changes, opts) {
       if (!changes || !changes.length) return '';
       const o = opts || {};
+      if (changes.kind === 'fire') {
+        // A timeline of what each change made the fire, newest first.
+        const body = FireTrail.render(changes, { limit: o.limit || 5, small: !!o.small, sourceType: o.sourceType });
+        if (!body) return '';
+        return '<div style="border-top:1px solid rgba(148,163,184,0.2); padding-top:8px; margin-top:4px; margin-bottom:10px;">'
+          + '<div style="color:#38bdf8; font-weight:600; font-size:9px; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:6px;">'
+          + '<i class="fa-solid fa-clock-rotate-left" style="margin-right:4px;"></i>Changes</div>'
+          + body + '</div>';
+      }
       const small = !!o.small;
       const colorFor = o.colorFor || (() => '#e2e8f0');
       const recent = changes.slice(-4);
@@ -8270,6 +8296,7 @@ function initPagerHoursFromStorage() {
       // hover has fetched it; see loadChangeTrail().
       html += renderFireChanges(getChangeTrail(item.source, item.sourceId), {
         colorFor: fireTrailColor(data['TYPE']),
+        sourceType: data['TYPE'],
       });
 
       // Timing section - compact footer
@@ -8522,6 +8549,8 @@ function initPagerHoursFromStorage() {
           if (host && host.isConnected && changes && changes.length) {
             host.innerHTML = renderFireChanges(changes, {
               small: true,
+              limit: 8,
+              sourceType: data['TYPE'],
               colorFor: typeof fireTrailColor === 'function' ? fireTrailColor(data['TYPE']) : undefined,
             });
           }
