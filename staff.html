@@ -375,9 +375,27 @@
     .al-ta { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
     .al-actions { display: flex; gap: 0.5rem; justify-content: flex-end; align-items: center; margin: 0.6rem 0 1.4rem; }
     .al-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; font-size: 0.8rem; color: var(--text-soft); }
-    .al-preset { display: grid; grid-template-columns: 9rem 12rem 1fr 4rem auto auto; gap: 0.4rem; align-items: start; margin-bottom: 0.45rem; }
+    .al-preset { display: grid; grid-template-columns: 9rem 12rem 1fr auto; gap: 0.4rem; align-items: start; margin-bottom: 0.45rem; }
     .al-preset textarea { min-height: 2.4rem; }
-    @media (max-width: 900px) { .al-preset, .al-two { grid-template-columns: 1fr; } }
+    .al-preset-ctl { display: flex; gap: 0.4rem; align-items: center; }
+    .al-preset-ctl .al-in { width: 4rem; }
+    .al-preset-ctl label { display: inline-flex; gap: 0.3rem; align-items: center; margin: 0; white-space: nowrap; }
+    .al-num { width: 3.8rem; display: inline-block; padding: 0.2rem 0.4rem; margin: 0 0.2rem; background: var(--bg-elevated-soft, rgba(255,255,255,0.04)); border: 1px solid var(--border-subtle); border-radius: 6px; color: var(--text-main); font: inherit; font-size: 0.8rem; text-align: center; }
+    .al-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin-bottom: 0.4rem; }
+    .al-scroll .nd-table { min-width: 640px; }
+    .al-sub { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-soft); margin: 0.9rem 0 0.35rem; }
+    .al-actbtns { white-space: nowrap; text-align: right; }
+    .al-actbtns .btn + .btn { margin-left: 0.3rem; }
+    .al-pill { display: inline-block; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; border: 1px solid; }
+    .al-pill.approved { color: #86efac; border-color: rgba(34,197,94,0.5); background: rgba(34,197,94,0.12); }
+    .al-pill.pending { color: #fde68a; border-color: rgba(234,179,8,0.5); background: rgba(234,179,8,0.12); }
+    .al-pill.suspended { color: #fca5a5; border-color: rgba(239,68,68,0.5); background: rgba(239,68,68,0.12); }
+    @media (max-width: 900px) {
+      .al-two { grid-template-columns: 1fr; }
+      .al-preset { grid-template-columns: 1fr 1fr; padding-bottom: 0.7rem; margin-bottom: 0.7rem; border-bottom: 1px solid var(--border-subtle); }
+      .al-preset > div:not(.al-preset-ctl), .al-preset-ctl { grid-column: 1 / -1; }
+      .al-preset-ctl { justify-content: flex-end; }
+    }
     .dev-section-h {
       display: flex;
       align-items: center;
@@ -3792,6 +3810,10 @@
           <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="alLoad()"><i class="fas fa-sync-alt"></i> Refresh</button>
         </div>
 
+        <h3 class="dev-section-h">Fleet accounts</h3>
+        <p class="al-help">Tow companies apply at /fleet-account and invite their coordinators and drivers. Nothing works until you approve the fleet, and each person who joins waits for your approval too.</p>
+        <div id="al-fleets"><div class="loading"><i class="fas fa-spinner"></i></div></div>
+
         <h3 class="dev-section-h">Subscribers</h3>
         <div id="al-subs"><div class="loading"><i class="fas fa-spinner"></i></div></div>
 
@@ -3809,11 +3831,13 @@
         </div>
 
         <h3 class="dev-section-h">Don't alert when</h3>
-        <p class="al-help">A hit preceded within <input id="al-window" type="number" min="0" max="6" style="width:3.2rem"> words by a negator does not count ("no persons trapped"). A cancel phrase anywhere in a transcript cancels all of its hits.</p>
+        <p class="al-help">A hit preceded within <input id="al-window" class="al-num" type="number" min="0" max="6"> words by a negator does not count ("no persons trapped"). A cancel phrase anywhere in a transcript cancels all of its hits.</p>
         <div class="al-two">
           <label>Negators (comma separated)<textarea id="al-negators" class="al-ta" rows="4" spellcheck="false"></textarea></label>
           <label>Cancel phrases (one per line)<textarea id="al-cancel" class="al-ta" rows="4" spellcheck="false"></textarea></label>
         </div>
+        <h3 class="dev-section-h">Spike + keyword mode</h3>
+        <p class="al-help">A spike-mode match alerts only while its talkgroup has at least <input id="al-spike-min" class="al-num" type="number" min="1" max="50" placeholder="4"> receptions in the last 5 minutes and at least <input id="al-spike-ratio" class="al-num" type="number" min="1" max="20" step="0.5" placeholder="3"> times its usual rate over the past hour. Blank uses the server default (<span id="al-spike-def"></span>).</p>
         <div class="al-actions"><button class="btn btn-primary btn-sm" onclick="alSaveSettings()">Save</button></div>
 
         <h3 class="dev-section-h">Try a sentence against all presets</h3>
@@ -17224,11 +17248,16 @@
       document.getElementById('al-state').textContent =
         `${alData.ntfy_configured ? 'ntfy connected' : 'ntfy NOT configured'} · ${alData.live ? 'loop on' : 'loop off (TRANSCRIPT_ALERTS_ENABLED)'}`;
       alRenderSubs();
+      alLoadFleets();
       document.getElementById('al-vocab').value = (alData.vocab || []).map((g) => g.join(', ')).join('\n');
       alRenderPresets(alData.presets || []);
       const st = alData.settings || { negators: [], negation_window: 3, cancel_phrases: [] };
       document.getElementById('al-negators').value = (st.negators || []).join(', ');
       document.getElementById('al-window').value = st.negation_window ?? 3;
+      document.getElementById('al-spike-min').value = st.spike_min ?? '';
+      document.getElementById('al-spike-ratio').value = st.spike_ratio ?? '';
+      const sd = alData.spike_defaults || {};
+      document.getElementById('al-spike-def').textContent = `${sd.min ?? 4} receptions, ${sd.ratio ?? 3}×`;
       document.getElementById('al-cancel').value = (st.cancel_phrases || []).join('\n');
     }
     function alRenderSubs() {
@@ -17238,7 +17267,7 @@
         return;
       }
       const when = (t) => t ? new Date(t).toLocaleString('en-AU') : '—';
-      document.getElementById('al-subs').innerHTML = `<table class="nd-table"><thead><tr>
+      document.getElementById('al-subs').innerHTML = `<div class="al-scroll"><table class="nd-table"><thead><tr>
           <th>User</th><th>On</th><th>Mode</th><th>Presets</th><th>Keywords</th><th>Talkgroups</th><th>Last push</th><th></th>
         </tr></thead><tbody>${rows.map((r) => `<tr>
           <td>${escapeHtml(r.display_name || r.user_id)}</td>
@@ -17248,8 +17277,8 @@
           <td>${r.keywords}</td>
           <td>${r.talkgroups || 'all'}</td>
           <td>${escapeHtml(when(r.last_sent_at))}</td>
-          <td><button class="btn btn-secondary btn-sm" onclick="alRevoke('${escapeHtml(r.user_id)}')">Revoke</button></td>
-        </tr>`).join('')}</tbody></table>`;
+          <td class="al-actbtns"><button class="btn btn-secondary btn-sm" onclick="alRevoke('${escapeHtml(r.user_id)}')">Revoke</button></td>
+        </tr>`).join('')}</tbody></table></div>`;
     }
     function alPresetRow(p) {
       return `<div class="al-preset">
@@ -17259,9 +17288,11 @@
           <input class="al-in" data-f="description" placeholder="Description" value="${escapeHtml(p.description || '')}" style="margin-bottom:0.3rem">
           <textarea class="al-ta" data-f="phrases" placeholder="phrases, comma separated">${escapeHtml((p.phrases || []).join(', '))}</textarea>
         </div>
-        <input class="al-in" data-f="sort" type="number" value="${Number(p.sort) || 0}" title="Order">
-        <label class="al-help" style="margin:0.4rem 0 0"><input type="checkbox" data-f="enabled" ${p.enabled !== false ? 'checked' : ''}> On</label>
-        <button class="btn btn-secondary btn-sm" onclick="this.closest('.al-preset').remove()" title="Remove"><i class="fas fa-trash"></i></button>
+        <div class="al-preset-ctl">
+          <input class="al-in" data-f="sort" type="number" value="${Number(p.sort) || 0}" title="Order" aria-label="Order">
+          <label class="al-help"><input type="checkbox" data-f="enabled" ${p.enabled !== false ? 'checked' : ''}> On</label>
+          <button class="btn btn-secondary btn-sm" onclick="this.closest('.al-preset').remove()" title="Remove" aria-label="Remove preset"><i class="fas fa-trash"></i></button>
+        </div>
       </div>`;
     }
     function alRenderPresets(list) {
@@ -17300,6 +17331,10 @@
         negation_window: Number(document.getElementById('al-window').value) || 0,
         cancel_phrases: alSplit(document.getElementById('al-cancel').value, '\n'),
       };
+      const spikeMin = document.getElementById('al-spike-min').value.trim();
+      const spikeRatio = document.getElementById('al-spike-ratio').value.trim();
+      if (spikeMin) body.spike_min = Math.round(Number(spikeMin));
+      if (spikeRatio) body.spike_ratio = Number(spikeRatio);
       try { await alApi('PUT', '/api/alerts/admin/settings', body); showToast('Saved'); }
       catch (e) { showToast(e.message, 'error'); }
     }
@@ -17314,6 +17349,41 @@
           + `<br>Read as: <code>${escapeHtml(r.normalized)}</code>`;
       } catch (e) { out.textContent = e.message; }
     }
+    async function alLoadFleets() {
+      const el = document.getElementById('al-fleets');
+      let d;
+      try { d = await alApi('GET', '/api/fleets/admin'); }
+      catch (e) { el.innerHTML = `<div class="al-help">${escapeHtml(e.message)}</div>`; return; }
+      const when = (t) => t ? new Date(t).toLocaleString('en-AU') : '—';
+      const role = (m) => [m.is_coordinator && 'Coordinator', m.is_driver && 'Driver'].filter(Boolean).join(', ');
+      const btn = (label, cls, call) => `<button class="btn ${cls} btn-sm" onclick="${call}">${label}</button>`;
+      const pending = (d.pending_members || []).map((m) => `<tr>
+          <td>${escapeHtml(m.display_name || m.user_id)}</td><td>${escapeHtml(m.fleet_name)}</td><td>${escapeHtml(role(m))}</td>
+          <td>${escapeHtml(m.invited_by_name || '—')}</td><td>${when(m.created_at)}</td>
+          <td class="al-actbtns">${btn('Approve', 'btn-primary', `alFleetMember(${m.fleet_id}, '${escapeHtml(m.user_id)}', true)`)} ${btn('Reject', 'btn-secondary', `alFleetMember(${m.fleet_id}, '${escapeHtml(m.user_id)}', false)`)}</td></tr>`).join('');
+      const fleets = (d.fleets || []).map((f) => {
+        const acts = f.status === 'pending'
+          ? btn('Approve', 'btn-primary', `alFleetDecide(${f.id}, 'approved')`) + ' ' + btn('Reject', 'btn-secondary', `alFleetDecide(${f.id}, 'rejected')`)
+          : f.status === 'approved' ? btn('Suspend', 'btn-secondary', `alFleetDecide(${f.id}, 'suspended')`)
+          : btn('Restore', 'btn-secondary', `alFleetDecide(${f.id}, 'approved')`);
+        return `<tr><td>${escapeHtml(f.name)}</td><td>${escapeHtml(f.owner_name || f.owner_user_id)}</td><td><span class="al-pill ${escapeHtml(f.status)}">${escapeHtml(f.status)}</span></td>
+          <td>${f.members}</td><td>${f.jobs_7d}</td><td>${when(f.created_at)}</td><td class="al-actbtns">${acts}</td></tr>`;
+      }).join('');
+      el.innerHTML = (pending ? `<div class="al-sub">Waiting to join (${(d.pending_members || []).length})</div><div class="al-scroll"><table class="nd-table"><thead><tr><th>User</th><th>Fleet</th><th>Role</th><th>Invited by</th><th>Joined</th><th></th></tr></thead><tbody>${pending}</tbody></table></div>` : '')
+        + `<div class="al-sub">Fleets</div>`
+        + (fleets ? `<div class="al-scroll"><table class="nd-table"><thead><tr><th>Fleet</th><th>Owner</th><th>Status</th><th>Members</th><th>Jobs 7d</th><th>Applied</th><th></th></tr></thead><tbody>${fleets}</tbody></table></div>`
+          : '<div class="al-help">No fleets yet.</div>');
+    }
+    async function alFleetDecide(id, status) {
+      if (status !== 'approved' && !(await uiConfirm(status === 'rejected' ? 'Reject this fleet application?' : 'Suspend this fleet? Its presets stop creating jobs until you restore it.', { okText: status === 'rejected' ? 'Reject' : 'Suspend', danger: true }))) return;
+      try { await alApi('POST', `/api/fleets/admin/${id}/decision`, { status }); showToast('Saved'); alLoadFleets(); }
+      catch (e) { showToast(e.message, 'error'); }
+    }
+    async function alFleetMember(id, userId, approve) {
+      try { await alApi('POST', `/api/fleets/admin/${id}/members/${encodeURIComponent(userId)}/decision`, { approve }); showToast(approve ? 'Approved' : 'Rejected'); alLoadFleets(); }
+      catch (e) { showToast(e.message, 'error'); }
+    }
+
     async function alRevoke(userId) {
       const ok = await uiConfirm('Revoke this user\'s alerts? Their ntfy login and settings are deleted. Remove the Alerts role too, or they can set it up again.', { okText: 'Revoke', danger: true });
       if (!ok) return;

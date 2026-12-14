@@ -1,5 +1,5 @@
 /**
- * The transcript alert loop: baseline on start, talkgroup filter, sustained
+ * The transcript alert loop: baseline on start, talkgroup filter, spike
  * mode, per-talkgroup cooldown, per-minute cap and the role gate.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -7,8 +7,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const rdioQuery = vi.fn();
 const fetchMock = vi.fn(async (_url: string, _init?: unknown) => ({ ok: true, status: 200, text: async () => '' }));
 const hasRoleMock = vi.fn(async (_u: string, _r: readonly string[]) => true);
+const createJobMock = vi.fn(async (_n: unknown) => 1);
+const sweepMock = vi.fn(async () => undefined);
 const cfg = {
   subscribers: [] as unknown[],
+  fleetPresets: [] as unknown[],
   vocab: [['mva', 'motor vehicle accident']],
   presets: [
     { key: 'crash', label: 'Crash / MVA', description: '', phrases: ['mva'], sort: 0, enabled: true },
@@ -37,6 +40,10 @@ vi.mock('../../../../src/services/alerts/store.js', () => ({
   loadAlertConfig: vi.fn(async () => ({ ...cfg })),
   markSent: vi.fn(async () => undefined),
 }));
+vi.mock('../../../../src/services/alerts/fleets.js', () => ({
+  createJob: createJobMock,
+  sweepExpiredJobs: sweepMock,
+}));
 vi.mock('../../../../src/config.js', () => ({
   config: {
     NTFY_BASE_URL: 'https://ntfy.example',
@@ -44,8 +51,11 @@ vi.mock('../../../../src/config.js', () => ({
     RDIO_CALL_URL_BASE: 'https://rdio.example/?call=',
     SUMMARY_TZ: 'Australia/Sydney',
     ALERTS_WINDOW_MIN: 10,
-    ALERTS_SUSTAINED_MIN: 3,
-    ALERTS_SUSTAINED_WINDOW_MIN: 5,
+    ALERTS_SPIKE_MIN: 3,
+    ALERTS_SPIKE_WINDOW_MIN: 5,
+    ALERTS_SPIKE_RATIO: 3,
+    ALERTS_SPIKE_BASELINE_MIN: 60,
+    ALERTS_SPIKE_WARMUP_MIN: 30,
     ALERTS_COOLDOWN_MIN: 2,
     ALERTS_MAX_PER_MIN: 2,
     ALERTS_MAX_PER_TICK: 100,
@@ -86,6 +96,74 @@ beforeEach(() => {
   hasRoleMock.mockReset();
   hasRoleMock.mockResolvedValue(true);
   cfg.subscribers = [sub()];
+  cfg.fleetPresets = [];
+  createJobMock.mockClear();
+  sweepMock.mockClear();
+});
+
+describe('spike detection', () => {
+  const P = { windowMin: 5, min: 3, ratio: 3, baselineMin: 60, warmupMin: 30 };
+  const now = 1_800_000_000;
+  const rx = (id: number, tg: number, minsAgo: number) => ({ id, system: 1, talkgroup: tg, ts: now - minsAgo * 60, transcript: 'x' });
+
+  it('a usually quiet talkgroup spikes on the floor alone', () => {
+    mod._setObservedSinceForTests(now - 3 * 3600);
+    mod.recordReceptions([rx(1, 100, 1), rx(2, 100, 2), rx(3, 100, 3)], now, P);
+    expect(mod.spikingTalkgroups(now, P).has(100)).toBe(true);
+  });
+
+  it('a busy talkgroup needs three times its usual rate', () => {
+    mod._setObservedSinceForTests(now - 3 * 3600);
+    // Usual: 2 receptions every 5 minutes over the hour before (24 in 60 min).
+    const base = Array.from({ length: 24 }, (_, i) => rx(100 + i, 200, 6 + i * 2.4));
+    mod.recordReceptions(base, now, P);
+    mod.recordReceptions([rx(1, 200, 1), rx(2, 200, 2), rx(3, 200, 3), rx(4, 200, 4)], now, P);
+    expect(mod.spikingTalkgroups(now, P).has(200)).toBe(false); // 4 < 3 x 2
+    mod.recordReceptions([rx(5, 200, 1), rx(6, 200, 2)], now, P);
+    expect(mod.spikingTalkgroups(now, P).has(200)).toBe(true); // 6 >= 6
+  });
+
+  it('only applies the floor while warming up after a restart', () => {
+    mod._setObservedSinceForTests(now - 15 * 60);
+    const base = Array.from({ length: 20 }, (_, i) => rx(100 + i, 300, 6 + i * 0.2));
+    mod.recordReceptions(base, now, P);
+    mod.recordReceptions([rx(1, 300, 1), rx(2, 300, 2), rx(3, 300, 3)], now, P);
+    expect(mod.spikingTalkgroups(now, P).has(300)).toBe(true);
+  });
+});
+
+describe('fleet presets in the loop', () => {
+  const fleetPreset = (over: Record<string, unknown> = {}) => ({
+    id: 7, fleet_id: 3, name: 'North shore', mode: 'any', presets: ['crash'], keywords: [], talkgroups: [100], ...over,
+  });
+
+  it('turns a fleet preset match into a job, not a push, without a role check', async () => {
+    cfg.subscribers = [];
+    cfg.fleetPresets = [fleetPreset()];
+    hasRoleMock.mockResolvedValue(false);
+    await tick([]);
+    await tick([row(5, 100, 'MVA Pacific Hwy'), row(6, 200, 'mva elsewhere')]);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(createJobMock).toHaveBeenCalledTimes(1);
+    const n = createJobMock.mock.calls[0]![0] as Record<string, unknown>;
+    expect(n).toMatchObject({ fleetId: 3, presetId: 7, presetName: 'North shore', talkgroup: 100, labels: ['Crash / MVA'] });
+    expect((n['receptions'] as unknown[]).length).toBe(1);
+  });
+
+  it('applies the cooldown to fleet jobs too', async () => {
+    cfg.subscribers = [];
+    cfg.fleetPresets = [fleetPreset()];
+    await tick([]);
+    await tick([row(5, 100, 'mva')]);
+    await tick([row(5, 100, 'mva'), row(6, 100, 'another mva')]);
+    expect(createJobMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('sweeps expired jobs every tick', async () => {
+    await tick([]);
+    await tick([]);
+    expect(sweepMock).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('transcript alerts loop', () => {
@@ -123,8 +201,8 @@ describe('transcript alerts loop', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('sustained mode waits for enough receptions on the talkgroup', async () => {
-    cfg.subscribers = [sub({ mode: 'sustained' })];
+  it('spike mode (before the baseline is learnt) waits for the floor of receptions', async () => {
+    cfg.subscribers = [sub({ mode: 'spike' })];
     await tick([]);
     await tick([row(5, 100, 'mva')]);
     expect(fetchMock).not.toHaveBeenCalled();

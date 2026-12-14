@@ -1,7 +1,9 @@
 /**
  * Per-user transcript keyword alerts (services/alerts/*).
  *
- * Subscriber routes, role alerts:ntfy (or owner):
+ * Subscriber routes, role alerts:ntfy (or owner), or an active member of an
+ * approved fleet. Fleet members without the role only get the ntfy login
+ * (their fleet jobs arrive on it); personal keywords need the role:
  *   GET    /api/alerts/me           — their setup, keywords, presets, talkgroups
  *   GET    /api/alerts/options      — presets, abbreviation groups, talkgroups, limits
  *   POST   /api/alerts/me/setup     — create their ntfy login + topic; password shown once
@@ -24,6 +26,7 @@ import { z } from 'zod';
 import { config } from '../config.js';
 import { log } from '../lib/log.js';
 import { canManageUsers, canUseAlerts, requireRole } from '../services/auth/roles.js';
+import { isActiveFleetMember } from '../services/alerts/fleets.js';
 import { talkgroupCatalog } from '../services/talkgroupCatalog.js';
 import {
   compileSettings,
@@ -63,7 +66,11 @@ import {
 
 export const alertsRouter = new Hono();
 
-const userGate = requireRole(canUseAlerts);
+/** Personal alerts need the role; fleet members may still set up ntfy. */
+async function canUseAlertsOrFleet(userId: string): Promise<boolean> {
+  return (await canUseAlerts(userId)) || (await isActiveFleetMember(userId).catch(() => false));
+}
+const userGate = requireRole(canUseAlertsOrFleet);
 const staffGate = requireRole(canManageUsers);
 
 // ---------------------------------------------------------------------------
@@ -122,7 +129,7 @@ export function cleanKeywords(input: KeywordInput[], max: number): { error: stri
 
 const updateSchema = z.object({
   enabled: z.boolean(),
-  mode: z.enum(['any', 'sustained']),
+  mode: z.enum(['any', 'spike']),
   presets: z.array(z.string().max(64)).max(100),
   talkgroups: z.array(z.number().int().min(1).max(2_147_483_647)).max(1000),
   keywords: z
@@ -137,7 +144,7 @@ interface TalkgroupOption {
   agency: string;
 }
 
-async function talkgroupOptions(): Promise<TalkgroupOption[]> {
+export async function talkgroupOptions(): Promise<TalkgroupOption[]> {
   const cat = await talkgroupCatalog();
   const ids = new Set<number>([...cat.configuredTalkgroups, ...cat.labels.keys()]);
   const out: TalkgroupOption[] = [];
@@ -160,13 +167,15 @@ function vocabFor(cfg: AlertConfig): Vocab {
 }
 
 async function subscriberView(userId: string): Promise<Record<string, unknown>> {
-  const [s, cfg] = await Promise.all([getSubscriber(userId), loadAlertConfig()]);
+  const [s, cfg, personal] = await Promise.all([getSubscriber(userId), loadAlertConfig(), canUseAlerts(userId)]);
   const vocab = vocabFor(cfg);
   if (!s) {
-    return { subscribed: false, ntfy_configured: isNtfyConfigured(), live: config.TRANSCRIPT_ALERTS_ENABLED };
+    return { subscribed: false, personal, ntfy_configured: isNtfyConfigured(), live: config.TRANSCRIPT_ALERTS_ENABLED };
   }
   return {
     subscribed: true,
+    // false: a fleet member without the alerts role; only fleet jobs come through.
+    personal,
     ntfy_configured: isNtfyConfigured(),
     live: config.TRANSCRIPT_ALERTS_ENABLED,
     ntfy: { server: ntfyPublicUrl(), username: s.ntfy_user, topic: s.topic },
@@ -206,8 +215,10 @@ alertsRouter.get('/api/alerts/options', userGate, async (c) => {
         max_keywords: config.ALERTS_MAX_KEYWORDS,
         cooldown_min: config.ALERTS_COOLDOWN_MIN,
         max_per_min: config.ALERTS_MAX_PER_MIN,
-        sustained_min: config.ALERTS_SUSTAINED_MIN,
-        sustained_window_min: config.ALERTS_SUSTAINED_WINDOW_MIN,
+        spike_min: cfg.settings?.spike_min ?? config.ALERTS_SPIKE_MIN,
+        spike_ratio: cfg.settings?.spike_ratio ?? config.ALERTS_SPIKE_RATIO,
+        spike_window_min: config.ALERTS_SPIKE_WINDOW_MIN,
+        spike_baseline_min: config.ALERTS_SPIKE_BASELINE_MIN,
       },
     });
   } catch (err) {
@@ -267,6 +278,7 @@ alertsRouter.post('/api/alerts/me/password', userGate, async (c) => {
 
 alertsRouter.put('/api/alerts/me', userGate, async (c) => {
   const userId = c.get('userId') as string;
+  if (!(await canUseAlerts(userId))) return c.json({ error: 'personal alerts need the alerts role' }, 403);
   const parsed = updateSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'invalid body', issues: parsed.error.issues }, 400);
   try {
@@ -378,6 +390,7 @@ alertsRouter.get('/api/alerts/admin', staffGate, async (c) => {
       vocab: cfg.vocab,
       presets: cfg.presets,
       settings: cfg.settings,
+      spike_defaults: { ratio: config.ALERTS_SPIKE_RATIO, min: config.ALERTS_SPIKE_MIN },
       subscribers: await listSubscribersForStaff(),
       ntfy_configured: isNtfyConfigured(),
       live: config.TRANSCRIPT_ALERTS_ENABLED,
@@ -445,6 +458,8 @@ const settingsSchema = z.object({
   negators: z.array(termSchema).max(100),
   negation_window: z.number().int().min(0).max(6),
   cancel_phrases: z.array(termSchema).max(100),
+  spike_ratio: z.number().min(1).max(20).optional(),
+  spike_min: z.number().int().min(1).max(50).optional(),
 });
 
 alertsRouter.put('/api/alerts/admin/settings', staffGate, async (c) => {

@@ -260,7 +260,8 @@ Staff (owner, staff) curate the shared lists on the staff page's Alerts tab.
 
 **ntfy.** Self-hosted, with `auth-default-access: deny-all`. `NTFY_TOKEN` must
 belong to an ntfy user with the **admin** role: the backend uses it to create a
-regular ntfy user per subscriber (`PUT /v1/users`), grant that user read-only
+regular ntfy user per subscriber (`POST /v1/users`, add-only, so a name clash
+can never re-password someone else's login), grant that user read-only
 access to one random topic (`POST /v1/users/access`), and publish. Needs ntfy
 2.11 or later (production runs 2.24). The subscriber's password is shown once
 and never stored; "New password" sets another. Removing alerts deletes the ntfy
@@ -287,9 +288,16 @@ burst notifier ran; nothing is searched in SQL. Per subscriber:
 
 - only their talkgroups count (TGIDs, from the node talkgroup catalog;
   encrypted ones are not offered); none picked means all;
-- mode `any` pushes on the first match; `sustained` waits until the talkgroup
-  has had `ALERTS_SUSTAINED_MIN` (4) receptions in
-  `ALERTS_SUSTAINED_WINDOW_MIN` (5) minutes;
+- mode `any` pushes on the first match; `spike` only while the talkgroup is
+  busier than usual: at least `ALERTS_SPIKE_MIN` (4) receptions in the last
+  `ALERTS_SPIKE_WINDOW_MIN` (5) minutes and at least `ALERTS_SPIKE_RATIO` (3)
+  times its usual rate for that window. The usual rate is learnt in memory from
+  the receptions the loop already reads, over `ALERTS_SPIKE_BASELINE_MIN` (60)
+  minutes, so it costs no extra query; for the first
+  `ALERTS_SPIKE_WARMUP_MIN` (30) minutes after a restart only the floor applies.
+  Staff can override the floor and ratio on the Alerts tab. (`spike` replaced an
+  earlier `sustained` mode, a flat N-receptions rule that false-triggered on
+  busy talkgroups; migration 145 moved its users across);
 - matches on one talkgroup are batched into one push. The cooldown is per
   talkgroup and per keyword: a keyword that pushed on a talkgroup waits
   `ALERTS_COOLDOWN_MIN` (2) minutes there for that user, and its matches in the
@@ -306,7 +314,7 @@ abbreviations and presets (crash, persons trapped, vehicle fire, rollover,
 heavy vehicle, tow requested, road closed, breakdown, pedestrian, structure
 fire, AFA) into empty tables only.
 
-Alerts are awareness, not dispatch, and the page says so.
+Personal alerts are awareness, not dispatch, and the page says so.
 
 Limits worth knowing:
 
@@ -317,6 +325,52 @@ Limits worth knowing:
   node talkgroup catalog uses;
 - changing what someone alerts on starts them fresh: matches already in the
   window are not replayed.
+
+### Fleet accounts
+
+For tow companies. Page `/fleet-account` (`fleet-account.html`), linked from the
+avatar dropdown for fleet members as "Fleet account". Not the Wire's fleet
+vehicles (`api/fleet.ts`, `wire?tab=fleet`), which are unrelated. Code:
+`src/services/alerts/fleets.ts` (store and job logic), `src/api/fleetAccounts.ts`
+(routes), migration 145.
+
+- **Joining.** Any signed-in user can apply for a fleet; staff approve it on the
+  Alerts tab. The owner then makes single-use invite links (7 days, only a hash
+  stored) for coordinators and drivers; whoever redeems one waits for staff
+  approval too. A person can be in several fleets. A driver is a normal account:
+  joining needs no role, and an active member can set up the same personal ntfy
+  login as `/alerts` without `alerts:ntfy` (personal keywords still need the
+  role). Fleet jobs go to each person's own topic, so a driver without ntfy set
+  up is never offered a job; the page tells them, and owners see a "No ntfy"
+  flag.
+- **Fleet presets.** One per area: name, staff presets, keywords, talkgroups,
+  mode, and the drivers assigned to it. Owner and coordinators edit them. They
+  are matched by the same loop as personal alerts, as pseudo-subscribers keyed
+  `fleet:<presetId>`, so they share the start-up baseline, the per talkgroup and
+  keyword cooldown and the per-minute cap. A match creates a job instead of a
+  push.
+- **Routing.** With a coordinator on duty the job waits for one to assign it
+  (`awaiting_fc`). The assigned driver gets Accept / Decline; a decline or no
+  answer hands it back to the coordinators. With no coordinator on duty, every
+  on-duty driver on the preset gets it and the first to accept takes it (row
+  lock, so two accepts can't both win); the others get "taken". If a coordinator
+  doesn't assign in time, it goes to the preset's on-duty drivers. Nobody taking
+  it marks it missed and tells the owner and on-duty coordinators. The timeout is
+  per fleet (`job_timeout_min`, default 5). Accepting marks the driver busy until
+  they mark the job done.
+- **Accept / Decline from the notification.** ntfy `http` action buttons POST to
+  `/api/fleet-jobs/respond?t=<token>&a=accept|decline`, which is public (in
+  `PUBLIC_ENDPOINT_PREFIXES`): the single-use token per offer is the credential,
+  and only its hash is stored. The same actions are on the page. On use it also
+  re-checks that the person is still an active driver of an approved fleet;
+  removing a driver or their driver role withdraws their open offers, and
+  suspending a fleet cancels its open jobs.
+- Timeouts are swept every loop tick, so they only run while
+  `TRANSCRIPT_ALERTS_ENABLED=true`.
+
+Tables: `fleets`, `fleet_members`, `fleet_invites`, `fleet_presets`,
+`fleet_preset_drivers`, `fleet_jobs`, `fleet_job_offers`, `fleet_job_events`.
+Tracking drivers' positions is not built.
 
 ## The plugin side
 

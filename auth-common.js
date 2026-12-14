@@ -1913,6 +1913,12 @@ async function checkAuthState() {
         buttons += menuItem('alerts', 'fa-bell', 'Alerts', '#facc15');
       }
 
+      // Fleet accounts (tow companies, coordinators, drivers). Not the Wire's
+      // fleet vehicles, which live on wire?tab=fleet.
+      if (roleData.in_fleet) {
+        buttons += menuItem('fleet-account', 'fa-truck', 'Fleet account', '#4ade80');
+      }
+
       // Radio Feeder - for radio contributors (links to their node
       // download + status page). Distinct sky accent from Staff.
       if (_hasAny('feeder:radio', 'radio_contributor', 'feeder:pager', 'pager_contributor')) {

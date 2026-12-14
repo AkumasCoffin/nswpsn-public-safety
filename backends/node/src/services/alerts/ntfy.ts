@@ -158,7 +158,7 @@ export function loginProblem(status: number): string | null {
 export interface Push {
   title: string;
   body: string;
-  priority: 'urgent' | 'high' | 'default';
+  priority: 'urgent' | 'high' | 'default' | 'low';
   tags: string[];
   /** Opens the latest matching reception, as an action button. */
   click: string | null;
@@ -174,7 +174,12 @@ export function asciiHeader(s: string): string {
     .slice(0, 250);
 }
 
-export async function publish(topic: string, n: Push): Promise<boolean> {
+/**
+ * Publish to a topic. `actions` is a ready ntfy Actions header (each action
+ * already passed through asciiHeader); when given it replaces the default
+ * "Open reception" button.
+ */
+export async function publish(topic: string, n: Push, actions?: string): Promise<boolean> {
   if (!isNtfyConfigured()) {
     log.warn('ntfy publish skipped: NTFY_BASE_URL / NTFY_TOKEN unset');
     return false;
@@ -189,7 +194,8 @@ export async function publish(topic: string, n: Push): Promise<boolean> {
   // No Click header: tapping the notification opens it to read the text.
   // Opening the reception is an explicit action button, which also works on
   // mobile where markdown links in the body don't.
-  if (n.click) headers['Actions'] = `view, Open reception, ${asciiHeader(n.click)}`;
+  if (actions) headers['Actions'] = actions;
+  else if (n.click) headers['Actions'] = `view, Open reception, ${asciiHeader(n.click)}`;
   try {
     const res = await fetch(`${base()}/${topic}`, { method: 'POST', headers, body: n.body });
     if (!res.ok) {

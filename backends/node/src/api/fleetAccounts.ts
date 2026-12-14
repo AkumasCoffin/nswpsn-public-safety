@@ -1,0 +1,459 @@
+/**
+ * Fleet accounts (services/alerts/fleets.ts). Any signed-in user can apply for
+ * a fleet or redeem an invite; everything else needs an ACTIVE membership of
+ * an APPROVED fleet, and staff approve both.
+ *
+ *   GET    /api/fleets/mine                         — fleets I'm in (or waiting on)
+ *   POST   /api/fleets                              — apply for a fleet (staff approve)
+ *   POST   /api/fleets/join                         — redeem an invite (staff approve)
+ *   GET    /api/fleets/:id                          — fleet, me, members, presets, jobs
+ *   PATCH  /api/fleets/:id                          — owner: name, job timeout
+ *   POST   /api/fleets/:id/invites                  — owner: new invite link (shown once)
+ *   DELETE /api/fleets/:id/invites/:inviteId        — owner: revoke an unused invite
+ *   PATCH  /api/fleets/:id/members/:userId          — owner: coordinator / driver flags
+ *   DELETE /api/fleets/:id/members/:userId          — owner removes, or a member leaves
+ *   PUT    /api/fleets/:id/duty                     — my duty status
+ *   POST   /api/fleets/:id/presets                  — owner/FC: new fleet preset
+ *   PUT    /api/fleets/:id/presets/:presetId        — owner/FC: edit preset + drivers
+ *   DELETE /api/fleets/:id/presets/:presetId        — owner/FC
+ *   GET    /api/fleets/:id/jobs/:jobId              — job with its history
+ *   POST   /api/fleets/:id/jobs/:jobId/assign       — owner/FC: offer to one driver
+ *   POST   /api/fleets/:id/jobs/:jobId/accept|decline — the offered driver
+ *   POST   /api/fleets/:id/jobs/:jobId/done         — the driver, or owner/FC
+ *   POST   /api/fleets/:id/jobs/:jobId/cancel       — owner/FC
+ *   POST   /api/fleet-jobs/respond?t=&a=            — ntfy Accept/Decline button (public; token is the credential)
+ *
+ * Staff (owner|staff):
+ *   GET    /api/fleets/admin                        — fleets + members waiting for approval
+ *   POST   /api/fleets/admin/:id/decision           — approve / reject / suspend a fleet
+ *   POST   /api/fleets/admin/:id/members/:userId/decision — approve / reject a member
+ */
+import { Hono, type Context } from 'hono';
+import { z } from 'zod';
+import { config } from '../config.js';
+import { log } from '../lib/log.js';
+import { canManageUsers, requireRole } from '../services/auth/roles.js';
+import {
+  activeMembership,
+  applyForFleet,
+  assignJob,
+  closeJob,
+  createInvite,
+  decideFleet,
+  decideMember,
+  deletePreset,
+  FleetError,
+  getFleet,
+  getJob,
+  jobEvents,
+  jobsForDriver,
+  listInvites,
+  listJobs,
+  listMembers,
+  listPresets,
+  myMemberships,
+  redeemInvite,
+  removeMember,
+  respond,
+  revokeInvite,
+  savePreset,
+  setDuty,
+  staffOverview,
+  updateFleet,
+  updateMemberRoles,
+  type MemberRow,
+} from '../services/alerts/fleets.js';
+import { loadAlertConfig } from '../services/alerts/store.js';
+import { allowHit, cleanKeywords, talkgroupOptions } from './alerts.js';
+
+export const fleetsRouter = new Hono();
+
+const staffGate = requireRole(canManageUsers);
+
+function siteBase(): string {
+  return (process.env['DASHBOARD_FRONTEND_URL'] || 'https://ausaware.forcequit.xyz').replace(/\/+$/, '');
+}
+
+function fail(c: Context, err: unknown, what: string) {
+  if (err instanceof FleetError) return c.json({ error: err.message }, err.status);
+  log.error({ err: (err as Error).message }, `fleets: ${what} failed`);
+  return c.json({ error: `${what} failed` }, 500);
+}
+
+function uid(c: Context): string | null {
+  return (c.get('userId') as string | undefined) ?? null;
+}
+
+const isManager = (m: MemberRow) => m.is_owner || m.is_coordinator;
+
+/** Load the caller's active membership of fleet :id, or answer 401/403/404. */
+async function member(c: Context): Promise<{ me: MemberRow; fleetId: number; userId: string } | Response> {
+  const userId = uid(c);
+  if (!userId) return c.json({ error: 'authentication required' }, 401);
+  const fleetId = Number(c.req.param('id'));
+  if (!Number.isInteger(fleetId) || fleetId <= 0) return c.json({ error: 'not found' }, 404);
+  const me = await activeMembership(fleetId, userId);
+  if (!me) return c.json({ error: 'not a member of this fleet' }, 403);
+  return { me, fleetId, userId };
+}
+
+const nameSchema = z.string().trim().min(2).max(80);
+
+fleetsRouter.get('/api/fleets/mine', async (c) => {
+  const userId = uid(c);
+  if (!userId) return c.json({ error: 'authentication required' }, 401);
+  try {
+    return c.json({ fleets: await myMemberships(userId) });
+  } catch (err) {
+    return fail(c, err, 'load');
+  }
+});
+
+fleetsRouter.post('/api/fleets', async (c) => {
+  const userId = uid(c);
+  if (!userId) return c.json({ error: 'authentication required' }, 401);
+  const parsed = z.object({ name: nameSchema }).safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'a fleet name of 2 to 80 characters is needed' }, 400);
+  if (!allowHit(`fleet-apply:${userId}`, 3, 60 * 60_000)) return c.json({ error: 'too many attempts, try again later' }, 429);
+  try {
+    const id = await applyForFleet(userId, parsed.data.name);
+    log.info({ userId, fleetId: id }, 'fleets: application');
+    return c.json({ ok: true, id });
+  } catch (err) {
+    return fail(c, err, 'apply');
+  }
+});
+
+fleetsRouter.post('/api/fleets/join', async (c) => {
+  const userId = uid(c);
+  if (!userId) return c.json({ error: 'authentication required' }, 401);
+  const parsed = z.object({ code: z.string().trim().min(10).max(100) }).safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'invalid invite' }, 400);
+  if (!allowHit(`fleet-join:${userId}`, 10, 10 * 60_000)) return c.json({ error: 'too many attempts, try again later' }, 429);
+  try {
+    const r = await redeemInvite(userId, parsed.data.code);
+    log.info({ userId, fleetId: r.fleet_id }, 'fleets: invite redeemed');
+    return c.json({ ok: true, ...r });
+  } catch (err) {
+    return fail(c, err, 'join');
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Staff. Registered before /:id so "admin" never reaches the id routes.
+// ---------------------------------------------------------------------------
+
+fleetsRouter.get('/api/fleets/admin', staffGate, async (c) => {
+  try {
+    return c.json(await staffOverview());
+  } catch (err) {
+    return fail(c, err, 'load');
+  }
+});
+
+fleetsRouter.post('/api/fleets/admin/:id{[0-9]+}/decision', staffGate, async (c) => {
+  const parsed = z.object({ status: z.enum(['approved', 'rejected', 'suspended']) }).safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'invalid body' }, 400);
+  try {
+    await decideFleet(Number(c.req.param('id')), parsed.data.status, uid(c) as string);
+    log.info({ fleetId: c.req.param('id'), status: parsed.data.status, by: uid(c) }, 'fleets: decision');
+    return c.json({ ok: true });
+  } catch (err) {
+    return fail(c, err, 'decision');
+  }
+});
+
+fleetsRouter.post('/api/fleets/admin/:id{[0-9]+}/members/:userId/decision', staffGate, async (c) => {
+  const parsed = z.object({ approve: z.boolean() }).safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'invalid body' }, 400);
+  try {
+    await decideMember(Number(c.req.param('id')), c.req.param('userId'), parsed.data.approve, uid(c) as string);
+    return c.json({ ok: true });
+  } catch (err) {
+    return fail(c, err, 'decision');
+  }
+});
+
+// ---------------------------------------------------------------------------
+// One fleet
+// ---------------------------------------------------------------------------
+
+fleetsRouter.get('/api/fleets/:id{[0-9]+}', async (c) => {
+  const m = await member(c);
+  if (m instanceof Response) return m;
+  try {
+    const { me, fleetId, userId } = m;
+    const manager = isManager(me);
+    const [fleet, members, presets] = await Promise.all([getFleet(fleetId), listMembers(fleetId), listPresets(fleetId)]);
+    return c.json({
+      fleet,
+      me,
+      // Drivers see who's in the fleet and on duty, not the invites or settings.
+      members,
+      presets: manager ? presets : presets.filter((p) => p.drivers.includes(userId)).map((p) => ({ id: p.id, name: p.name, enabled: p.enabled })),
+      invites: me.is_owner ? await listInvites(fleetId) : [],
+      jobs: manager ? await listJobs(fleetId) : [],
+      my_jobs: me.is_driver ? await jobsForDriver(fleetId, userId) : [],
+      live: config.TRANSCRIPT_ALERTS_ENABLED,
+    });
+  } catch (err) {
+    return fail(c, err, 'load');
+  }
+});
+
+fleetsRouter.patch('/api/fleets/:id{[0-9]+}', async (c) => {
+  const m = await member(c);
+  if (m instanceof Response) return m;
+  if (!m.me.is_owner) return c.json({ error: 'only the fleet owner can do that' }, 403);
+  const parsed = z
+    .object({ name: nameSchema, job_timeout_min: z.number().int().min(1).max(120) })
+    .safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'name 2 to 80 characters, timeout 1 to 120 minutes' }, 400);
+  try {
+    await updateFleet(m.fleetId, parsed.data.name, parsed.data.job_timeout_min);
+    return c.json({ ok: true });
+  } catch (err) {
+    return fail(c, err, 'save');
+  }
+});
+
+const rolesSchema = z
+  .object({ is_coordinator: z.boolean(), is_driver: z.boolean() })
+  .refine((r) => r.is_coordinator || r.is_driver, { message: 'pick coordinator, driver or both' });
+
+fleetsRouter.post('/api/fleets/:id{[0-9]+}/invites', async (c) => {
+  const m = await member(c);
+  if (m instanceof Response) return m;
+  if (!m.me.is_owner) return c.json({ error: 'only the fleet owner can invite' }, 403);
+  const parsed = rolesSchema
+    .and(z.object({ note: z.string().trim().max(80).default('') }))
+    .safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'pick coordinator, driver or both' }, 400);
+  if (!allowHit(`fleet-invite:${m.userId}`, 30, 60 * 60_000)) return c.json({ error: 'too many invites, try again later' }, 429);
+  try {
+    const code = await createInvite(m.fleetId, m.userId, parsed.data, parsed.data.note);
+    return c.json({ ok: true, code, link: `${siteBase()}/fleet-account?invite=${encodeURIComponent(code)}` });
+  } catch (err) {
+    return fail(c, err, 'invite');
+  }
+});
+
+fleetsRouter.delete('/api/fleets/:id{[0-9]+}/invites/:inviteId', async (c) => {
+  const m = await member(c);
+  if (m instanceof Response) return m;
+  if (!m.me.is_owner) return c.json({ error: 'only the fleet owner can do that' }, 403);
+  try {
+    await revokeInvite(m.fleetId, c.req.param('inviteId'));
+    return c.json({ ok: true });
+  } catch (err) {
+    return fail(c, err, 'revoke');
+  }
+});
+
+fleetsRouter.patch('/api/fleets/:id{[0-9]+}/members/:userId', async (c) => {
+  const m = await member(c);
+  if (m instanceof Response) return m;
+  if (!m.me.is_owner) return c.json({ error: 'only the fleet owner can do that' }, 403);
+  const parsed = z
+    .object({ is_coordinator: z.boolean(), is_driver: z.boolean() })
+    .safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'invalid body' }, 400);
+  try {
+    await updateMemberRoles(m.fleetId, c.req.param('userId'), parsed.data);
+    return c.json({ ok: true });
+  } catch (err) {
+    return fail(c, err, 'save');
+  }
+});
+
+fleetsRouter.delete('/api/fleets/:id{[0-9]+}/members/:userId', async (c) => {
+  const m = await member(c);
+  if (m instanceof Response) return m;
+  const target = c.req.param('userId');
+  if (!m.me.is_owner && target !== m.userId) return c.json({ error: 'only the fleet owner can remove members' }, 403);
+  try {
+    await removeMember(m.fleetId, target);
+    return c.json({ ok: true });
+  } catch (err) {
+    return fail(c, err, 'remove');
+  }
+});
+
+fleetsRouter.put('/api/fleets/:id{[0-9]+}/duty', async (c) => {
+  const m = await member(c);
+  if (m instanceof Response) return m;
+  const parsed = z.object({ duty: z.enum(['off', 'on', 'busy']) }).safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'invalid duty' }, 400);
+  if (!m.me.is_driver && !m.me.is_coordinator) return c.json({ error: 'only drivers and coordinators go on duty' }, 400);
+  if (parsed.data.duty === 'busy' && !m.me.is_driver) return c.json({ error: 'only drivers can be busy' }, 400);
+  try {
+    await setDuty(m.fleetId, m.userId, parsed.data.duty);
+    return c.json({ ok: true });
+  } catch (err) {
+    return fail(c, err, 'save');
+  }
+});
+
+const presetSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  enabled: z.boolean().default(true),
+  mode: z.enum(['any', 'spike']).default('any'),
+  presets: z.array(z.string().max(64)).max(100).default([]),
+  keywords: z
+    .array(z.object({ keyword: z.string().min(1).max(60), exact: z.boolean().default(false) }))
+    .max(200)
+    .default([]),
+  talkgroups: z.array(z.number().int().min(1).max(2_147_483_647)).max(1000).default([]),
+  drivers: z.array(z.string().max(64)).max(500).default([]),
+});
+
+async function savePresetRoute(c: Context, presetId: number | null) {
+  const m = await member(c);
+  if (m instanceof Response) return m;
+  if (!isManager(m.me)) return c.json({ error: 'only the owner or a coordinator can edit presets' }, 403);
+  const parsed = presetSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'invalid preset', issues: parsed.error.issues }, 400);
+  try {
+    const body = parsed.data;
+    const kw = cleanKeywords(body.keywords, config.ALERTS_MAX_KEYWORDS);
+    if ('error' in kw) return c.json({ error: kw.error }, 400);
+    const cfg = await loadAlertConfig();
+    const presetKeys = new Set(cfg.presets.filter((p) => p.enabled).map((p) => p.key));
+    const presets = [...new Set(body.presets)].filter((k) => presetKeys.has(k));
+    if (presets.length === 0 && kw.keywords.length === 0) {
+      return c.json({ error: 'pick at least one preset or keyword' }, 400);
+    }
+    const known = new Set((await talkgroupOptions()).map((t) => t.id));
+    const talkgroups = [...new Set(body.talkgroups)].filter((t) => known.size === 0 || known.has(t));
+    const id = await savePreset(m.fleetId, presetId, {
+      name: body.name,
+      enabled: body.enabled,
+      mode: body.mode,
+      presets,
+      keywords: kw.keywords,
+      talkgroups,
+      drivers: [...new Set(body.drivers)],
+    });
+    return c.json({ ok: true, id });
+  } catch (err) {
+    return fail(c, err, 'save');
+  }
+}
+
+fleetsRouter.post('/api/fleets/:id{[0-9]+}/presets', (c) => savePresetRoute(c, null));
+fleetsRouter.put('/api/fleets/:id{[0-9]+}/presets/:presetId{[0-9]+}', (c) =>
+  savePresetRoute(c, Number(c.req.param('presetId'))),
+);
+
+fleetsRouter.delete('/api/fleets/:id{[0-9]+}/presets/:presetId{[0-9]+}', async (c) => {
+  const m = await member(c);
+  if (m instanceof Response) return m;
+  if (!isManager(m.me)) return c.json({ error: 'only the owner or a coordinator can edit presets' }, 403);
+  try {
+    await deletePreset(m.fleetId, Number(c.req.param('presetId')));
+    return c.json({ ok: true });
+  } catch (err) {
+    return fail(c, err, 'delete');
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Jobs
+// ---------------------------------------------------------------------------
+
+async function jobFor(c: Context) {
+  const m = await member(c);
+  if (m instanceof Response) return m;
+  const job = await getJob(Number(c.req.param('jobId')));
+  if (!job || job.fleet_id !== m.fleetId) return c.json({ error: 'job not found' }, 404);
+  return { ...m, job };
+}
+
+fleetsRouter.get('/api/fleets/:id{[0-9]+}/jobs/:jobId{[0-9]+}', async (c) => {
+  try {
+    const j = await jobFor(c);
+    if (j instanceof Response) return j;
+    if (!isManager(j.me)) {
+      const mine = await jobsForDriver(j.fleetId, j.userId);
+      const offer = mine.find((x) => x.id === j.job.id);
+      if (!offer) return c.json({ error: 'job not found' }, 404);
+      return c.json({ job: offer, events: [] });
+    }
+    return c.json({ job: j.job, events: await jobEvents(j.job.id) });
+  } catch (err) {
+    return fail(c, err, 'load');
+  }
+});
+
+fleetsRouter.post('/api/fleets/:id{[0-9]+}/jobs/:jobId{[0-9]+}/assign', async (c) => {
+  const parsed = z.object({ user_id: z.string().min(1).max(64) }).safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'pick a driver' }, 400);
+  try {
+    const j = await jobFor(c);
+    if (j instanceof Response) return j;
+    if (!isManager(j.me)) return c.json({ error: 'only the owner or a coordinator can assign' }, 403);
+    await assignJob(j.job.id, j.fleetId, parsed.data.user_id, j.userId);
+    return c.json({ ok: true });
+  } catch (err) {
+    return fail(c, err, 'assign');
+  }
+});
+
+for (const action of ['accept', 'decline'] as const) {
+  fleetsRouter.post(`/api/fleets/:id{[0-9]+}/jobs/:jobId{[0-9]+}/${action}`, async (c) => {
+    try {
+      const j = await jobFor(c);
+      if (j instanceof Response) return j;
+      const r = await respond({ jobId: j.job.id, userId: j.userId }, action);
+      return r.ok ? c.json({ ok: true, message: r.message }) : c.json({ error: r.message }, r.status);
+    } catch (err) {
+      return fail(c, err, action);
+    }
+  });
+}
+
+fleetsRouter.post('/api/fleets/:id{[0-9]+}/jobs/:jobId{[0-9]+}/done', async (c) => {
+  try {
+    const j = await jobFor(c);
+    if (j instanceof Response) return j;
+    if (!isManager(j.me) && j.job.driver_user_id !== j.userId) return c.json({ error: 'not your job' }, 403);
+    if (j.job.status !== 'accepted') return c.json({ error: 'only an accepted job can be marked done' }, 409);
+    await closeJob(j.job.id, j.fleetId, j.userId, 'done');
+    return c.json({ ok: true });
+  } catch (err) {
+    return fail(c, err, 'done');
+  }
+});
+
+fleetsRouter.post('/api/fleets/:id{[0-9]+}/jobs/:jobId{[0-9]+}/cancel', async (c) => {
+  try {
+    const j = await jobFor(c);
+    if (j instanceof Response) return j;
+    if (!isManager(j.me)) return c.json({ error: 'only the owner or a coordinator can cancel' }, 403);
+    await closeJob(j.job.id, j.fleetId, j.userId, 'cancelled');
+    return c.json({ ok: true });
+  } catch (err) {
+    return fail(c, err, 'cancel');
+  }
+});
+
+/**
+ * The ntfy notification's Accept / Decline buttons. The app sends a plain POST
+ * with no credential, so the single-use token in the URL is the credential
+ * (only its hash is stored). Listed in PUBLIC_ENDPOINT_PREFIXES.
+ */
+fleetsRouter.post('/api/fleet-jobs/respond', async (c) => {
+  const token = c.req.query('t') ?? '';
+  const action = c.req.query('a');
+  if (token.length < 20 || token.length > 100 || (action !== 'accept' && action !== 'decline')) {
+    return c.json({ error: 'invalid request' }, 400);
+  }
+  const ip = c.req.header('cf-connecting-ip') || c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+  if (!allowHit(`fleet-respond:${ip}`, 60, 60_000)) return c.json({ error: 'too many requests' }, 429);
+  try {
+    const r = await respond({ token }, action);
+    return r.ok ? c.json({ ok: true, message: r.message }) : c.json({ error: r.message }, r.status);
+  } catch (err) {
+    return fail(c, err, 'respond');
+  }
+});

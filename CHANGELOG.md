@@ -19,6 +19,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [Unreleased] — Fleet accounts
+
+### Added
+- **alerts:** fleet accounts for tow companies on the new `/fleet-account`
+  page. Owners apply and invite coordinators and drivers (staff approve both),
+  set up fleet presets per area with their own drivers, and matches become jobs:
+  sent to an on-duty coordinator to assign, or to every on-duty driver on the
+  preset, first to accept wins. Accept / Decline work straight from the ntfy
+  notification. Jobs time out (5 minutes by default) and are kept with their
+  history. Staff manage fleets on the staff page's Alerts tab. Migration 145.
+
+### Changed
+- **alerts:** "Sustained activity" mode is replaced by "Spike + keyword": a
+  match only alerts while its talkgroup is busier than its usual rate (3× and at
+  least 4 receptions in 5 minutes by default, tunable on the staff page).
+  Existing sustained users are moved to it.
+- **alerts:** active fleet members can set up their ntfy login without the
+  `alerts:ntfy` role; personal keywords still need it.
+
+### Fixed
+- **alerts:** the "Sign in" link on `/alerts` now returns to the page after
+  login.
+
 ## [Unreleased] — Per-user transcript alerts
 
 ### Added

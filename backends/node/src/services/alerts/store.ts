@@ -13,7 +13,7 @@ export interface SubscriberRow {
   ntfy_user: string;
   topic: string;
   enabled: boolean;
-  mode: 'any' | 'sustained';
+  mode: 'any' | 'spike';
   presets: string[];
   talkgroups: number[];
   created_at: string;
@@ -38,10 +38,26 @@ export interface MatcherSettingsRow {
   negators: string[];
   negation_window: number;
   cancel_phrases: string[];
+  /** Spike mode overrides; the ALERTS_SPIKE_* env values apply when unset. */
+  spike_ratio?: number;
+  spike_min?: number;
+}
+
+/** An enabled preset of an approved fleet (migration 145). */
+export interface FleetPresetMatchRow {
+  id: number;
+  fleet_id: number;
+  name: string;
+  mode: 'any' | 'spike';
+  presets: string[];
+  keywords: KeywordRow[];
+  talkgroups: number[];
 }
 
 export interface AlertConfig {
   subscribers: Array<SubscriberRow & { keywords: KeywordRow[] }>;
+  /** Optional so older callers and test fixtures can leave it out. */
+  fleetPresets?: FleetPresetMatchRow[];
   vocab: string[][];
   presets: PresetRow[];
   settings: MatcherSettingsRow | null;
@@ -63,7 +79,7 @@ async function pool(): Promise<Pool> {
 export async function loadAlertConfig(force = false): Promise<AlertConfig> {
   if (!force && cache && Date.now() - cache.at < CONFIG_TTL_MS) return cache.cfg;
   const p = await pool();
-  const [subs, kws, vocab, presets, settings] = await Promise.all([
+  const [subs, kws, vocab, presets, settings, fleetPresets] = await Promise.all([
     p.query<SubscriberRow>(
       `SELECT user_id, ntfy_user, topic, enabled, mode, presets, talkgroups,
               created_at, last_sent_at
@@ -77,6 +93,12 @@ export async function loadAlertConfig(force = false): Promise<AlertConfig> {
       'SELECT key, label, description, phrases, sort, enabled FROM alert_presets ORDER BY sort, key',
     ),
     p.query<{ value: MatcherSettingsRow }>("SELECT value FROM alert_settings WHERE key = 'matcher'"),
+    p.query<FleetPresetMatchRow>(
+      `SELECT fp.id, fp.fleet_id, fp.name, fp.mode, fp.presets, fp.keywords, fp.talkgroups
+         FROM fleet_presets fp JOIN fleets f ON f.id = fp.fleet_id
+        WHERE fp.enabled AND f.status = 'approved'
+        ORDER BY fp.id`,
+    ),
   ]);
   const byUser = new Map<string, KeywordRow[]>();
   for (const k of kws.rows) {
@@ -89,6 +111,7 @@ export async function loadAlertConfig(force = false): Promise<AlertConfig> {
     vocab: vocab.rows.map((r) => r.terms),
     presets: presets.rows,
     settings: settings.rows[0]?.value ?? null,
+    fleetPresets: fleetPresets.rows,
   };
   cache = { at: Date.now(), cfg };
   return cfg;
@@ -130,7 +153,7 @@ export async function deleteSubscriber(userId: string): Promise<void> {
 
 export interface SubscriberUpdate {
   enabled: boolean;
-  mode: 'any' | 'sustained';
+  mode: 'any' | 'spike';
   presets: string[];
   talkgroups: number[];
   keywords: KeywordRow[];

@@ -484,15 +484,32 @@ const Schema = z.object({
     .string()
     .default('10')
     .transform((s) => Number.parseInt(s, 10)),
-  // 'sustained' mode: a match only pushes once its talkgroup has had at least
-  // ALERTS_SUSTAINED_MIN transcribed receptions in ALERTS_SUSTAINED_WINDOW_MIN.
-  ALERTS_SUSTAINED_MIN: z
+  // 'spike' mode: a match only pushes while its talkgroup is busier than
+  // usual: at least ALERTS_SPIKE_MIN receptions in the last
+  // ALERTS_SPIKE_WINDOW_MIN minutes AND at least ALERTS_SPIKE_RATIO times its
+  // normal rate over the previous ALERTS_SPIKE_BASELINE_MIN minutes. The normal
+  // rate is learnt in memory; until ALERTS_SPIKE_WARMUP_MIN minutes have been
+  // seen (after a restart) only the ALERTS_SPIKE_MIN floor applies. Staff can
+  // override the ratio and floor on the staff page (alert_settings).
+  ALERTS_SPIKE_WINDOW_MIN: z
+    .string()
+    .default('5')
+    .transform((s) => Number.parseInt(s, 10)),
+  ALERTS_SPIKE_MIN: z
     .string()
     .default('4')
     .transform((s) => Number.parseInt(s, 10)),
-  ALERTS_SUSTAINED_WINDOW_MIN: z
+  ALERTS_SPIKE_RATIO: z
     .string()
-    .default('5')
+    .default('3')
+    .transform((s) => Number.parseFloat(s)),
+  ALERTS_SPIKE_BASELINE_MIN: z
+    .string()
+    .default('60')
+    .transform((s) => Number.parseInt(s, 10)),
+  ALERTS_SPIKE_WARMUP_MIN: z
+    .string()
+    .default('30')
     .transform((s) => Number.parseInt(s, 10)),
   // After a push, each keyword that matched waits this long on that talkgroup
   // before it can push the same user again (per user + talkgroup + keyword);

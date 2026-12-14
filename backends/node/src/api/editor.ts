@@ -795,6 +795,12 @@ editorRouter.get('/api/check-admin/:userId', async (c) => {
     // tab dropdown). Owner|feeder:agency_data EDIT the agency tables.
     const canReviewAgencyData = isOwner || isStaff || isFeederManager;
     const canEditAgencyData = isOwner || isDataFeeder;
+    // Fleet accounts (migration 145): shows the Fleet menu item to members,
+    // including those still waiting for staff approval.
+    const inFleet = await pool
+      .query("SELECT 1 FROM fleet_members WHERE user_id = $1 AND status <> 'rejected' LIMIT 1", [userId])
+      .then((r) => (r.rowCount ?? 0) > 0)
+      .catch(() => false);
 
     return c.json({
       user_id: userId,
@@ -816,6 +822,7 @@ editorRouter.get('/api/check-admin/:userId', async (c) => {
       // every account is a louder power than editing a role grant.
       can_send_notices: isOwner || isStaff,
       is_support: isSupport,
+      in_fleet: inFleet,
       tabs: {
         requests: canViewRequests,
         users: canViewUsers,

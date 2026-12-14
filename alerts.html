@@ -57,6 +57,7 @@
     .al-save { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; justify-content: flex-end; }
     .al-status { margin-right: auto; font-size: 0.82rem; color: var(--text-soft); }
     .al-status.dirty { color: #fde68a; }
+    @media (max-width: 600px) { .al-actions .btn { flex: 1 1 auto; justify-content: center; } .al-save .btn { flex: 1 1 auto; } .al-status { flex-basis: 100%; } }
     @media (max-width: 600px) { .al-kv { grid-template-columns: 1fr auto; } .al-kv .form-label { grid-column: 1 / -1; } .al-tg { grid-template-columns: auto 1fr 4.5rem; } .al-tg .short { display: none; } }
   </style>
 </head>
@@ -209,7 +210,7 @@
       const l = opts.limits;
       return card('When to alert', draft.enabled ? 'On' : 'Off', `
         <label class="al-mode"><input type="radio" name="alMode" value="any" ${draft.mode === 'any' ? 'checked' : ''}><span>Any mention<small>Push as soon as one reception matches.</small></span></label>
-        <label class="al-mode"><input type="radio" name="alMode" value="sustained" ${draft.mode === 'sustained' ? 'checked' : ''}><span>Sustained activity<small>Only once that talkgroup has had ${l.sustained_min}+ receptions in ${l.sustained_window_min} minutes, i.e. a bigger job.</small></span></label>
+        <label class="al-mode"><input type="radio" name="alMode" value="spike" ${draft.mode === 'spike' ? 'checked' : ''}><span>Spike + keyword<small>Only when the talkgroup is also busier than usual: ${l.spike_min}+ receptions in ${l.spike_window_min} minutes and ${l.spike_ratio}× its normal rate, i.e. a bigger job.</small></span></label>
         <label class="al-mode"><input type="checkbox" id="alEnabled" ${draft.enabled ? 'checked' : ''}><span>Alerts on<small>Untick to pause without losing your settings.</small></span></label>
         <p style="margin-bottom:0">Matches on one talkgroup are grouped into one push. The same keyword on the same talkgroup then waits ${l.cooldown_min} min before it can alert you again; a different keyword can. At most ${l.max_per_min} pushes a minute.</p>`, false);
     }
@@ -221,7 +222,7 @@
           <span>${esc(p.label)}<small>${esc(p.description || p.phrases.slice(0, 4).join(', '))}</small></span>
         </label>`).join('');
       return card('Presets', `${draft.presets.size} on`, `
-        <p>Ready-made phrase lists kept up to date by staff. Hover one to see what it listens for.</p>
+        <p>Ready-made phrase lists kept up to date by staff.</p>
         <div class="al-list">${list || '<span>No presets yet.</span>'}</div>`);
     }
 
@@ -297,7 +298,18 @@
       </div></article>`;
     }
 
+    // A fleet member without the alerts role only uses the login for fleet jobs.
+    function fleetOnlyCard() {
+      return card('Fleet jobs only', '', `
+        <p>Your ntfy login is used for jobs from your fleet. Accept or decline them from the notification, or on the <a href="fleet-account">Fleet account page</a>. Personal keyword alerts need the alerts role; ask staff if you need them.</p>
+        <div class="al-actions"><button class="btn btn-danger" id="alDelete">Remove ntfy login</button></div>`);
+    }
+
     function render() {
+      if (me.personal === false) {
+        root.innerHTML = connectCard() + fleetOnlyCard();
+        return wire();
+      }
       root.innerHTML = connectCard() + modeCard() + previewCard() + presetsCard() + keywordsCard() + talkgroupsCard() + saveCard();
       wire();
     }
@@ -397,7 +409,7 @@
       });
       document.getElementById('alSave')?.addEventListener('click', save);
       document.getElementById('alDelete')?.addEventListener('click', async () => {
-        if (!(await uiConfirm('Remove your alerts? This deletes your ntfy login and all your settings.', { okText: 'Remove', danger: true }))) return;
+        if (!(await uiConfirm('Remove your alerts? This deletes your ntfy login and all your settings. Fleet jobs stop reaching you too until you set it up again.', { okText: 'Remove', danger: true }))) return;
         try { await api('DELETE', '/api/alerts/me'); creds = null; dirty = false; await load(); }
         catch (err) { await uiAlert(err.message); }
       });
@@ -426,7 +438,7 @@
 
     function renderSetup() {
       root.innerHTML = card('Set up your alerts', 'Step 1', `
-        <p>This creates your own ntfy login and a private topic only you can read. You'll pick keywords and talkgroups next.</p>
+        <p>This creates your own ntfy login and a private topic only you can read. ${me.personal === false ? 'Your fleet\'s jobs will arrive on it.' : 'You\'ll pick keywords and talkgroups next.'}</p>
         ${me.ntfy_configured ? '<div class="al-actions"><button class="btn btn-primary" id="alSetup">Set up alerts</button></div>' : '<div class="al-note warn">Alerts aren\'t configured on the server yet.</div>'}`);
       document.getElementById('alSetup')?.addEventListener('click', async (e) => {
         const b = e.currentTarget; b.disabled = true;
@@ -442,7 +454,7 @@
       try {
         [me, opts] = await Promise.all([api('GET', '/api/alerts/me'), api('GET', '/api/alerts/options')]);
       } catch (err) {
-        if (err.status === 401) return msg('<a href="login?redirect=alerts">Sign in</a> to manage your alerts.');
+        if (err.status === 401) return msg('<a href="login?redirect=/alerts">Sign in</a> to manage your alerts.');
         if (err.status === 403) return msg('Transcript alerts are available by invitation. Ask staff if you need access.');
         return msg(esc(err.message));
       }

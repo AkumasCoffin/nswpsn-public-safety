@@ -10,9 +10,11 @@
  * A subscriber gets a push when, on one of their talkgroups (or any, if they
  * picked none), a reception matches one of their keywords or presets:
  *   - mode 'any'       : straight away.
- *   - mode 'sustained' : only once that talkgroup has had at least
- *                        ALERTS_SUSTAINED_MIN receptions in the last
- *                        ALERTS_SUSTAINED_WINDOW_MIN minutes.
+ *   - mode 'spike'     : only while that talkgroup is busier than usual (see
+ *                        isSpiking): at least the floor of receptions in the
+ *                        last ALERTS_SPIKE_WINDOW_MIN minutes and at least
+ *                        ALERTS_SPIKE_RATIO times its normal rate, learnt in
+ *                        memory over ALERTS_SPIKE_BASELINE_MIN minutes.
  *
  * Hits on one talkgroup are batched into one push. After a push, each keyword
  * that matched waits ALERTS_COOLDOWN_MIN on that talkgroup before it can push
@@ -20,6 +22,11 @@
  * different keyword on the same talkgroup is not held. A user gets at most
  * ALERTS_MAX_PER_MIN pushes a minute; extra hits wait for the next tick. The
  * goal is a push within a minute of the transcript landing.
+ *
+ * Fleet presets (fleets.ts) ride the same loop as pseudo-subscribers keyed
+ * `fleet:<presetId>`, so they share the baselines, cooldown and caps; a match
+ * becomes a fleet job (routed to the coordinator or the drivers) instead of a
+ * push. The loop also times out open fleet jobs every tick.
  *
  * Start-up: receptions already in the window when the process starts are
  * never pushed, and neither are receptions from before a subscriber first
@@ -40,6 +47,7 @@ import {
   type MatcherSettings,
   type Rule,
 } from './matcher.js';
+import { createJob, sweepExpiredJobs } from './fleets.js';
 import { isNtfyConfigured, publish, type Push } from './ntfy.js';
 import { loadAlertConfig, markSent, type AlertConfig } from './store.js';
 
@@ -59,12 +67,14 @@ export interface Reception {
 export interface CompiledSubscriber {
   userId: string;
   topic: string;
-  mode: 'any' | 'sustained';
+  mode: 'any' | 'spike';
   /** null = every talkgroup. */
   talkgroups: Set<number> | null;
   rules: Rule[];
   /** Changes whenever what they alert on changes. */
   sig: string;
+  /** Set for a fleet preset (userId is then `fleet:<presetId>`). */
+  fleet?: { fleetId: number; presetId: number; name: string };
 }
 
 export interface CompiledIndex {
@@ -83,18 +93,22 @@ export function compileIndex(cfg: AlertConfig): CompiledIndex {
     const r = presetRule(p.label, p.phrases, vocab);
     if (r) presetRules.set(p.key, r);
   }
-  const subscribers: CompiledSubscriber[] = [];
-  for (const s of cfg.subscribers) {
-    if (!s.enabled) continue;
+  const rulesFor = (presets: string[], keywords: Array<{ keyword: string; exact: boolean }>): Rule[] => {
     const rules: Rule[] = [];
-    for (const key of s.presets) {
+    for (const key of presets) {
       const r = presetRules.get(key);
       if (r) rules.push(r);
     }
-    for (const k of s.keywords) {
+    for (const k of keywords) {
       const r = keywordRule(k.keyword, k.exact, vocab);
       if (r) rules.push(r);
     }
+    return rules;
+  };
+  const subscribers: CompiledSubscriber[] = [];
+  for (const s of cfg.subscribers) {
+    if (!s.enabled) continue;
+    const rules = rulesFor(s.presets, s.keywords);
     if (rules.length === 0) continue;
     subscribers.push({
       userId: s.user_id,
@@ -103,6 +117,19 @@ export function compileIndex(cfg: AlertConfig): CompiledIndex {
       talkgroups: s.talkgroups.length > 0 ? new Set(s.talkgroups) : null,
       rules,
       sig: JSON.stringify([s.mode, s.presets, s.talkgroups, s.keywords]),
+    });
+  }
+  for (const f of cfg.fleetPresets ?? []) {
+    const rules = rulesFor(f.presets, f.keywords ?? []);
+    if (rules.length === 0) continue;
+    subscribers.push({
+      userId: `fleet:${f.id}`,
+      topic: '',
+      mode: f.mode,
+      talkgroups: f.talkgroups.length > 0 ? new Set(f.talkgroups) : null,
+      rules,
+      sig: JSON.stringify([f.mode, f.presets, f.talkgroups, f.keywords]),
+      fleet: { fleetId: f.fleet_id, presetId: f.id, name: f.name },
     });
   }
   return { settings, subscribers };
@@ -128,6 +155,10 @@ const lastPush = new Map<string, number>();
 const recentPushes = new Map<string, number[]>();
 /** Prepared transcripts by reception id, so each is normalised once. */
 const prepared = new Map<number, { prep: PreparedTranscript; settings: MatcherSettings }>();
+/** Every transcribed reception seen, for the spike baseline: id → [talkgroup, ts secs]. */
+const seenRx = new Map<number, [number, number]>();
+/** Epoch secs from which seenRx is complete (first tick minus the read window). */
+let observedSince: number | null = null;
 let indexFor: { cfg: AlertConfig; index: CompiledIndex } | null = null;
 
 export function _resetTranscriptAlertsForTests(): void {
@@ -138,6 +169,8 @@ export function _resetTranscriptAlertsForTests(): void {
   lastPush.clear();
   recentPushes.clear();
   prepared.clear();
+  seenRx.clear();
+  observedSince = null;
   indexFor = null;
   running = false;
 }
@@ -263,9 +296,70 @@ function prune(now: number, oldestKeptId: number): void {
   for (const [k, at] of lastPush) if (at < cutoff) lastPush.delete(k);
 }
 
+export interface SpikeParams {
+  windowMin: number;
+  min: number;
+  ratio: number;
+  baselineMin: number;
+  warmupMin: number;
+}
+
+export function spikeParams(cfg: AlertConfig | null): SpikeParams {
+  return {
+    windowMin: config.ALERTS_SPIKE_WINDOW_MIN,
+    min: cfg?.settings?.spike_min ?? config.ALERTS_SPIKE_MIN,
+    ratio: cfg?.settings?.spike_ratio ?? config.ALERTS_SPIKE_RATIO,
+    baselineMin: config.ALERTS_SPIKE_BASELINE_MIN,
+    warmupMin: config.ALERTS_SPIKE_WARMUP_MIN,
+  };
+}
+
+/** Remember receptions for the spike baseline and forget ones too old to matter. */
+export function recordReceptions(receptions: Reception[], nowSecs: number, p: SpikeParams): void {
+  for (const r of receptions) seenRx.set(r.id, [r.talkgroup, r.ts]);
+  const cutoff = nowSecs - (p.baselineMin + p.windowMin + 5) * 60;
+  for (const [id, [, ts]] of seenRx) if (ts < cutoff) seenRx.delete(id);
+}
+
+/**
+ * Talkgroups that are spiking now. A talkgroup spikes when its receptions in
+ * the last windowMin minutes reach the floor AND are at least `ratio` times
+ * what that window usually holds, judged from the baselineMin minutes before
+ * it. A talkgroup that is normally silent only needs the floor. Until
+ * warmupMin minutes of history have been seen (after a restart) there is no
+ * fair baseline, so only the floor applies.
+ */
+export function spikingTalkgroups(nowSecs: number, p: SpikeParams): Set<number> {
+  const recentFrom = nowSecs - p.windowMin * 60;
+  const baseFrom = Math.max(recentFrom - p.baselineMin * 60, observedSince ?? recentFrom);
+  const baseSpanMin = (recentFrom - baseFrom) / 60;
+  const warm = baseSpanMin >= p.warmupMin;
+  const recent = new Map<number, number>();
+  const base = new Map<number, number>();
+  for (const [tg, ts] of seenRx.values()) {
+    if (ts >= recentFrom) recent.set(tg, (recent.get(tg) ?? 0) + 1);
+    else if (ts >= baseFrom) base.set(tg, (base.get(tg) ?? 0) + 1);
+  }
+  const out = new Set<number>();
+  for (const [tg, n] of recent) {
+    if (n < p.min) continue;
+    if (warm) {
+      const usual = ((base.get(tg) ?? 0) * p.windowMin) / baseSpanMin;
+      if (n < p.ratio * usual) continue;
+    }
+    out.add(tg);
+  }
+  return out;
+}
+
+export function _setObservedSinceForTests(secs: number | null): void {
+  observedSince = secs;
+}
+
 export interface PlannedPush {
   userId: string;
   topic: string;
+  fleet?: CompiledSubscriber['fleet'];
   talkgroup: number;
   labels: string[];
   hits: Reception[];
@@ -280,13 +374,8 @@ export function planPushes(
   receptions: Reception[],
   allowed: ReadonlySet<string>,
   nowMs: number,
+  spiking: ReadonlySet<number> = new Set(),
 ): PlannedPush[] {
-  const nowSecs = nowMs / 1000;
-  const sustainedSince = nowSecs - config.ALERTS_SUSTAINED_WINDOW_MIN * 60;
-  const tgCounts = new Map<number, number>();
-  for (const r of receptions) {
-    if (r.ts >= sustainedSince) tgCounts.set(r.talkgroup, (tgCounts.get(r.talkgroup) ?? 0) + 1);
-  }
   const out: PlannedPush[] = [];
   for (const sub of index.subscribers) {
     if (!allowed.has(sub.userId)) continue;
@@ -303,7 +392,7 @@ export function planPushes(
       groups.set(r.talkgroup, g);
     }
     for (const [tg, g] of groups) {
-      if (sub.mode === 'sustained' && (tgCounts.get(tg) ?? 0) < config.ALERTS_SUSTAINED_MIN) continue;
+      if (sub.mode === 'spike' && !spiking.has(tg)) continue;
       // Cooldown is per talkgroup AND per keyword: a keyword that pushed on
       // this talkgroup recently waits; a different keyword on it does not.
       const fresh = new Set<string>();
@@ -316,7 +405,7 @@ export function planPushes(
       if (fresh.size === 0) continue;
       // Receptions that only matched cooling keywords stay held for later.
       const hits = g.filter((h) => h.labels.some((l) => fresh.has(l))).map((h) => h.r);
-      out.push({ userId: sub.userId, topic: sub.topic, talkgroup: tg, labels: [...fresh], hits });
+      out.push({ userId: sub.userId, topic: sub.topic, fleet: sub.fleet, talkgroup: tg, labels: [...fresh], hits });
     }
   }
   return out;
@@ -326,6 +415,9 @@ export async function runTranscriptAlertsOnce(): Promise<void> {
   if (running) return;
   running = true;
   try {
+    await sweepExpiredJobs().catch((err) =>
+      log.warn({ err: (err as Error).message }, 'fleet job sweep failed'),
+    );
     const rdio = await getRdioPool();
     if (!rdio) return;
     const cfg = await loadAlertConfig();
@@ -335,6 +427,9 @@ export async function runTranscriptAlertsOnce(): Promise<void> {
     const receptions = await fetchRecentReceptions(rdio, config.ALERTS_WINDOW_MIN);
     const maxId = receptions.reduce((m, r) => Math.max(m, r.id), 0);
     const now = Date.now();
+    const spike = spikeParams(cfg);
+    if (observedSince === null) observedSince = now / 1000 - config.ALERTS_WINDOW_MIN * 60;
+    recordReceptions(receptions, now / 1000, spike);
 
     if (globalBaseline === null) {
       // First tick after start: everything already here counts as old.
@@ -366,10 +461,15 @@ export async function runTranscriptAlertsOnce(): Promise<void> {
 
     const allowed = new Set<string>();
     for (const s of index.subscribers) {
-      if (await hasRole(s.userId, ALERT_ROLES).catch(() => false)) allowed.add(s.userId);
+      // Fleet presets are already limited to approved fleets by the query.
+      if (s.fleet) allowed.add(s.userId);
+      else if (await hasRole(s.userId, ALERT_ROLES).catch(() => false)) allowed.add(s.userId);
     }
 
-    const planned = planPushes(index, receptions, allowed, now);
+    const spiking = index.subscribers.some((s) => s.mode === 'spike')
+      ? spikingTalkgroups(now / 1000, spike)
+      : new Set<number>();
+    const planned = planPushes(index, receptions, allowed, now, spiking);
     let sent = 0;
     for (const p of planned) {
       if (sent >= config.ALERTS_MAX_PER_TICK) {
@@ -385,6 +485,23 @@ export async function runTranscriptAlertsOnce(): Promise<void> {
       for (const h of p.hits) alerted.set(`${p.userId}|${h.id}`, now);
       recentPushes.get(p.userId)!.push(now);
       sent += 1;
+      if (p.fleet) {
+        const tgName = await talkgroupName(p.talkgroup);
+        const jobId = await createJob({
+          fleetId: p.fleet.fleetId,
+          presetId: p.fleet.presetId,
+          presetName: p.fleet.name,
+          talkgroup: p.talkgroup,
+          talkgroupName: tgName,
+          labels: p.labels,
+          receptions: p.hits.map((h) => ({ id: h.id, ts: h.ts, text: h.transcript.trim() })),
+        }).catch((err) => {
+          log.error({ err: (err as Error).message, fleet: p.fleet }, 'fleet job create failed');
+          return 0;
+        });
+        log.info({ fleet: p.fleet, talkgroup: p.talkgroup, labels: p.labels, jobId }, 'fleet job');
+        continue;
+      }
       const push = buildPush(await talkgroupName(p.talkgroup), p.talkgroup, p.labels, p.hits);
       const ok = await publish(p.topic, push);
       if (ok) await markSent(p.userId).catch(() => undefined);
