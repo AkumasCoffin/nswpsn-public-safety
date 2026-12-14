@@ -12,6 +12,8 @@
  * ?fields= keeps that affordable: each snapshot comes back as the four
  * keys read here instead of the whole record with its perimeter.
  *
+ * It is two timelines: status/warning/type, and size, because size moves
+ * far more often and in one list buried every warning change.
  * Each entry is stamped with the first snapshot that carried the new
  * value, and shows only what became new then; the previous value is the
  * entry below it. The feed's own `updated` stamp is not a change: the RFS
@@ -20,14 +22,6 @@
 (function () {
   'use strict';
 
-  // Display order within one entry: the warning, then where the fire is
-  // at, then what kind of fire, then how big.
-  const KEYS = [
-    ['level', 'alertLevel'],
-    ['status', 'status'],
-    ['type', 'fireType'],
-    ['size', 'size'],
-  ];
   const FIELDS = 'alertLevel,status,fireType,size';
   const PAGE = 1000;
   const MAX_PAGES = 5;
@@ -63,21 +57,22 @@
     return { snapshots: all.reverse(), truncated: !!cursor };
   }
 
-  /**
-   * The timeline, newest first. Each entry: { at, first, level?, status?,
-   * type?, size? } holding only the values that became new at `at`.
-   * A value that vanishes is the feed dropping a field, not the fire
-   * changing, so it is not an entry, and the next value is compared with
-   * the last one seen.
-   */
-  function build(snapshots) {
+  // Two timelines, read apart: what the fire is (warning, status, type)
+  // and how big it is. Size moves far more often, and in one list it
+  // pushed every warning change out of view.
+  const GROUPS = {
+    state: [['level', 'alertLevel'], ['status', 'status'], ['type', 'fireType']],
+    size: [['size', 'size']],
+  };
+
+  function walk(snapshots, keys) {
     const out = [];
     const last = {};
     for (const snap of snapshots || []) {
       const d = snap.data || {};
       const entry = { at: stamp(snap), first: out.length === 0 };
       let moved = false;
-      for (const [k, field] of KEYS) {
+      for (const [k, field] of keys) {
         const v = clean(d[field]);
         if (!v || v === last[k]) continue;
         last[k] = v;
@@ -87,6 +82,22 @@
       if (moved) out.push(entry);
     }
     return out.reverse();
+  }
+
+  /**
+   * The two timelines, each newest first: { state, size }. Each entry
+   * holds only the values that became new at `at` (the first, everything
+   * the fire started with). A value that vanishes is the feed dropping a
+   * field, not the fire changing, so it is not an entry.
+   */
+  function build(snapshots) {
+    return { state: walk(snapshots, GROUPS.state), size: walk(snapshots, GROUPS.size) };
+  }
+
+  /** How many entries there are past the first sighting, in both timelines. */
+  function count(trail) {
+    if (!trail) return 0;
+    return Math.max(0, (trail.state || []).length - 1) + Math.max(0, (trail.size || []).length - 1);
   }
 
   function fmtTime(ms) {
@@ -125,6 +136,8 @@
 .ftl-dim{color:#cbd5e1}
 .ftl-sep{color:#475569}
 .ftl-more{font-size:.66rem;color:#64748b;margin:-.1rem 0 .4rem .2rem}
+.ftl-h{font-size:.6rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#64748b;margin:.35rem 0 .35rem}
+.ftl + .ftl-h,.ftl-more + .ftl-h{margin-top:.6rem}
 .ftl.small .ftl-bits{font-size:.7rem}.ftl.small .ftl-time{font-size:.62rem}`;
     const el = document.createElement('style');
     el.id = 'fire-trail-style';
@@ -132,14 +145,7 @@
     document.head.appendChild(el);
   }
 
-  /**
-   * The timeline as HTML: '' when the fire has not changed since it was
-   * first seen. opts: { limit, small, sourceType, moreHtml }.
-   */
-  function render(entries, opts) {
-    const o = opts || {};
-    if (!entries || entries.length < 2) return '';
-    injectStyle();
+  function list(entries, o, cls) {
     const shown = o.limit ? entries.slice(0, o.limit) : entries;
     const rows = shown.map((e, i) => {
       const c = colours(e, o.sourceType);
@@ -155,9 +161,28 @@
         + `<div class="ftl-bits">${bits.join('<span class="ftl-sep">·</span>')}</div></div></li>`;
     }).join('');
     const hidden = entries.length - shown.length;
-    const more = hidden > 0 ? `<div class="ftl-more">+${hidden} earlier${o.moreHtml ? ' · ' + o.moreHtml : ''}</div>` : '';
+    const more = hidden > 0 ? `<div class="ftl-more">+${hidden} earlier</div>` : '';
     return `<ul class="ftl${o.small ? ' small' : ''}">${rows}</ul>${more}`;
   }
 
-  window.FireTrail = { FIELDS, load, build, render, fmtTime };
+  /**
+   * Both timelines as HTML, each under its own heading and only when it
+   * has moved since the fire was first seen; '' when neither has.
+   * opts: { stateLimit, sizeLimit, small, sourceType }.
+   */
+  function render(trail, opts) {
+    const o = opts || {};
+    if (!trail) return '';
+    injectStyle();
+    const parts = [];
+    if (trail.state && trail.state.length > 1) {
+      parts.push(`<div class="ftl-h">Status &amp; warning</div>` + list(trail.state, { ...o, limit: o.stateLimit }));
+    }
+    if (trail.size && trail.size.length > 1) {
+      parts.push(`<div class="ftl-h">Size</div>` + list(trail.size, { ...o, limit: o.sizeLimit }));
+    }
+    return parts.join('');
+  }
+
+  window.FireTrail = { FIELDS, load, build, count, render, fmtTime };
 })();

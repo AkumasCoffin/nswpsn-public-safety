@@ -40,7 +40,7 @@
   <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
   <script src="livetraffic-vocab.js?v=3"></script>
   <script src="fire-vocab.js?v=4"></script>
-  <script src="fire-trail.js?v=1"></script>
+  <script src="fire-trail.js?v=2"></script>
   <script src="auth-common.js"></script>
   <script src="api-session.js"></script>
   <script src="ui-dialogs.js"></script>
@@ -2875,16 +2875,16 @@
           };
           const { snapshots, truncated } = await FireTrail.load(fetchJson, API_BASE, item.source, item.source_id);
           if (selectedIncident?.source_id !== requestToken) return;
-          const entries = FireTrail.build(snapshots);
-          const body = FireTrail.render(entries, { sourceType: (item.data && item.data.fireType) || item.subcategory || '' });
+          const trail = FireTrail.build(snapshots);
+          const body = FireTrail.render(trail, { sourceType: (item.data && item.data.fireType) || item.subcategory || '' });
           if (!body) {
             historySection.innerHTML = '';
             return;
           }
-          const hidden = snapshots.length - entries.length;
+          const changed = FireTrail.count(trail);
           historySection.innerHTML = `<div class="lg-sep">
             <div class="lg-sec" style="--c:#a78bfa">
-              <i class="fas fa-history"></i>Changes (${entries.length})${hidden > 0 ? `<span class="lg-meta-10" style="margin-left:6px; opacity:0.7;">${hidden} unchanged re-checks hidden${truncated ? ', oldest not loaded' : ''}</span>` : ''}
+              <i class="fas fa-history"></i>Changes (${changed})<span class="lg-meta-10" style="margin-left:6px; opacity:0.7;">from ${snapshots.length} checks${truncated ? ', oldest not loaded' : ''}</span>
             </div>${body}</div>`;
         } catch (err) {
           console.error('Error loading fire history:', err);
