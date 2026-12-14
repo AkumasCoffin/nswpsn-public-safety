@@ -104,9 +104,69 @@
     .fl-preset-row .name { color: var(--text-main); font-weight: 500; display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
     .fl-editor-save { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle); }
     .fl-editor-save .spacer { flex: 1; }
+    /* ---- dashboard layout (design pass) ---- */
+    .fl-hero { background: radial-gradient(circle at 0 0, rgba(249,115,22,0.14), transparent 55%), var(--bg-elevated); }
+    .fl-hero-top { display: flex; flex-wrap: wrap; gap: 0.8rem 1.2rem; align-items: flex-start; justify-content: space-between; }
+    .fl-hero-name { display: flex; align-items: center; gap: 0.8rem; min-width: 0; }
+    .fl-hero-icon { flex: 0 0 auto; width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-size: 1.2rem; border: 1px solid rgba(249,115,22,0.45); }
+    .fl-hero h2 { margin: 0; font-size: 1.3rem; color: #fff; line-height: 1.2; overflow-wrap: anywhere; }
+    .fl-hero-sub { font-size: 0.82rem; color: var(--text-muted); margin-top: 0.2rem; display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; }
+    .fl-hero-sub i { color: var(--text-soft); margin-right: 0.3rem; }
+    .fl-hero-pills { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .fl-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.7rem; margin-top: 1.1rem; }
+    .fl-stat { border: 1px solid rgba(148,163,184,0.18); border-radius: var(--radius-md); padding: 0.7rem 0.85rem; background: rgba(15,23,42,0.45); }
+    .fl-stat .v { font-size: 1.55rem; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; line-height: 1.1; }
+    .fl-stat .k { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.09em; color: var(--text-soft); margin-top: 0.25rem; }
+    .fl-stat.good .v { color: #4ade80; } .fl-stat.warn .v { color: #facc15; } .fl-stat.bad .v { color: #f87171; } .fl-stat.hot .v { color: var(--accent); }
+    .fl-dash { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 390px); gap: 1.5rem; align-items: start; }
+    .fl-col { display: flex; flex-direction: column; gap: 1.5rem; min-width: 0; }
+    .fl-col .card { margin: 0; }
+    .fl-side .fl-onduty { grid-template-columns: 1fr; gap: 0.7rem; }
+    .fl-side .fl-route { flex-direction: column; align-items: stretch; }
+    .fl-side .fl-duty { display: flex; }
+    .fl-side .fl-duty button { flex: 1 1 0; }
+    .fl-sec { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-soft); margin: 1.1rem 0 0.55rem; display: flex; align-items: center; gap: 0.6rem; }
+    .fl-sec::after { content: ""; flex: 1; height: 1px; background: rgba(148,163,184,0.15); }
+    .fl-empty { text-align: center; padding: 1.4rem 0.5rem; color: var(--text-soft); }
+    .fl-empty i { display: block; font-size: 1.5rem; margin-bottom: 0.5rem; color: rgba(148,163,184,0.45); }
+    .fl-job { border-left-width: 3px; }
+    .fl-job.st-awaiting_fc { border-left-color: #eab308; }
+    .fl-job.st-offered { border-left-color: #f97316; }
+    .fl-job.st-accepted { border-left-color: #22c55e; }
+    .fl-job.st-missed { border-left-color: #ef4444; }
+    .fl-job.st-done, .fl-job.st-cancelled, .fl-job.taken { border-left-color: #475569; opacity: 0.85; }
+    .fl-job-title .id { color: var(--text-soft); font-weight: 500; font-size: 0.8rem; margin-right: 0.35rem; font-variant-numeric: tabular-nums; }
+    .fl-job-meta { display: flex; flex-wrap: wrap; gap: 0.15rem 0.9rem; }
+    .fl-job-meta i { margin-right: 0.3rem; opacity: 0.7; }
+    .fl-job-meta .due { color: #fde68a; }
+    .fl-rx-wrap { margin-top: 0.55rem; padding: 0.5rem 0.65rem; border-radius: 8px; background: rgba(2,6,23,0.45); border: 1px solid rgba(148,163,184,0.1); }
+    .fl-rx-wrap .fl-rx { margin-top: 0; padding: 0.15rem 0 0.15rem 0.6rem; }
+    .fl-rx-wrap .fl-rx + .fl-rx { margin-top: 0.3rem; }
+    .fl-avatar { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 0.74rem; font-weight: 700; color: #fff; background: #334155; position: relative; }
+    .fl-avatar .dot { position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--bg-elevated); background: #64748b; }
+    .fl-avatar .dot.on { background: #22c55e; } .fl-avatar .dot.busy { background: #eab308; }
+    .fl-member .name { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+    .fl-person { display: flex; align-items: center; gap: 0.55rem; padding: 0.4rem 0; }
+    .fl-person + .fl-person { border-top: 1px solid rgba(148,163,184,0.08); }
+    .fl-person .nm { color: var(--text-main); font-size: 0.86rem; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .fl-me-block + .fl-me-block { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid rgba(148,163,184,0.12); }
+    @media (max-width: 1250px) {
+      .fl-dash { grid-template-columns: 1fr; }
+      .fl-side { order: -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem; align-items: start; }
+    }
     @media (max-width: 900px) { .fl-me { grid-template-columns: 1fr; gap: 0.4rem; } }
     @media (max-width: 700px) {
       .fl-onduty { grid-template-columns: 1fr; }
+      .fl-side { display: flex; }
+      .fl-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+      .fl-stat { padding: 0.55rem 0.6rem; }
+      .fl-stat .v { font-size: 1.25rem; }
+      .fl-stat .k { font-size: 0.6rem; letter-spacing: 0.06em; }
+      .fl-stats.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+      .fl-stats.n3 .fl-stat { padding: 0.6rem 0.6rem; }
+      .fl-stats.n3 .fl-stat .v span { font-size: 0.95rem !important; }
+      .fl-hero-icon { width: 40px; height: 40px; font-size: 1rem; }
+      .fl-hero h2 { font-size: 1.12rem; }
       .fl-grid2 { grid-template-columns: 1fr; }
       .fl-table .hide-sm { display: none; }
       .fl-member { grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.35rem 0.6rem; padding: 0.7rem 0.2rem; }
@@ -244,6 +304,13 @@
     };
     const statusPill = (s) => `<span class="pill ${(STATUS[s] || ['', 'pill-gray'])[1]}">${esc((STATUS[s] || [s])[0])}</span>`;
     const dutyPill = (d) => d === 'on' ? '<span class="pill pill-green">On duty</span>' : d === 'busy' ? '<span class="pill pill-yellow">Busy</span>' : '<span class="pill pill-gray">Off</span>';
+    const initials = (n) => (String(n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('') || '?').toUpperCase();
+    const AVATAR_BG = ['#7c3aed', '#0e7490', '#b45309', '#be123c', '#15803d', '#1d4ed8', '#a21caf', '#4d7c0f'];
+    const avatar = (m) => {
+      let h = 0; for (const ch of String(m.user_id || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+      const dot = m.status === 'active' && (m.is_driver || m.is_coordinator) ? `<span class="dot ${m.duty === 'on' ? 'on' : m.duty === 'busy' ? 'busy' : ''}"></span>` : '';
+      return `<span class="fl-avatar" style="background:${AVATAR_BG[h % AVATAR_BG.length]}" aria-hidden="true">${esc(initials(m.display_name))}${dot}</span>`;
+    };
     const roleText = (m) => [m.is_owner && 'Owner', m.is_coordinator && 'Coordinator', m.is_driver && 'Driver'].filter(Boolean).join(', ') || 'Member';
 
     // ---- no fleet / invite / pending --------------------------------------
@@ -287,6 +354,51 @@
         <div class="al-actions"><button class="btn btn-primary" id="flNtfy">Set up ntfy</button></div>`;
     }
 
+    function overviewCard() {
+      const f = data.fleet;
+      const me = data.me;
+      const manager = me.is_owner || me.is_coordinator;
+      const act = data.members.filter((m) => m.status === 'active');
+      const sub = [
+        f.service_area && `<span><i class="fa-solid fa-location-dot"></i>${esc(f.service_area)}</span>`,
+        (f.vehicle_count || f.driver_count) && `<span><i class="fa-solid fa-truck-pickup"></i>${[f.vehicle_count && `${f.vehicle_count} vehicle${f.vehicle_count === 1 ? '' : 's'}`, f.driver_count && `${f.driver_count} driver${f.driver_count === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</span>`,
+        `<span><i class="fa-solid fa-users"></i>${act.length} member${act.length === 1 ? '' : 's'}</span>`,
+      ].filter(Boolean).join('');
+      const pills = [
+        `<span class="pill ${selfAssign() ? 'pill-orange' : 'pill-blue'}">${selfAssign() ? 'Self assign' : 'Coordinator assigns'}</span>`,
+        `<span class="pill pill-white">${esc(roleText(me))}</span>`,
+      ].join('');
+      const stat = (v, k, cls = '') => `<div class="fl-stat ${cls}"><div class="v">${v}</div><div class="k">${k}</div></div>`;
+      let stats;
+      if (manager) {
+        const dayAgo = Date.now() - 864e5;
+        const recent = data.jobs.filter((j) => new Date(j.created_at).getTime() > dayAgo);
+        const openN = data.jobs.filter((j) => ['awaiting_fc', 'offered', 'accepted'].includes(j.status)).length;
+        const needs = data.jobs.filter((j) => j.status === 'awaiting_fc').length;
+        const onDuty = act.filter((m) => m.is_driver && m.duty === 'on').length;
+        const busy = act.filter((m) => m.is_driver && m.duty === 'busy').length;
+        const missed = recent.filter((j) => j.status === 'missed').length;
+        stats = stat(openN, 'Open jobs', openN ? 'hot' : '') + stat(needs, 'Need assigning', needs ? 'warn' : '')
+          + stat(onDuty, 'Drivers on duty', onDuty ? 'good' : 'bad') + stat(busy, 'Busy on a job')
+          + stat(recent.length, 'Jobs, last 24h') + stat(missed, 'Missed, last 24h', missed ? 'bad' : '');
+      } else {
+        const waiting = data.my_jobs.filter((j) => j.status === 'offered' && j.offer_status === 'sent').length;
+        const mineOpen = data.my_jobs.filter((j) => j.status === 'accepted' && j.offer_status === 'accepted').length;
+        const dutyLabel = me.duty === 'on' ? 'On duty' : me.duty === 'busy' ? 'Busy' : 'Off';
+        stats = stat(waiting, 'Waiting for you', waiting ? 'hot' : '') + stat(mineOpen, 'Your active jobs', mineOpen ? 'good' : '')
+          + stat(`<span style="font-size:1.1rem">${dutyLabel}</span>`, 'Your status', me.duty === 'on' ? 'good' : me.duty === 'busy' ? 'warn' : '');
+      }
+      return `<article class="card card-wide fl-hero"><div class="card-body">
+        <div class="fl-hero-top">
+          <div class="fl-hero-name"><span class="fl-hero-icon"><i class="fa-solid fa-truck"></i></span>
+            <div><h2>${esc(f.name)}</h2><div class="fl-hero-sub">${sub}</div></div></div>
+          <div class="fl-hero-pills">${pills}</div>
+        </div>
+        <div class="fl-stats${manager ? '' : ' n3'}">${stats}</div>
+        ${data.live ? '' : '<div class="al-note warn"><i class="fa-solid fa-triangle-exclamation"></i> Transcript alerts aren\'t switched on server-wide yet, so no jobs will be created.</div>'}
+      </div></article>`;
+    }
+
     function meCard() {
       const me = data.me;
       const canDuty = me.is_driver || me.is_coordinator;
@@ -295,8 +407,9 @@
         <p class="al-note">${me.is_coordinator && !me.is_driver
           ? (selfAssign() ? 'The fleet is on self assign, so jobs go straight to drivers. You can still assign or reassign open jobs from the board.' : 'While a coordinator is on duty, new jobs come to coordinators to assign.')
           : 'Only on-duty drivers are offered jobs. Accepting one marks you busy until you mark it done.'}</p>` : '';
-      const live = data.live ? '' : '<div class="al-note warn">Transcript alerts aren\'t switched on server-wide yet, so no jobs will be created.</div>';
-      return card(`You · ${esc(data.fleet.name)}`, esc(roleText(me)), `<div class="fl-me"><div>${duty || '<p style="margin:0">You manage this fleet. Owners don\'t go on duty unless they\'re also a coordinator or driver.</p>'}</div><div>${ntfyBlock()}${live}</div></div>`);
+      return card('Your status', canDuty ? (me.duty === 'on' ? 'On duty' : me.duty === 'busy' ? 'Busy' : 'Off duty') : 'Owner', `
+        <div class="fl-me-block">${duty || '<p style="margin:0">You manage this fleet. To take jobs or assign them, tick Driver or Coordinator on your own row under Members.</p>'}</div>
+        <div class="fl-me-block">${ntfyBlock()}</div>`);
     }
 
     function jobBlock(j, ctx) {
@@ -318,15 +431,20 @@
         if (open || j.status === 'accepted') acts.push(`<button class="btn btn-danger" data-act="cancel" data-job="${j.id}">Cancel</button>`);
         acts.push(`<button class="btn btn-secondary" data-act="history" data-job="${j.id}">History</button>`);
       }
-      const who = j.driver_user_id ? ` · ${esc(nameOf(j.driver_user_id))}` : '';
       const waiting = ctx === 'driver' && j.offer_status === 'sent' && j.status === 'offered';
       const takenByOther = ctx === 'driver' && j.offer_status !== 'accepted' && ['accepted', 'done'].includes(j.status);
       const pill = takenByOther ? '<span class="pill pill-gray">Taken</span>' : ctx === 'driver' && j.offer_status === 'declined' ? '<span class="pill pill-gray">Declined</span>' : statusPill(j.status);
-      const expires = open && j.expires_at ? ` · times out ${fmtTime(j.expires_at)}` : '';
-      return `<div class="fl-job${focusJob === j.id ? ' focus' : ''}${waiting ? ' mine' : ''}" id="flJob${j.id}">
-        <div class="fl-job-head"><span class="fl-job-title">#${j.id} ${esc(j.labels.join(', '))}</span>${pill}</div>
-        <div class="fl-job-meta">${esc(j.talkgroup_name || '')} (TG ${j.talkgroup}) · ${esc(j.preset_name)} · ${fmtTime(j.created_at)}${who}${expires}${j.via === 'fc' ? ' · assigned' : ''}</div>
-        ${rx}
+      const meta = [
+        `<span><i class="fa-solid fa-tower-broadcast"></i>${esc(j.talkgroup_name || 'Talkgroup')} · TG ${j.talkgroup}</span>`,
+        `<span><i class="fa-solid fa-layer-group"></i>${esc(j.preset_name)}</span>`,
+        `<span><i class="fa-regular fa-clock"></i>${fmtTime(j.created_at)}</span>`,
+        j.driver_user_id && `<span><i class="fa-solid fa-user"></i>${esc(nameOf(j.driver_user_id))}${j.via === 'fc' ? ' (assigned)' : ''}</span>`,
+        open && j.expires_at && `<span class="due"><i class="fa-solid fa-hourglass-half"></i>times out ${fmtClock(new Date(j.expires_at).getTime() / 1000).slice(0, 5)}</span>`,
+      ].filter(Boolean).join('');
+      return `<div class="fl-job st-${esc(j.status)}${takenByOther ? ' taken' : ''}${focusJob === j.id ? ' focus' : ''}${waiting ? ' mine' : ''}" id="flJob${j.id}">
+        <div class="fl-job-head"><span class="fl-job-title"><span class="id">#${j.id}</span>${esc(j.labels.join(', '))}</span>${pill}</div>
+        <div class="fl-job-meta">${meta}</div>
+        ${rx ? `<div class="fl-rx-wrap">${rx}</div>` : ''}
         ${acts.length ? `<div class="fl-job-actions${ctx === 'driver' ? ' big' : ''}">${acts.join('')}</div>` : ''}
         ${openEvents.has(j.id) ? `<div class="fl-events">${openEvents.get(j.id)}</div>` : ''}
       </div>`;
@@ -337,7 +455,7 @@
       // Jobs waiting for an answer first, then the rest newest first.
       const waitingFirst = [...data.my_jobs].sort((a, b) => (b.offer_status === 'sent' && b.status === 'offered') - (a.offer_status === 'sent' && a.status === 'offered'));
       const list = waitingFirst.map((j) => jobBlock(j, 'driver')).join('');
-      return card('My jobs', `${data.my_jobs.filter((j) => j.status === 'offered' && j.offer_status === 'sent').length} waiting`, list || '<p style="margin:0">No jobs in the last 3 days.</p>');
+      return card('My jobs', `${data.my_jobs.filter((j) => j.status === 'offered' && j.offer_status === 'sent').length} waiting`, list || '<div class="fl-empty"><i class="fa-solid fa-mug-hot"></i>No jobs in the last 3 days. Jobs offered to you show up here and in the ntfy app.</div>');
     }
 
     const selfAssign = () => data.fleet.assign_mode === 'self';
@@ -345,7 +463,7 @@
     // Owner and coordinators: how new jobs are routed, and who is on duty now.
     function routingCard() {
       const act = data.members.filter((m) => m.status === 'active');
-      const names = (list) => list.map((m) => `<span class="fl-who">${esc(m.display_name || 'Unnamed user')}${m.has_ntfy ? '' : ' <span class="pill pill-red">No ntfy</span>'}</span>`).join('') || '<span class="fl-none">Nobody</span>';
+      const names = (list) => list.map((m) => `<div class="fl-person">${avatar(m)}<span class="nm">${esc(m.display_name || 'Unnamed user')}</span>${m.has_ntfy ? '' : '<span class="pill pill-red">No ntfy</span>'}</div>`).join('') || '<span class="fl-none">Nobody</span>';
       const fcs = act.filter((m) => m.is_coordinator && m.duty === 'on');
       const drivers = act.filter((m) => m.is_driver && m.duty === 'on');
       const busy = act.filter((m) => m.is_driver && m.duty === 'busy');
@@ -353,7 +471,7 @@
       const note = mode === 'self'
         ? 'New jobs go straight to the preset\'s on-duty drivers; the first to accept takes it. Coordinators can still assign or reassign open jobs.'
         : (fcs.length ? 'New jobs wait for an on-duty coordinator to assign a driver.' : 'No coordinator is on duty, so new jobs go straight to the preset\'s on-duty drivers until one is.');
-      return card('Job routing', `${drivers.length} driver${drivers.length === 1 ? '' : 's'} on duty`, `
+      return card('Job routing', selfAssign() ? 'Self assign' : 'Coordinator', `
         <div class="fl-route">
           <div class="fl-duty" role="group" aria-label="Job routing">
             <button data-assign="fc" class="${mode === 'fc' ? 'on' : ''}">Coordinator assigns</button>
@@ -372,8 +490,8 @@
       const open = data.jobs.filter((j) => ['awaiting_fc', 'offered', 'accepted'].includes(j.status));
       const closed = data.jobs.filter((j) => !open.includes(j)).slice(0, 15);
       return card('Job board', `${open.length} open`, `
-        ${open.map((j) => jobBlock(j, 'fc')).join('') || '<p>No open jobs.</p>'}
-        ${closed.length ? `<div class="form-label" style="margin-top:1rem">Recent</div>${closed.map((j) => jobBlock(j, 'fc')).join('')}` : ''}`);
+        ${open.map((j) => jobBlock(j, 'fc')).join('') || '<div class="fl-empty"><i class="fa-solid fa-clipboard-check"></i>No open jobs. New matches from your presets appear here.</div>'}
+        ${closed.length ? `<div class="fl-sec">Recent</div>${closed.map((j) => jobBlock(j, 'fc')).join('')}` : ''}`);
     }
 
     function membersCard() {
@@ -386,7 +504,7 @@
              <label class="al-inline"><input type="checkbox" data-role="is_driver" data-uid="${esc(m.user_id)}" ${m.is_driver ? 'checked' : ''}> Driver</label>`
           : esc(roleText(m));
         return `<div class="fl-member">
-          <span class="name">${esc(m.display_name || 'Unnamed user')}${m.is_owner ? ' <span class="pill pill-gray">Owner</span>' : ''}</span>
+          <span class="name">${avatar(m)}<span>${esc(m.display_name || 'Unnamed user')}</span>${m.is_owner ? '<span class="pill pill-gray">Owner</span>' : ''}</span>
           <span class="roles">${roles}</span>
           <span class="status">${pending ? '<span class="pill pill-gray">Awaiting staff</span>' : dutyPill(m.duty)}</span>
           <span class="ntfy">${m.has_ntfy ? '<span class="pill pill-green">ntfy</span>' : '<span class="pill pill-red">No ntfy</span>'}</span>
@@ -501,7 +619,11 @@
       if (inviteCode) { root.innerHTML = joinCard(); return wire(); }
       if (!data) { root.innerHTML = pendingCard() + (mine.some((m) => m.is_owner) ? '' : applyCard()); return wire(); }
       const manager = data.me.is_owner || data.me.is_coordinator;
-      root.innerHTML = pickerCard(active) + meCard() + myJobsCard() + (manager ? routingCard() + boardCard() + presetsCard() : '') + membersCard() + settingsCard() + pendingCard();
+      const main = myJobsCard() + (manager ? boardCard() : '');
+      const side = meCard() + (manager ? routingCard() : '');
+      root.innerHTML = pickerCard(active) + overviewCard()
+        + `<div class="card-wide fl-dash"><div class="fl-col fl-main">${main}</div><div class="fl-col fl-side">${side}</div></div>`
+        + (manager ? presetsCard() : '') + membersCard() + settingsCard() + pendingCard();
       wire();
       if (focusJob) { document.getElementById(`flJob${focusJob}`)?.scrollIntoView({ block: 'center' }); }
     }
