@@ -137,6 +137,10 @@
     .fl-job.st-accepted { border-left-color: #22c55e; }
     .fl-job.st-missed { border-left-color: #ef4444; }
     .fl-job.st-done, .fl-job.st-cancelled, .fl-job.taken { border-left-color: #475569; opacity: 0.85; }
+    .fl-current { border-color: rgba(34,197,94,0.55); background: radial-gradient(circle at 0 0, rgba(34,197,94,0.12), transparent 55%), var(--bg-elevated); }
+    .fl-current .card-title i { color: #4ade80; margin-right: 0.35rem; }
+    .fl-current .fl-job { background: rgba(2,6,23,0.35); margin-bottom: 0; }
+    .fl-current .fl-job + .fl-job { margin-top: 0.6rem; }
     .fl-job-title .id { color: var(--text-soft); font-weight: 500; font-size: 0.8rem; margin-right: 0.35rem; font-variant-numeric: tabular-nums; }
     .fl-job-meta { display: flex; flex-wrap: wrap; gap: 0.15rem 0.9rem; }
     .fl-job-meta i { margin-right: 0.3rem; opacity: 0.7; }
@@ -443,15 +447,18 @@
       }
       const waiting = ctx === 'driver' && j.offer_status === 'sent' && j.status === 'offered';
       const takenByOther = ctx === 'driver' && j.offer_status !== 'accepted' && ['accepted', 'done'].includes(j.status);
-      const pill = takenByOther ? '<span class="pill pill-gray">Taken</span>' : ctx === 'driver' && j.offer_status === 'declined' ? '<span class="pill pill-gray">Declined</span>' : statusPill(j.status);
+      const pill = takenByOther ? '<span class="pill pill-gray">Taken</span>'
+        : ctx === 'driver' && j.offer_status === 'declined' ? '<span class="pill pill-gray">Declined</span>'
+        : ctx === 'driver' && j.offer_status === 'withdrawn' && j.status === 'offered' ? '<span class="pill pill-gray">Withdrawn</span>'
+        : statusPill(j.status);
       const meta = [
         `<span><i class="fa-solid fa-tower-broadcast"></i>${esc(j.talkgroup_name || 'Talkgroup')} · TG ${j.talkgroup}</span>`,
         `<span><i class="fa-solid fa-layer-group"></i>${esc(j.preset_name)}</span>`,
         `<span><i class="fa-regular fa-clock"></i>${fmtTime(j.created_at)}</span>`,
         j.driver_user_id && `<span><i class="fa-solid fa-user"></i>${esc(nameOf(j.driver_user_id))}${j.via === 'fc' ? ' (assigned)' : ''}</span>`,
-        open && j.expires_at && `<span class="due"><i class="fa-solid fa-hourglass-half"></i>times out ${fmtClock(new Date(j.expires_at).getTime() / 1000).slice(0, 5)}</span>`,
+        open && j.expires_at && !(ctx === 'driver' && j.offer_status !== 'sent') && `<span class="due"><i class="fa-solid fa-hourglass-half"></i>times out ${fmtClock(new Date(j.expires_at).getTime() / 1000).slice(0, 5)}</span>`,
       ].filter(Boolean).join('');
-      return `<div class="fl-job st-${esc(j.status)}${takenByOther ? ' taken' : ''}${focusJob === j.id ? ' focus' : ''}${waiting ? ' mine' : ''}" id="flJob${j.id}">
+      return `<div class="fl-job st-${esc(j.status)}${takenByOther || (ctx === 'driver' && ['withdrawn', 'declined'].includes(j.offer_status)) ? ' taken' : ''}${focusJob === j.id ? ' focus' : ''}${waiting ? ' mine' : ''}" id="flJob${j.id}">
         <div class="fl-job-head"><span class="fl-job-title"><span class="id">#${j.id}</span>${esc(j.labels.join(', '))}</span>${pill}</div>
         <div class="fl-job-meta">${meta}</div>
         ${rx ? `<div class="fl-rx-wrap">${rx}</div>` : ''}
@@ -462,10 +469,21 @@
 
     function myJobsCard() {
       if (!data.me.is_driver) return '';
-      // Jobs waiting for an answer first, then the rest newest first.
-      const waitingFirst = [...data.my_jobs].sort((a, b) => (b.offer_status === 'sent' && b.status === 'offered') - (a.offer_status === 'sent' && a.status === 'offered'));
-      const list = waitingFirst.map((j) => jobBlock(j, 'driver')).join('');
-      return card('My jobs', `${data.my_jobs.filter((j) => j.status === 'offered' && j.offer_status === 'sent').length} waiting`, list || '<div class="fl-empty"><i class="fa-solid fa-mug-hot"></i>No jobs in the last 3 days. Jobs offered to you show up here and in the ntfy app.</div>');
+      const mineNow = (j) => j.status === 'accepted' && j.offer_status === 'accepted';
+      const waiting = (j) => j.status === 'offered' && j.offer_status === 'sent';
+      const current = data.my_jobs.filter(mineNow);
+      const offered = data.my_jobs.filter(waiting);
+      const rest = data.my_jobs.filter((j) => !mineNow(j) && !waiting(j)).slice(0, 10);
+      const currentCard = current.length
+        ? `<article class="card card-wide fl-current"><div class="card-header"><div class="card-title"><i class="fa-solid fa-truck-arrow-right"></i> Current job</div><div class="card-tag">${current.length > 1 ? `${current.length} jobs` : 'You\'re at this job'}</div></div>
+            <div class="card-body">${current.map((j) => jobBlock(j, 'driver')).join('')}</div></article>`
+        : '';
+      const body = (offered.length ? `<div class="fl-sec" style="margin-top:0">Offered to you</div>${offered.map((j) => jobBlock(j, 'driver')).join('')}` : '')
+        + (rest.length ? `<div class="fl-sec"${offered.length ? '' : ' style="margin-top:0"'}>Recent</div>${rest.map((j) => jobBlock(j, 'driver')).join('')}` : '');
+      const empty = current.length
+        ? '<div class="fl-empty"><i class="fa-solid fa-inbox"></i>No other jobs right now.</div>'
+        : '<div class="fl-empty"><i class="fa-solid fa-mug-hot"></i>No jobs in the last 3 days. Jobs offered to you show up here and in the ntfy app.</div>';
+      return currentCard + card(current.length ? 'Other jobs' : 'My jobs', `${offered.length} waiting`, body || empty);
     }
 
     const selfAssign = () => data.fleet.assign_mode === 'self';

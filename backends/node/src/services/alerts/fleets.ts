@@ -915,12 +915,22 @@ export async function respond(
       [job.id, job.fleet_id],
     );
     await c.query(`UPDATE fleet_members SET duty = 'at_job' WHERE fleet_id = $1 AND user_id = $2`, [job.fleet_id, offer.user_id]);
+    // They're at a job now, so take back their other open broadcast offers in
+    // this fleet (the other drivers on those still have them). A job a
+    // coordinator assigned to them stays theirs to answer.
+    await c.query(
+      `UPDATE fleet_job_offers o SET status = 'withdrawn', responded_at = now()
+         FROM fleet_jobs j
+        WHERE o.job_id = j.id AND j.fleet_id = $1 AND o.user_id = $2 AND o.status = 'sent'
+          AND o.job_id <> $3 AND j.via = 'broadcast'`,
+      [job.fleet_id, offer.user_id, job.id],
+    );
     await event(c, job.id, offer.user_id, 'accepted');
     const name = await c.query<{ display_name: string | null }>('SELECT display_name FROM user_profiles WHERE user_id = $1', [offer.user_id]);
     const who = name.rows[0]?.display_name || 'a driver';
     const mine = await topicsFor(c, `m.fleet_id = $1 AND m.user_id = $2`, [job.fleet_id, offer.user_id]);
     const fcs = await onDutyCoordinators(c, job.fleet_id);
-    pushes.push(() => notify(mine, `Yours: ${jobTitle(job)}`, 'You accepted this job. You are now marked busy; mark it done on the fleet page.', job.id, 'high'));
+    pushes.push(() => notify(mine, `Yours: ${jobTitle(job)}`, 'You accepted this job. You are now At job; mark it done on the fleet page.', job.id, 'high'));
     pushes.push(() => notify(others.rows, `Taken: Job #${job.id}`, `${who} accepted this job.`, job.id, 'low'));
     pushes.push(() => notify(fcs, `Accepted: ${jobTitle(job)}`, `${who} accepted this job.`, job.id));
     return { ok: true, message: 'Accepted. The job is yours.' };

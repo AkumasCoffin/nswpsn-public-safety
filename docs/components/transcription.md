@@ -384,7 +384,9 @@ vehicles (`api/fleet.ts`, `wire?tab=fleet`), which are unrelated. Code:
 - **Driver status** (`fleet_members.duty`, migration 149): Off duty (`off`),
   Available (`on`), At job (`at_job`) and Busy (`busy`). Only Available drivers
   are offered jobs (an assigned job still reaches whoever the coordinator
-  picks). Accepting sets At job; done or cancelled sets them back to Available.
+  picks). Accepting sets At job and withdraws that driver's other open
+  broadcast offers in the fleet (other drivers keep theirs; a coordinator's
+  direct assignment stays); done or cancelled sets them back to Available.
   Busy is set by hand: on shift but not taking jobs. Coordinators only use Off
   duty / Available; "on duty" for a coordinator means Available.
 - **Accept / Decline from the notification.** ntfy `http` action buttons POST to

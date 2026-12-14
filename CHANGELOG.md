@@ -52,7 +52,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **alerts:** fleet drivers have four statuses: Off duty, Available, At job
   and Busy. Only Available drivers are offered jobs; accepting sets At job
   and finishing sets Available again; Busy is set by hand. Migration 149
-  (old automatic "busy" rows become At job).
+  (old automatic "busy" rows become At job). Accepting also withdraws the
+  driver's other open offers, and the driver's page shows the current job on
+  top, then offers, then recent jobs.
 
 ### Changed (cooldown)
 - **alerts:** the keyword cooldown is now 15 minutes by default (was 2) and
