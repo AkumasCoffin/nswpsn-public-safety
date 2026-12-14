@@ -3308,6 +3308,7 @@
           </button>
           <div class="tab-dd-menu" id="requests-dd-menu" role="menu" aria-label="Moderation section">
             <button class="tab-dd-item active" role="menuitem" data-kind="signup" onclick="openRequestsView('signup')"><i class="fas fa-user-plus"></i> Signup requests</button>
+            <button class="tab-dd-item" role="menuitem" data-kind="fleets" id="dd-fleets-item" style="display:none;" onclick="openRequestsView('fleets')"><i class="fas fa-truck"></i> Fleet signups <span class="dd-count" id="dd-fleets-badge" style="display:none;"></span></button>
             <button class="tab-dd-item" role="menuitem" data-kind="data" onclick="openRequestsView('data')"><i class="fas fa-table"></i> Data changes <span class="dd-count" id="dd-data-badge" style="display:none;"></span></button>
             <button class="tab-dd-item" role="menuitem" data-kind="apikeys" id="dd-apikeys-item" onclick="openRequestsView('apikeys')"><i class="fas fa-key"></i> API keys <span class="dd-count" id="dd-apikeys-badge" style="display:none;"></span></button>
             <button class="tab-dd-item" role="menuitem" data-kind="approvals" onclick="openRequestsView('approvals')"><i class="fas fa-clock"></i> Wire approvals <span class="dd-count" id="dd-approvals-badge" style="display:none;"></span></button>
@@ -3662,6 +3663,14 @@
           </div>
         </div>
 
+        <!-- Fleet signups: tow companies registering a fleet (signup page),
+             and people joining a fleet by invite. Both wait for staff. -->
+        <div id="requests-fleets-view" style="display:none;">
+          <div class="dev-section-h">Fleet signups</div>
+          <p class="al-help">Tow companies register a fleet on the signup page. Nothing works until you approve the fleet; each coordinator or driver who joins by invite waits for your approval too.</p>
+          <div id="al-fleets"><div class="loading"><i class="fas fa-spinner"></i></div></div>
+        </div>
+
         <div id="requests-discord-view" style="display:none;">
           <div class="dev-section-h">Discord notifications</div>
           <div class="dev-card" style="max-width:760px;">
@@ -3810,9 +3819,7 @@
           <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="alLoad()"><i class="fas fa-sync-alt"></i> Refresh</button>
         </div>
 
-        <h3 class="dev-section-h">Fleet accounts</h3>
-        <p class="al-help">Tow companies apply at /fleet-account and invite their coordinators and drivers. Nothing works until you approve the fleet, and each person who joins waits for your approval too.</p>
-        <div id="al-fleets"><div class="loading"><i class="fas fa-spinner"></i></div></div>
+        <p class="al-help">Fleet signups and people joining fleets are approved under <a href="#" onclick="openRequestsView('fleets'); return false;" style="color:var(--accent)">Moderation &rsaquo; Fleet signups</a>.</p>
 
         <h3 class="dev-section-h">Subscribers</h3>
         <div id="al-subs"><div class="loading"><i class="fas fa-spinner"></i></div></div>
@@ -17248,7 +17255,6 @@
       document.getElementById('al-state').textContent =
         `${alData.ntfy_configured ? 'ntfy connected' : 'ntfy NOT configured'} · ${alData.live ? 'loop on' : 'loop off (TRANSCRIPT_ALERTS_ENABLED)'}`;
       alRenderSubs();
-      alLoadFleets();
       document.getElementById('al-vocab').value = (alData.vocab || []).map((g) => g.join(', ')).join('\n');
       alRenderPresets(alData.presets || []);
       const st = alData.settings || { negators: [], negation_window: 3, cancel_phrases: [] };
@@ -17349,30 +17355,45 @@
           + `<br>Read as: <code>${escapeHtml(r.normalized)}</code>`;
       } catch (e) { out.textContent = e.message; }
     }
-    async function alLoadFleets() {
+    function alFleetsBadge(d) {
+      const n = (d.fleets || []).filter((f) => f.status === 'pending').length + (d.pending_members || []).length;
+      const b = document.getElementById('dd-fleets-badge');
+      if (b) { b.textContent = n; b.style.display = n ? '' : 'none'; }
+    }
+    async function alLoadFleets(badgeOnly) {
       const el = document.getElementById('al-fleets');
       let d;
       try { d = await alApi('GET', '/api/fleets/admin'); }
-      catch (e) { el.innerHTML = `<div class="al-help">${escapeHtml(e.message)}</div>`; return; }
-      const when = (t) => t ? new Date(t).toLocaleString('en-AU') : '—';
+      catch (e) { if (!badgeOnly && el) el.innerHTML = `<div class="al-help">${escapeHtml(e.message)}</div>`; return; }
+      alFleetsBadge(d);
+      if (badgeOnly || !el) return;
+      const when = (t) => t ? new Date(t).toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
       const role = (m) => [m.is_coordinator && 'Coordinator', m.is_driver && 'Driver'].filter(Boolean).join(', ');
       const btn = (label, cls, call) => `<button class="btn ${cls} btn-sm" onclick="${call}">${label}</button>`;
-      const pending = (d.pending_members || []).map((m) => `<tr>
-          <td>${escapeHtml(m.display_name || m.user_id)}</td><td>${escapeHtml(m.fleet_name)}</td><td>${escapeHtml(role(m))}</td>
-          <td>${escapeHtml(m.invited_by_name || '—')}</td><td>${when(m.created_at)}</td>
-          <td class="al-actbtns">${btn('Approve', 'btn-primary', `alFleetMember(${m.fleet_id}, '${escapeHtml(m.user_id)}', true)`)} ${btn('Reject', 'btn-secondary', `alFleetMember(${m.fleet_id}, '${escapeHtml(m.user_id)}', false)`)}</td></tr>`).join('');
-      const fleets = (d.fleets || []).map((f) => {
+      const size = (f) => [f.vehicle_count ? `${f.vehicle_count} vehicle${f.vehicle_count === 1 ? '' : 's'}` : '', f.driver_count ? `${f.driver_count} driver${f.driver_count === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') || '—';
+      const fleets = d.fleets || [];
+      const pendingFleets = fleets.filter((f) => f.status === 'pending');
+      const otherFleets = fleets.filter((f) => f.status !== 'pending');
+      const fleetRow = (f) => {
         const acts = f.status === 'pending'
-          ? btn('Approve', 'btn-primary', `alFleetDecide(${f.id}, 'approved')`) + ' ' + btn('Reject', 'btn-secondary', `alFleetDecide(${f.id}, 'rejected')`)
+          ? btn('Approve', 'btn-primary', `alFleetDecide(${f.id}, 'approved')`) + btn('Reject', 'btn-secondary', `alFleetDecide(${f.id}, 'rejected')`)
           : f.status === 'approved' ? btn('Suspend', 'btn-secondary', `alFleetDecide(${f.id}, 'suspended')`)
           : btn('Restore', 'btn-secondary', `alFleetDecide(${f.id}, 'approved')`);
-        return `<tr><td>${escapeHtml(f.name)}</td><td>${escapeHtml(f.owner_name || f.owner_user_id)}</td><td><span class="al-pill ${escapeHtml(f.status)}">${escapeHtml(f.status)}</span></td>
-          <td>${f.members}</td><td>${f.jobs_7d}</td><td>${when(f.created_at)}</td><td class="al-actbtns">${acts}</td></tr>`;
-      }).join('');
-      el.innerHTML = (pending ? `<div class="al-sub">Waiting to join (${(d.pending_members || []).length})</div><div class="al-scroll"><table class="nd-table"><thead><tr><th>User</th><th>Fleet</th><th>Role</th><th>Invited by</th><th>Joined</th><th></th></tr></thead><tbody>${pending}</tbody></table></div>` : '')
-        + `<div class="al-sub">Fleets</div>`
-        + (fleets ? `<div class="al-scroll"><table class="nd-table"><thead><tr><th>Fleet</th><th>Owner</th><th>Status</th><th>Members</th><th>Jobs 7d</th><th>Applied</th><th></th></tr></thead><tbody>${fleets}</tbody></table></div>`
-          : '<div class="al-help">No fleets yet.</div>');
+        return `<tr><td><b>${escapeHtml(f.name)}</b></td><td>${escapeHtml(f.owner_name || f.owner_user_id)}</td><td>${escapeHtml(size(f))}</td><td>${escapeHtml(f.service_area || '—')}</td>
+          <td><span class="al-pill ${escapeHtml(f.status)}">${escapeHtml(f.status)}</span></td><td>${f.status === 'pending' ? '' : `${f.members} · ${f.jobs_7d}`}</td><td>${when(f.created_at)}</td><td class="al-actbtns">${acts}</td></tr>`;
+      };
+      const head = '<thead><tr><th>Company</th><th>Owner</th><th>Size</th><th>Service area</th><th>Status</th><th>Members · jobs 7d</th><th>Applied</th><th></th></tr></thead>';
+      const members = (d.pending_members || []).map((m) => `<tr>
+          <td>${escapeHtml(m.display_name || m.user_id)}</td><td>${escapeHtml(m.fleet_name)}</td><td>${escapeHtml(role(m))}</td>
+          <td>${escapeHtml(m.invited_by_name || '—')}</td><td>${when(m.created_at)}</td>
+          <td class="al-actbtns">${btn('Approve', 'btn-primary', `alFleetMember(${m.fleet_id}, '${escapeHtml(m.user_id)}', true)`)}${btn('Reject', 'btn-secondary', `alFleetMember(${m.fleet_id}, '${escapeHtml(m.user_id)}', false)`)}</td></tr>`).join('');
+      el.innerHTML =
+        `<div class="al-sub">New fleets waiting (${pendingFleets.length})</div>`
+        + (pendingFleets.length ? `<div class="al-scroll"><table class="nd-table">${head}<tbody>${pendingFleets.map(fleetRow).join('')}</tbody></table></div>` : '<div class="al-help">None waiting.</div>')
+        + `<div class="al-sub">People joining a fleet (${(d.pending_members || []).length})</div>`
+        + (members ? `<div class="al-scroll"><table class="nd-table"><thead><tr><th>User</th><th>Fleet</th><th>Role</th><th>Invited by</th><th>Joined</th><th></th></tr></thead><tbody>${members}</tbody></table></div>` : '<div class="al-help">None waiting.</div>')
+        + `<div class="al-sub">All fleets (${otherFleets.length})</div>`
+        + (otherFleets.length ? `<div class="al-scroll"><table class="nd-table">${head}<tbody>${otherFleets.map(fleetRow).join('')}</tbody></table></div>` : '<div class="al-help">No approved fleets yet.</div>');
     }
     async function alFleetDecide(id, status) {
       if (status !== 'approved' && !(await uiConfirm(status === 'rejected' ? 'Reject this fleet application?' : 'Suspend this fleet? Its presets stop creating jobs until you restore it.', { okText: status === 'rejected' ? 'Reject' : 'Suspend', danger: true }))) return;
@@ -17422,6 +17443,11 @@
       // user-management flag rather than the generic Moderation one.
       const akItem = document.getElementById('dd-apikeys-item');
       if (akItem) akItem.style.display = userPermissions.can_manage_users ? '' : 'none';
+      // Fleet signups (tow companies) are approved by user managers; the
+      // count shows on the menu entry straight away.
+      const flItem = document.getElementById('dd-fleets-item');
+      if (flItem) flItem.style.display = userPermissions.can_manage_users ? '' : 'none';
+      if (userPermissions.can_manage_users) alLoadFleets(true);
 
       // View-only Nodes tab: when the viewer can't manage nodes (node_monitor),
       // flip the body into read-only mode so the CSS strips every mutating
@@ -17471,7 +17497,7 @@
     let _dcFilter = 'pending';
     let _reqKind = 'signup';
     function switchRequestsView(kind) {
-      const views = { signup: 'requests-signup-view', data: 'requests-datachanges-view', apikeys: 'requests-apikeys-view', approvals: 'requests-approvals-view', takedowns: 'requests-takedowns-view', restrictions: 'requests-restrictions-view', notices: 'requests-notices-view', discord: 'requests-discord-view' };
+      const views = { signup: 'requests-signup-view', data: 'requests-datachanges-view', apikeys: 'requests-apikeys-view', approvals: 'requests-approvals-view', takedowns: 'requests-takedowns-view', restrictions: 'requests-restrictions-view', notices: 'requests-notices-view', discord: 'requests-discord-view', fleets: 'requests-fleets-view' };
       Object.entries(views).forEach(([k, id]) => { const el = document.getElementById(id); if (el) el.style.display = (k === kind) ? 'block' : 'none'; });
       if (kind === 'data') loadDataChanges();
       else if (kind === 'apikeys') loadApiKeysView();
@@ -17480,6 +17506,7 @@
       else if (kind === 'restrictions') loadRestrictions();
       else if (kind === 'notices') loadNotices();
       else if (kind === 'discord') loadDiscordNotify();
+      else if (kind === 'fleets') alLoadFleets();
     }
     // Requests dropdown lives in the tab bar and behaves exactly like the Data
     // tab dropdown (toggleDataMenu/openDataMode).

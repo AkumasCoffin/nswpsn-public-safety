@@ -28,7 +28,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   sent to an on-duty coordinator to assign, or to every on-duty driver on the
   preset, first to accept wins. Accept / Decline work straight from the ntfy
   notification. Jobs time out (5 minutes by default) and are kept with their
-  history. Staff manage fleets on the staff page's Alerts tab. Migration 145.
+  history. Migration 145.
+- **alerts:** fleets are registered from the signup page ("Register a Fleet",
+  `/signup?as=fleet`), which makes the owner's personal account and files the
+  fleet with company name, vehicles, drivers and service area. Staff approve
+  fleets and joiners under Moderation › Fleet signups. Migration 146.
 
 ### Changed
 - **alerts:** "Sustained activity" mode is replaced by "Spike + keyword": a

@@ -248,12 +248,9 @@
         <div class="al-actions"><button class="btn btn-primary" id="flJoin">Join fleet</button><button class="btn btn-secondary" id="flJoinCancel">Not now</button></div>`);
     }
     function applyCard() {
-      return card('Start a fleet', 'For tow companies', `
-        <p>Apply for a fleet account for your company. Staff check and approve it; you can then invite your coordinators and drivers.</p>
-        <div class="al-row">
-          <input class="form-input" id="flName" maxlength="80" placeholder="Company name">
-          <button class="btn btn-primary" id="flApply">Apply</button>
-        </div>
+      return card('Register a fleet', 'For tow companies', `
+        <p>Fleet accounts are registered from the sign-up page. You keep your own account and the fleet is linked to it as owner. Staff check and approve it; you can then invite your coordinators and drivers.</p>
+        <div class="al-actions"><a class="btn btn-primary" href="signup?as=fleet" style="gap:0.5rem"><i class="fa-solid fa-truck"></i> Register a fleet</a></div>
         <p class="al-note">Joining someone else's fleet? Open the invite link they sent you.</p>`);
     }
     function pendingCard() {
@@ -440,6 +437,11 @@
       return html || '<div class="al-msg" style="padding:1.2rem">No talkgroups match.</div>';
     }
 
+    function numOrNull(id) {
+      const v = document.getElementById(id).value.trim();
+      return v === '' ? null : Number(v);
+    }
+
     function settingsCard() {
       if (!data.me.is_owner) {
         return `<article class="card card-wide"><div class="card-body al-save"><button class="btn btn-danger" id="flLeave">Leave fleet</button></div></article>`;
@@ -450,6 +452,12 @@
           <div><label class="form-label">Job timeout (minutes)</label><input class="form-input" id="flSTimeout" type="number" min="1" max="120" value="${data.fleet.job_timeout_min}"></div>
         </div>
         <p class="al-note">If nobody accepts a job in this time it's marked missed and you're told. A coordinator who doesn't assign it in time hands it to the preset's on-duty drivers.</p>
+        <div class="fl-grid2" style="margin-top:1rem">
+          <div><label class="form-label">Vehicles</label><input class="form-input" id="flSVehicles" type="number" min="1" max="1000" value="${data.fleet.vehicle_count ?? ''}"></div>
+          <div><label class="form-label">Drivers</label><input class="form-input" id="flSDrivers" type="number" min="1" max="1000" value="${data.fleet.driver_count ?? ''}"></div>
+        </div>
+        <div style="margin-top:0.8rem"><label class="form-label">Service area</label><input class="form-input" id="flSArea" maxlength="120" value="${esc(data.fleet.service_area || '')}" placeholder="e.g. Newcastle, Lake Macquarie, Hunter Valley"></div>
+        <p class="al-note">Vehicles and drivers help us plan for fleet tracking later on.</p>
         <div class="al-save"><button class="btn btn-primary" id="flSSave">Save settings</button></div>`);
     }
 
@@ -535,10 +543,6 @@
         await uiAlert(`You've joined ${r.fleet_name}. Staff will approve you shortly; you'll see the fleet here once they do.`);
       }, load));
       on('flJoinCancel', 'click', () => { inviteCode = null; history.replaceState(null, '', 'fleet-account'); load(); });
-      on('flApply', 'click', () => act(async () => {
-        await api('POST', '/api/fleets', { name: document.getElementById('flName').value.trim() });
-        await uiAlert('Thanks. Staff will review your fleet and approve it.');
-      }, load));
       on('flPick', 'change', (ev) => { fleetId = Number(ev.target.value); editing = null; newInvite = null; refresh(); });
       on('flNtfy', 'click', () => act(async () => {
         const r = await api('POST', '/api/alerts/me/setup');
@@ -593,7 +597,13 @@
         newInvite = { link: r.link };
       }));
       document.querySelectorAll('[data-revoke]').forEach((b) => b.addEventListener('click', () => act(() => api('DELETE', `/api/fleets/${fleetId}/invites/${encodeURIComponent(b.dataset.revoke)}`))));
-      on('flSSave', 'click', () => act(() => api('PATCH', `/api/fleets/${fleetId}`, { name: document.getElementById('flSName').value.trim(), job_timeout_min: Number(document.getElementById('flSTimeout').value) })));
+      on('flSSave', 'click', () => act(() => api('PATCH', `/api/fleets/${fleetId}`, {
+        name: document.getElementById('flSName').value.trim(),
+        job_timeout_min: Number(document.getElementById('flSTimeout').value),
+        vehicle_count: numOrNull('flSVehicles'),
+        driver_count: numOrNull('flSDrivers'),
+        service_area: document.getElementById('flSArea').value.trim(),
+      })));
       on('flLeave', 'click', async () => {
         if (!(await uiConfirm(`Leave ${data.fleet.name}?`, { okText: 'Leave', danger: true }))) return;
         act(async () => { await api('DELETE', `/api/fleets/${fleetId}/members/${encodeURIComponent(data.me.user_id)}`); fleetId = null; }, load);

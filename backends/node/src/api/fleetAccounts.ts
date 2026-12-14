@@ -4,7 +4,7 @@
  * an APPROVED fleet, and staff approve both.
  *
  *   GET    /api/fleets/mine                         — fleets I'm in (or waiting on)
- *   POST   /api/fleets                              — apply for a fleet (staff approve)
+ *   POST   /api/fleets                              — apply for a fleet (staff approve); normally from signup
  *   POST   /api/fleets/join                         — redeem an invite (staff approve)
  *   GET    /api/fleets/:id                          — fleet, me, members, presets, jobs
  *   PATCH  /api/fleets/:id                          — owner: name, job timeout
@@ -42,6 +42,7 @@ import {
   decideFleet,
   decideMember,
   deletePreset,
+  applicationSchema,
   FleetError,
   getFleet,
   getJob,
@@ -98,6 +99,7 @@ async function member(c: Context): Promise<{ me: MemberRow; fleetId: number; use
 }
 
 const nameSchema = z.string().trim().min(2).max(80);
+const countSchema = z.number().int().min(1).max(1000);
 
 fleetsRouter.get('/api/fleets/mine', async (c) => {
   const userId = uid(c);
@@ -112,11 +114,13 @@ fleetsRouter.get('/api/fleets/mine', async (c) => {
 fleetsRouter.post('/api/fleets', async (c) => {
   const userId = uid(c);
   if (!userId) return c.json({ error: 'authentication required' }, 401);
-  const parsed = z.object({ name: nameSchema }).safeParse(await c.req.json().catch(() => null));
-  if (!parsed.success) return c.json({ error: 'a fleet name of 2 to 80 characters is needed' }, 400);
+  const parsed = applicationSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ error: 'company name (2 to 80 characters), vehicles and drivers (1 to 1000) and service area are needed' }, 400);
+  }
   if (!allowHit(`fleet-apply:${userId}`, 3, 60 * 60_000)) return c.json({ error: 'too many attempts, try again later' }, 429);
   try {
-    const id = await applyForFleet(userId, parsed.data.name);
+    const id = await applyForFleet(userId, parsed.data);
     log.info({ userId, fleetId: id }, 'fleets: application');
     return c.json({ ok: true, id });
   } catch (err) {
@@ -206,11 +210,17 @@ fleetsRouter.patch('/api/fleets/:id{[0-9]+}', async (c) => {
   if (m instanceof Response) return m;
   if (!m.me.is_owner) return c.json({ error: 'only the fleet owner can do that' }, 403);
   const parsed = z
-    .object({ name: nameSchema, job_timeout_min: z.number().int().min(1).max(120) })
+    .object({
+      name: nameSchema,
+      job_timeout_min: z.number().int().min(1).max(120),
+      vehicle_count: countSchema.nullable().default(null),
+      driver_count: countSchema.nullable().default(null),
+      service_area: z.string().trim().max(120).default(''),
+    })
     .safeParse(await c.req.json().catch(() => null));
-  if (!parsed.success) return c.json({ error: 'name 2 to 80 characters, timeout 1 to 120 minutes' }, 400);
+  if (!parsed.success) return c.json({ error: 'name 2 to 80 characters, timeout 1 to 120 minutes, counts 1 to 1000' }, 400);
   try {
-    await updateFleet(m.fleetId, parsed.data.name, parsed.data.job_timeout_min);
+    await updateFleet(m.fleetId, parsed.data);
     return c.json({ ok: true });
   } catch (err) {
     return fail(c, err, 'save');

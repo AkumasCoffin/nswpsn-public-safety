@@ -44,6 +44,9 @@ declare module 'hono' {
     /** Whether the provider says the email claim is confirmed. Absent when
      *  the JWT does not say either way — treat that as "not proven". */
     userEmailVerified?: boolean;
+    /** user_metadata.fleet_application, set by the signup page's "Register a
+     *  Fleet" path; unvalidated (the user can edit their own metadata). */
+    fleetApplication?: unknown;
   }
 }
 
@@ -148,6 +151,8 @@ export const optionalSupabaseJwt: MiddlewareHandler = async (c, next) => {
       if (prov) c.set('userProvider', prov);
       const ev = emailVerifiedFromClaims(payload as Record<string, unknown>);
       if (ev !== undefined) c.set('userEmailVerified', ev);
+      const fa = (payload['user_metadata'] as Record<string, unknown> | undefined)?.['fleet_application'];
+      if (fa && typeof fa === 'object') c.set('fleetApplication', fa);
     }
   } catch (err) {
     // Verification failed — log at debug because clients legitimately
@@ -249,6 +254,8 @@ export const requireSupabaseJwt: MiddlewareHandler = async (c, next) => {
     if (prov) c.set('userProvider', prov);
     const ev = emailVerifiedFromClaims(payload as Record<string, unknown>);
     if (ev !== undefined) c.set('userEmailVerified', ev);
+    const fa = (payload['user_metadata'] as Record<string, unknown> | undefined)?.['fleet_application'];
+    if (fa && typeof fa === 'object') c.set('fleetApplication', fa);
   } catch {
     return c.json({ error: 'invalid token' }, 401);
   }

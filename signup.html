@@ -46,6 +46,12 @@
        display:none (e.g. #background-details-group, which only appears once an
        emergency-services background is chosen) keeps its own visibility rule. */
     #signup-form.user-mode [data-contributor-only] { display: none !important; }
+    /* "Register a Fleet" shows the fleet fields and none of the contributor ones. */
+    #signup-form.fleet-mode [data-contributor-only] { display: none !important; }
+    #signup-form:not(.fleet-mode) [data-fleet-only] { display: none !important; }
+    #signup-form.fleet-mode [data-not-fleet] { display: none !important; }
+    .fleet-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 0.8rem; }
+    @media (max-width: 480px) { .fleet-grid { grid-template-columns: 1fr; } }
 
     /* "I want to be a…" role rows: keep the role name on one line and let the
        description take the remaining width (wrapping instead of squeezing the
@@ -367,7 +373,7 @@
           <i class="fas fa-arrow-left"></i> Back to Login
         </a>
         <div class="card-title">
-          <i class="fas fa-user-plus"></i>
+          <i class="fas fa-user-plus" id="signup-card-icon"></i>
           <span id="signup-card-title">Create an account</span>
         </div>
         <p class="card-description" id="signup-card-desc">
@@ -394,6 +400,16 @@
             <div style="color:#94a3b8; font-size:0.82rem; margin-top:0.35rem; line-height:1.5;">
               Map editor, radio/pager feeder, or post to The Wire. Your application is
               reviewed by our team before access is granted.
+            </div>
+          </button>
+          <button type="button" onclick="chooseAccountType('fleet')" style="width:100%; text-align:left; margin-top:0.8rem; padding:1rem 1.1rem; background:rgba(34,197,94,0.08); color:var(--text-primary); border:1px solid rgba(34,197,94,0.35); border-radius:10px; cursor:pointer; font-family:inherit; transition:border-color 0.2s;">
+            <div style="display:flex; align-items:center; gap:0.6rem; font-weight:700; font-size:0.98rem;">
+              <i class="fas fa-truck" style="color:#4ade80;"></i> Register a Fleet
+            </div>
+            <div style="color:#94a3b8; font-size:0.82rem; margin-top:0.35rem; line-height:1.5;">
+              For tow companies. Creates your own account plus a fleet account linked to it,
+              so you can invite coordinators and drivers and get jobs from radio transcripts.
+              Fleets are approved by our team.
             </div>
           </button>
         </div>
@@ -582,6 +598,29 @@
             </div>
           </div>
           
+          <!-- Register a Fleet: the company. The person's own account is made
+               from the fields below; the fleet is linked to it as owner. -->
+          <div data-fleet-only>
+            <div class="form-group">
+              <label class="form-label" for="fleet-name">Company name <span class="required">*</span></label>
+              <input type="text" id="fleet-name" class="form-input" maxlength="80" minlength="2" placeholder="e.g. Hornsby Towing &amp; Recovery" required>
+            </div>
+            <div class="fleet-grid">
+              <div class="form-group">
+                <label class="form-label" for="fleet-vehicles">Fleet size (vehicles) <span class="required">*</span></label>
+                <input type="number" id="fleet-vehicles" class="form-input" min="1" max="1000" inputmode="numeric" placeholder="e.g. 6" required>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="fleet-drivers">Crew size (drivers) <span class="required">*</span></label>
+                <input type="number" id="fleet-drivers" class="form-input" min="1" max="1000" inputmode="numeric" placeholder="e.g. 8" required>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="fleet-area">Service area <span class="required">*</span></label>
+              <input type="text" id="fleet-area" class="form-input" maxlength="120" minlength="2" placeholder="e.g. Hornsby, Upper North Shore, M1 to Wyong" required>
+            </div>
+          </div>
+
           <div class="form-group" id="email-group">
             <label class="form-label">
               Email Address <span class="required">*</span>
@@ -613,7 +652,8 @@
               </label>
               <input type="password" id="signup-password-confirm" class="form-input" placeholder="Repeat your password" autocomplete="new-password">
               <p style="color:#64748b; font-size:0.75rem; margin-top:0.4rem;">
-                Your account is created when you submit — you can sign in straight away, and editor/feeder features switch on once your request is approved.
+                <span data-not-fleet>Your account is created when you submit — you can sign in straight away, and editor/feeder features switch on once your request is approved.</span>
+                <span data-fleet-only>Your account is created when you submit and you can sign in straight away. The fleet switches on once our team approves it.</span>
               </p>
             </div>
           </div>
@@ -786,31 +826,39 @@
     function chooseAccountType(type) {
       _accountType = type;
       const isUser = type === 'user';
+      const isFleet = type === 'fleet';
       document.getElementById('account-type-chooser').style.display = 'none';
       document.getElementById('signup-method-chooser').style.display = 'block';
       const infoBox = document.getElementById('contributor-info-box');
       if (infoBox) infoBox.style.display = isUser ? 'none' : '';
       const title = document.getElementById('signup-card-title');
-      if (title) title.textContent = isUser ? 'Create your account' : 'Apply as a contributor';
+      if (title) title.textContent = isUser ? 'Create your account' : isFleet ? 'Register a fleet' : 'Apply as a contributor';
+      const icon = document.getElementById('signup-card-icon');
+      if (icon) icon.className = isFleet ? 'fas fa-truck' : 'fas fa-user-plus';
       const desc = document.getElementById('signup-card-desc');
       if (desc) {
         desc.textContent = isUser
           ? 'Pick how you want to sign in. Your account is ready straight away.'
-          : 'Tell us how you want to contribute — our team reviews every application.';
+          : isFleet
+            ? 'Your own account is ready straight away; the fleet is linked to it once our team approves it.'
+            : 'Tell us how you want to contribute — our team reviews every application.';
       }
+      if (infoBox) infoBox.style.display = (isUser || isFleet) ? 'none' : '';
       const hint = document.getElementById('method-chooser-hint');
       if (hint) {
         hint.textContent = isUser
           ? 'Choose how you would like to create your account.'
-          : "First, choose how you'd like to create your account — then fill out the request form.";
+          : isFleet
+            ? "First, choose how you'd like to sign in — then tell us about your fleet."
+            : "First, choose how you'd like to create your account — then fill out the request form.";
       }
       // The method captions are contributor-path copy (the deferred Discord
       // link is only true there). The User path needs no captions at all —
       // two buttons explain themselves — so they are hidden outright.
       const dNote = document.getElementById('discord-method-note');
-      if (dNote) dNote.style.display = isUser ? 'none' : '';
+      if (dNote) dNote.style.display = (isUser || isFleet) ? 'none' : '';
       const eNote = document.getElementById('email-method-note');
-      if (eNote) eNote.style.display = isUser ? 'none' : '';
+      if (eNote) eNote.style.display = (isUser || isFleet) ? 'none' : '';
       // Already signed in: a plain User has nothing to create, and a
       // contributor goes straight to the request form — the method chooser is
       // only for visitors who still need an account.
@@ -824,7 +872,13 @@
           if (d2) d2.textContent = 'This account can already open tickets, comment, and use the site.';
           return;
         }
+        const f0 = document.getElementById('signup-form');
+        if (f0) { f0.classList.toggle('fleet-mode', isFleet); f0.classList.remove('user-mode'); }
         revealSignedInForm();
+        if (isFleet) {
+          const sb0 = document.getElementById('submit-btn');
+          if (sb0) sb0.innerHTML = '<i class="fas fa-truck"></i> Register fleet';
+        }
         return;
       }
       // Contributor-only form sections are hidden for the plain User path.
@@ -832,7 +886,10 @@
       // control blocks form submission and can't be focused to show the
       // validation message, so "Create account" would silently do nothing.
       const form = document.getElementById('signup-form');
-      if (form) form.classList.toggle('user-mode', isUser);
+      if (form) {
+        form.classList.toggle('user-mode', isUser);
+        form.classList.toggle('fleet-mode', isFleet);
+      }
       syncHiddenFieldValidation();
     }
     function backToAccountType() {
@@ -846,7 +903,11 @@
       if (title) title.textContent = 'Create an account';
       const desc = document.getElementById('signup-card-desc');
       if (desc) desc.textContent = 'Join AusAware. Pick a plain account, or apply to contribute.';
+      const f1 = document.getElementById('signup-form');
+      if (f1) f1.classList.remove('fleet-mode');
     }
+    /** True on the "Register a Fleet" path. */
+    function isFleetSignup() { return _accountType === 'fleet'; }
     /** True when the visitor is creating a plain (roleless) User account. */
     function isPlainUserSignup() { return _accountType === 'user'; }
 
@@ -892,9 +953,11 @@
       const btn = document.getElementById('submit-btn');
       if (btn) btn.innerHTML = isPlainUserSignup()
         ? '<i class="fas fa-user-plus"></i> Create account'
-        : '<i class="fas fa-paper-plane"></i> Submit Request';
+        : isFleetSignup()
+          ? '<i class="fas fa-truck"></i> Create account &amp; register fleet'
+          : '<i class="fas fa-paper-plane"></i> Submit Request';
       syncHiddenFieldValidation();
-      document.getElementById('email').focus();
+      document.getElementById(isFleetSignup() ? 'fleet-name' : 'email').focus();
     }
 
     function backToMethodChooser() {
@@ -912,6 +975,9 @@
     // Set when a PLAIN USER signup hands off to Discord OAuth — on return we
     // just grant 'authed' and finish (there's no request form to replay).
     const PLAIN_USER_KEY = 'nswpsn:pendingPlainUserSignup';
+    // Set when a FLEET signup hands off to Discord OAuth: the fleet details,
+    // filed as an application on return.
+    const FLEET_KEY = 'nswpsn:pendingFleetSignup';
     // The restored/established Supabase session (null = signed out). Drives the
     // signed-in branches of the chooser so the page never shows account-creation
     // steps to someone who already has an account.
@@ -936,6 +1002,7 @@
       syncHiddenFieldValidation();
       // The plain User path has no form fields to fill — submit straight away.
       if (isPlainUserSignup()) { submitPlainUser(); return; }
+      if (isFleetSignup()) { document.getElementById('fleet-name')?.focus(); return; }
       const about = document.getElementById('about');
       if (about) about.focus();
     }
@@ -1081,6 +1148,16 @@
     // redirect. The Supabase account now exists (created during OAuth), so this
     // is the moment the request is created — linked to that account via the JWT.
     async function maybeSubmitPendingDiscordSignup(session) {
+      // Fleet path returning from Discord OAuth: file the fleet application.
+      try {
+        const rawFleet = localStorage.getItem(FLEET_KEY);
+        if (rawFleet && session && session.access_token) {
+          localStorage.removeItem(FLEET_KEY);
+          await grantAuthedRole(session);
+          await fileFleet(session, JSON.parse(rawFleet));
+          return;
+        }
+      } catch (e) { /* localStorage blocked — fall through */ }
       // Plain User path returning from Discord OAuth: the account now exists,
       // so just record the base role and show the done state. No request.
       try {
@@ -1202,8 +1279,10 @@
       // to fire unconditionally, which rendered the account-type chooser AND
       // the full request form stacked on one page for any signed-in visitor.
       let pendingStash = false;
-      try { pendingStash = !!localStorage.getItem(PENDING_DISCORD_KEY) || !!localStorage.getItem(PLAIN_USER_KEY); } catch (e) {}
-      if (_accountType === 'contributor' || pendingStash) {
+      try { pendingStash = !!localStorage.getItem(PENDING_DISCORD_KEY) || !!localStorage.getItem(PLAIN_USER_KEY) || !!localStorage.getItem(FLEET_KEY); } catch (e) {}
+      if (_accountType === 'fleet') {
+        chooseAccountType('fleet');
+      } else if (_accountType === 'contributor' || pendingStash) {
         revealSignedInForm();
       } else if (_accountType === 'user') {
         // e.g. ?as=user while already signed in: nothing to create.
@@ -1265,7 +1344,7 @@
         if (ticked && typeof toggleFeederSetup === 'function') toggleFeederSetup();
       }
       const as = p.get('as');
-      if (as === 'user' || as === 'contributor') chooseAccountType(as);
+      if (as === 'user' || as === 'contributor' || as === 'fleet') chooseAccountType(as);
       else if (_referralCode) chooseAccountType('contributor');
       if (_referralCode) {
         const fc = document.getElementById('form-container');
@@ -1583,6 +1662,124 @@
       showPlainUserDone(false);
     }
 
+    /** The fleet fields, validated. Returns { error } or { app }. */
+    function fleetFields() {
+      const name = document.getElementById('fleet-name').value.trim();
+      const vehicles = Number(document.getElementById('fleet-vehicles').value);
+      const drivers = Number(document.getElementById('fleet-drivers').value);
+      const area = document.getElementById('fleet-area').value.trim();
+      if (name.length < 2) return { error: 'Please enter your company name.' };
+      if (!Number.isInteger(vehicles) || vehicles < 1 || vehicles > 1000) return { error: 'Fleet size: enter the number of vehicles (1 to 1000).' };
+      if (!Number.isInteger(drivers) || drivers < 1 || drivers > 1000) return { error: 'Crew size: enter the number of drivers (1 to 1000).' };
+      if (area.length < 2) return { error: 'Please say which area you cover.' };
+      return { app: { name, vehicle_count: vehicles, driver_count: drivers, service_area: area } };
+    }
+
+    /** File the fleet application for a signed-in session and show the result. */
+    async function fileFleet(session, app) {
+      const messageEl = document.getElementById('message');
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/fleets`, {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
+          body: JSON.stringify(app),
+        });
+        const j = await res.json().catch(() => ({}));
+        // 409: already filed (e.g. from the account's signup metadata on its
+        // first load a moment ago) — that's the outcome we wanted.
+        if (!res.ok && res.status !== 409) throw new Error(j.error || `HTTP ${res.status}`);
+        showFleetDone(false);
+      } catch (e) {
+        messageEl.textContent = `Your account is ready, but the fleet wasn't registered: ${e.message}. You can try again from here.`;
+        messageEl.className = 'message error';
+        const sb1 = document.getElementById('submit-btn');
+        if (sb1) { sb1.disabled = false; sb1.innerHTML = '<i class="fas fa-truck"></i> Register fleet'; }
+      }
+    }
+
+    function showFleetDone(needsConfirm) {
+      document.getElementById('form-container').style.display = 'none';
+      const sc = document.getElementById('success-container');
+      if (sc) sc.style.display = 'block';
+      const t = document.getElementById('success-title');
+      if (t) t.textContent = needsConfirm ? 'Confirm your email' : 'Fleet registered';
+      const m = document.getElementById('success-message');
+      if (m) {
+        m.innerHTML = needsConfirm
+          ? 'Account created. Check your inbox for a confirmation link, then sign in. Your fleet is registered for review the first time you sign in.'
+          : 'Thanks. Our team will review your fleet. Once it\'s approved you can invite your coordinators and drivers from <a href="fleet-account" style="color:var(--accent);">Fleet account</a> in your profile menu.';
+      }
+    }
+
+    /**
+     * "Register a Fleet": the person's own account (made here, or already
+     * signed in) plus a fleet application linked to it as owner. Email
+     * signups that must confirm first carry the application in their account
+     * metadata; the backend files it at their first signed-in page load.
+     */
+    async function submitFleet() {
+      const messageEl = document.getElementById('message');
+      const submitBtn = document.getElementById('submit-btn');
+      const f = fleetFields();
+      if (f.error) { messageEl.textContent = f.error; messageEl.className = 'message error'; return; }
+      let existingSession = null;
+      try { const { data: s0 } = await sb.auth.getSession(); existingSession = s0?.session || null; } catch (e) { /* signed out */ }
+
+      if (existingSession) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Registering…';
+        await fileFleet(existingSession, f.app);
+        return;
+      }
+      if (_signupMode === 'discord') {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Redirecting to Discord…';
+        try { localStorage.setItem(FLEET_KEY, JSON.stringify(f.app)); } catch (e) { /* non-fatal */ }
+        const { error: oauthErr } = await startDiscordOAuth();
+        if (oauthErr) {
+          try { localStorage.removeItem(FLEET_KEY); } catch (e) {}
+          messageEl.textContent = oauthErr.message || 'Could not start Discord sign-in.';
+          messageEl.className = 'message error';
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = '<i class="fab fa-discord"></i> Continue with Discord';
+        }
+        return;
+      }
+      const email = document.getElementById('email').value.trim();
+      const username = document.getElementById('signup-username').value.trim();
+      if (username.length < 2) { messageEl.textContent = 'Please choose a display name (at least 2 characters).'; messageEl.className = 'message error'; return; }
+      if (!email) { messageEl.textContent = 'Please enter your email address.'; messageEl.className = 'message error'; return; }
+      const pw = document.getElementById('signup-password').value;
+      const pw2 = document.getElementById('signup-password-confirm').value;
+      const pwProblem = passwordProblem(pw);
+      if (pwProblem) { messageEl.textContent = pwProblem; messageEl.className = 'message error'; return; }
+      if (pw !== pw2) { messageEl.textContent = 'Passwords do not match.'; messageEl.className = 'message error'; return; }
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Creating your account…';
+      messageEl.textContent = '';
+      const { data: suData, error: suError } = await sb.auth.signUp({
+        email, password: pw,
+        // The application rides on the account until it's filed (see above).
+        options: { data: { username, display_name: username, fleet_application: f.app } },
+      });
+      if (suError) {
+        const already = /already|registered|exists/i.test(suError.message || '');
+        messageEl.innerHTML = already
+          ? 'This email already has an account. <a href="login?redirect=%2Fsignup%3Fas%3Dfleet" style="color:var(--accent);">Sign in</a>, then register the fleet.'
+          : escapeHtmlSignup(suError.message || 'Could not create your account.');
+        messageEl.className = 'message error';
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = '<i class="fas fa-truck"></i> Create account &amp; register fleet';
+        return;
+      }
+      const sess = suData?.session || null;
+      if (!sess) { showFleetDone(true); return; }
+      // Signed in straight away: profiles/sync files the application from the
+      // metadata on this first load; filing it here too is safe (one per owner).
+      await grantAuthedRole(sess);
+      await fileFleet(sess, f.app);
+    }
+
     /** Ask the backend to record the base 'authed' role for this session. */
     async function grantAuthedRole(session) {
       try {
@@ -1614,6 +1811,7 @@
       // Plain User signup: create the account and stop. No editor-request, no
       // roles — the server grants only the base 'authed' role on first load.
       if (isPlainUserSignup()) return submitPlainUser();
+      if (isFleetSignup()) return submitFleet();
 
       const requestTypes = Array.from(document.querySelectorAll('input[name="request-type"]:checked')).map(cb => cb.value);
       const email = document.getElementById('email').value.trim();

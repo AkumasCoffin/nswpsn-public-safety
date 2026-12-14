@@ -19,6 +19,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import type { PoolClient } from 'pg';
+import { z } from 'zod';
 import { config } from '../../config.js';
 import { getPool } from '../../db/pool.js';
 import { log } from '../../lib/log.js';
@@ -34,6 +35,24 @@ export interface FleetRow {
   status: 'pending' | 'approved' | 'rejected' | 'suspended';
   job_timeout_min: number;
   created_at: string;
+  vehicle_count?: number | null;
+  driver_count?: number | null;
+  service_area?: string;
+}
+
+export const applicationSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  vehicle_count: z.number().int().min(1).max(1000),
+  driver_count: z.number().int().min(1).max(1000),
+  service_area: z.string().trim().min(2).max(120),
+});
+
+/** What a fleet application carries (signup page or the fleet page). */
+export interface FleetApplication {
+  name: string;
+  vehicle_count: number;
+  driver_count: number;
+  service_area: string;
 }
 
 export interface MemberRow {
@@ -185,7 +204,11 @@ export async function isActiveFleetMember(userId: string): Promise<boolean> {
 
 export async function getFleet(fleetId: number): Promise<FleetRow | null> {
   const p = await db();
-  const r = await p.query<FleetRow>('SELECT id, name, owner_user_id, status, job_timeout_min, created_at FROM fleets WHERE id = $1', [fleetId]);
+  const r = await p.query<FleetRow>(
+    `SELECT id, name, owner_user_id, status, job_timeout_min, created_at, vehicle_count, driver_count, service_area
+       FROM fleets WHERE id = $1`,
+    [fleetId],
+  );
   return r.rows[0] ?? null;
 }
 
@@ -199,7 +222,7 @@ export async function listMembers(fleetId: number): Promise<MemberRow[]> {
   return r.rows;
 }
 
-export async function applyForFleet(userId: string, name: string): Promise<number> {
+export async function applyForFleet(userId: string, app: FleetApplication): Promise<number> {
   return inTx(async (c) => {
     const pending = await c.query(
       `SELECT 1 FROM fleets WHERE owner_user_id = $1 AND status = 'pending'`,
@@ -207,8 +230,9 @@ export async function applyForFleet(userId: string, name: string): Promise<numbe
     );
     if ((pending.rowCount ?? 0) > 0) throw new FleetError('you already have a fleet waiting for approval', 409);
     const f = await c.query<{ id: number }>(
-      `INSERT INTO fleets (name, owner_user_id) VALUES ($1, $2) RETURNING id`,
-      [name, userId],
+      `INSERT INTO fleets (name, owner_user_id, vehicle_count, driver_count, service_area)
+       VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+      [app.name, userId, app.vehicle_count, app.driver_count, app.service_area],
     );
     const id = f.rows[0]!.id;
     // The owner's membership is active from the start; the FLEET is what
@@ -231,9 +255,28 @@ export class FleetError extends Error {
   }
 }
 
-export async function updateFleet(fleetId: number, name: string, timeoutMin: number): Promise<void> {
+export async function updateFleet(
+  fleetId: number,
+  u: { name: string; job_timeout_min: number; vehicle_count: number | null; driver_count: number | null; service_area: string },
+): Promise<void> {
   const p = await db();
-  await p.query('UPDATE fleets SET name = $2, job_timeout_min = $3 WHERE id = $1', [fleetId, name, timeoutMin]);
+  await p.query(
+    `UPDATE fleets SET name = $2, job_timeout_min = $3, vehicle_count = $4, driver_count = $5, service_area = $6 WHERE id = $1`,
+    [fleetId, u.name, u.job_timeout_min, u.vehicle_count, u.driver_count, u.service_area],
+  );
+}
+
+/**
+ * A fleet application made on the signup page by someone who had to confirm
+ * their email first: it rides in their Supabase user_metadata and is filed at
+ * their first signed-in page load (POST /api/profiles/sync). Only files it
+ * when they have no fleet of their own yet. Returns the new id, or null.
+ */
+export async function fileSignupApplication(userId: string, app: FleetApplication): Promise<number | null> {
+  const p = await db();
+  const has = await p.query('SELECT 1 FROM fleets WHERE owner_user_id = $1 LIMIT 1', [userId]);
+  if ((has.rowCount ?? 0) > 0) return null;
+  return applyForFleet(userId, app);
 }
 
 export async function createInvite(
@@ -443,6 +486,7 @@ export async function staffOverview(): Promise<Record<string, unknown>> {
   const [fleets, pendingMembers] = await Promise.all([
     p.query(
       `SELECT f.id, f.name, f.status, f.created_at, f.owner_user_id, up.display_name AS owner_name,
+              f.vehicle_count, f.driver_count, f.service_area,
               (SELECT COUNT(*)::int FROM fleet_members m WHERE m.fleet_id = f.id AND m.status = 'active') AS members,
               (SELECT COUNT(*)::int FROM fleet_jobs j WHERE j.fleet_id = f.id AND j.created_at > now() - interval '7 days') AS jobs_7d
          FROM fleets f LEFT JOIN user_profiles up ON up.user_id = f.owner_user_id

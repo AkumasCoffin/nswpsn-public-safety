@@ -22,6 +22,7 @@ import {
   r2KeysInUse,
 } from '../services/wire.js';
 import { tagsFor } from '../services/userTags.js';
+import { applicationSchema, fileSignupApplication } from '../services/alerts/fleets.js';
 import { notifyStaff } from '../services/staffNotify.js';
 import { notify } from '../services/wireComments.js';
 
@@ -322,6 +323,15 @@ profilesRouter.post('/api/profiles/sync', requireSupabaseJwt, async (c) => {
     );
     if ((granted.rowCount ?? 0) > 0) {
       invalidateUserRolesCache(uid);
+      // "Register a Fleet" on the signup page, by someone who had to confirm
+      // their email first: the application waited in their user_metadata for
+      // this, their first signed-in load. Filed once; staff still approve it.
+      const fa = applicationSchema.safeParse(c.get('fleetApplication'));
+      if (fa.success) {
+        await fileSignupApplication(uid, fa.data)
+          .then((id) => id && log.info({ userId: uid, fleetId: id }, 'fleets: application filed from signup'))
+          .catch((err) => log.warn({ err: (err as Error).message, userId: uid }, 'fleets: signup application failed'));
+      }
       // First time this account has ever been seen.
       //
       // This used to say "New account / Someone signed up" and nothing else,

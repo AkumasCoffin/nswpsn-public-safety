@@ -332,10 +332,19 @@ For tow companies. Page `/fleet-account` (`fleet-account.html`), linked from the
 avatar dropdown for fleet members as "Fleet account". Not the Wire's fleet
 vehicles (`api/fleet.ts`, `wire?tab=fleet`), which are unrelated. Code:
 `src/services/alerts/fleets.ts` (store and job logic), `src/api/fleetAccounts.ts`
-(routes), migration 145.
+(routes), migrations 145 and 146.
 
-- **Joining.** Any signed-in user can apply for a fleet; staff approve it on the
-  Alerts tab. The owner then makes single-use invite links (7 days, only a hash
+- **Registering.** A fleet is registered from the signup page's "Register a
+  Fleet" option (`signup?as=fleet`): company name, vehicles, drivers and service
+  area (vehicles are kept for fleet tracking later). It makes the person's own
+  account and files the fleet with them as owner; a signed-in user gets the
+  same form. Email signups that need confirming carry the application in the
+  Supabase user metadata (`fleet_application`) and it is filed on the account's
+  first `/api/profiles/sync`; Discord signups keep it in localStorage across
+  the OAuth redirect. Staff approve fleets and joiners under the staff page's
+  Moderation › Fleet signups. The owner can edit size and area in Fleet
+  settings.
+- **Joining.** The owner then makes single-use invite links (7 days, only a hash
   stored) for coordinators and drivers; whoever redeems one waits for staff
   approval too. A person can be in several fleets. A driver is a normal account:
   joining needs no role, and an active member can set up the same personal ntfy
