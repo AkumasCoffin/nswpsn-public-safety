@@ -66,6 +66,7 @@
     .fl-duty button.on { background: var(--accent); color: #fff; }
     .fl-duty button[data-duty="on"].on { background: #16a34a; }
     .fl-duty button[data-duty="busy"].on { background: #ca8a04; }
+    .fl-duty button[data-duty="at_job"].on { background: #2563eb; }
     .fl-route { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; }
     .fl-onduty { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.8rem; margin-top: 1rem; }
     .fl-onduty .fl-who { display: inline-flex; align-items: center; gap: 0.35rem; margin: 0 0.4rem 0.35rem 0; padding: 0.25rem 0.6rem; border: 1px solid var(--border-subtle); border-radius: 999px; font-size: 0.84rem; }
@@ -125,7 +126,7 @@
     .fl-side .fl-onduty { grid-template-columns: 1fr; gap: 0.7rem; }
     .fl-side .fl-route { flex-direction: column; align-items: stretch; }
     .fl-side .fl-duty { display: flex; }
-    .fl-side .fl-duty button { flex: 1 1 0; }
+    .fl-side .fl-duty button { flex: 1 1 0; padding: 0.5rem 0.4rem; white-space: nowrap; font-size: 0.82rem; }
     .fl-sec { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-soft); margin: 1.1rem 0 0.55rem; display: flex; align-items: center; gap: 0.6rem; }
     .fl-sec::after { content: ""; flex: 1; height: 1px; background: rgba(148,163,184,0.15); }
     .fl-empty { text-align: center; padding: 1.4rem 0.5rem; color: var(--text-soft); }
@@ -145,7 +146,7 @@
     .fl-rx-wrap .fl-rx + .fl-rx { margin-top: 0.3rem; }
     .fl-avatar { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 0.74rem; font-weight: 700; color: #fff; background: #334155; position: relative; }
     .fl-avatar .dot { position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--bg-elevated); background: #64748b; }
-    .fl-avatar .dot.on { background: #22c55e; } .fl-avatar .dot.busy { background: #eab308; }
+    .fl-avatar .dot.on { background: #22c55e; } .fl-avatar .dot.busy { background: #eab308; } .fl-avatar .dot.at_job { background: #3b82f6; }
     .fl-member .name { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
     .fl-person { display: flex; align-items: center; gap: 0.55rem; padding: 0.4rem 0; }
     .fl-person + .fl-person { border-top: 1px solid rgba(148,163,184,0.08); }
@@ -241,7 +242,7 @@
       <h1>🚚 Fleet account</h1>
       <p>
         Fleet accounts for tow companies. Radio transcripts that match a fleet preset become jobs. On self
-        assign every on-duty driver on that preset gets the job and the first to accept takes it; on
+        assign every available driver on that preset gets the job and the first to accept takes it; on
         coordinator assign an on-duty coordinator picks the driver. AusAware has no affiliation with any agency.
       </p>
     </header>
@@ -304,12 +305,15 @@
       missed: ['Missed', 'pill-red'], cancelled: ['Cancelled', 'pill-gray'], done: ['Done', 'pill-gray'],
     };
     const statusPill = (s) => `<span class="pill ${(STATUS[s] || ['', 'pill-gray'])[1]}">${esc((STATUS[s] || [s])[0])}</span>`;
-    const dutyPill = (d) => d === 'on' ? '<span class="pill pill-green">On duty</span>' : d === 'busy' ? '<span class="pill pill-yellow">Busy</span>' : '<span class="pill pill-gray">Off</span>';
+    // off = Off duty, on = Available (only state offered jobs), at_job = At job (auto on accept), busy = Busy (by hand).
+    const DUTY = { off: ['Off duty', 'pill-gray'], on: ['Available', 'pill-green'], at_job: ['At job', 'pill-blue'], busy: ['Busy', 'pill-yellow'] };
+    const dutyName = (d) => (DUTY[d] || DUTY.off)[0];
+    const dutyPill = (d) => `<span class="pill ${(DUTY[d] || DUTY.off)[1]}">${dutyName(d)}</span>`;
     const initials = (n) => (String(n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('') || '?').toUpperCase();
     const AVATAR_BG = ['#7c3aed', '#0e7490', '#b45309', '#be123c', '#15803d', '#1d4ed8', '#a21caf', '#4d7c0f'];
     const avatar = (m) => {
       let h = 0; for (const ch of String(m.user_id || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-      const dot = m.status === 'active' && (m.is_driver || m.is_coordinator) ? `<span class="dot ${m.duty === 'on' ? 'on' : m.duty === 'busy' ? 'busy' : ''}"></span>` : '';
+      const dot = m.status === 'active' && (m.is_driver || m.is_coordinator) ? `<span class="dot ${['on', 'busy', 'at_job'].includes(m.duty) ? m.duty : ''}"></span>` : '';
       return `<span class="fl-avatar" style="background:${AVATAR_BG[h % AVATAR_BG.length]}" aria-hidden="true">${esc(initials(m.display_name))}${dot}</span>`;
     };
     const roleText = (m) => [m.is_owner && 'Owner', m.is_coordinator && 'Coordinator', m.is_driver && 'Driver'].filter(Boolean).join(', ') || 'Member';
@@ -382,17 +386,17 @@
         const openN = data.jobs.filter((j) => ['awaiting_fc', 'offered', 'accepted'].includes(j.status)).length;
         const needs = data.jobs.filter((j) => j.status === 'awaiting_fc').length;
         const onDuty = act.filter((m) => m.is_driver && m.duty === 'on').length;
-        const busy = act.filter((m) => m.is_driver && m.duty === 'busy').length;
+        const atJob = act.filter((m) => m.is_driver && m.duty === 'at_job').length;
         const missed = recent.filter((j) => j.status === 'missed').length;
         stats = stat(openN, 'Open jobs', openN ? 'hot' : '') + stat(needs, 'Need assigning', needs ? 'warn' : '')
-          + stat(onDuty, 'Drivers on duty', onDuty ? 'good' : 'bad') + stat(busy, 'Busy on a job')
+          + stat(onDuty, 'Drivers available', onDuty ? 'good' : 'bad') + stat(atJob, 'Drivers at a job')
           + stat(recent.length, 'Jobs, last 24h') + stat(missed, 'Missed, last 24h', missed ? 'bad' : '');
       } else {
         const waiting = data.my_jobs.filter((j) => j.status === 'offered' && j.offer_status === 'sent').length;
         const mineOpen = data.my_jobs.filter((j) => j.status === 'accepted' && j.offer_status === 'accepted').length;
-        const dutyLabel = me.duty === 'on' ? 'On duty' : me.duty === 'busy' ? 'Busy' : 'Off';
+        const dutyLabel = dutyName(me.duty);
         stats = stat(waiting, 'Waiting for you', waiting ? 'hot' : '') + stat(mineOpen, 'Your active jobs', mineOpen ? 'good' : '')
-          + stat(`<span style="font-size:1.1rem">${dutyLabel}</span>`, 'Your status', me.duty === 'on' ? 'good' : me.duty === 'busy' ? 'warn' : '');
+          + stat(`<span style="font-size:1.1rem">${dutyLabel}</span>`, 'Your status', me.duty === 'on' ? 'good' : me.duty === 'busy' ? 'warn' : me.duty === 'at_job' ? 'hot' : '');
       }
       return `<article class="card card-wide fl-hero"><div class="card-body">
         <div class="fl-hero-top">
@@ -408,12 +412,12 @@
     function meCard() {
       const me = data.me;
       const canDuty = me.is_driver || me.is_coordinator;
-      const opts = me.is_driver ? [['off', 'Off'], ['on', 'On duty'], ['busy', 'Busy']] : [['off', 'Off'], ['on', 'On duty']];
+      const opts = me.is_driver ? [['off', 'Off duty'], ['on', 'Available'], ['at_job', 'At job'], ['busy', 'Busy']] : [['off', 'Off duty'], ['on', 'Available']];
       const duty = canDuty ? `<div class="fl-duty">${opts.map(([v, l]) => `<button data-duty="${v}" class="${me.duty === v ? 'on' : ''}">${l}</button>`).join('')}</div>
         <p class="al-note">${me.is_coordinator && !me.is_driver
           ? (selfAssign() ? 'The fleet is on self assign, so jobs go straight to drivers. You can still assign or reassign open jobs from the board.' : 'While a coordinator is on duty, new jobs come to coordinators to assign.')
-          : 'Only on-duty drivers are offered jobs. Accepting one marks you busy until you mark it done.'}</p>` : '';
-      return card('Your status', canDuty ? (me.duty === 'on' ? 'On duty' : me.duty === 'busy' ? 'Busy' : 'Off duty') : 'Owner', `
+          : 'Only Available drivers are offered jobs. Accepting one sets you to At job until you mark it done; Busy keeps you on shift without new jobs.'}</p>` : '';
+      return card('Your status', canDuty ? dutyName(me.duty) : 'Owner', `
         <div class="fl-me-block">${duty || '<p style="margin:0">You manage this fleet. To take jobs or assign them, tick Driver or Coordinator on your own row under Members.</p>'}</div>
         <div class="fl-me-block">${ntfyBlock()}</div>`);
     }
@@ -430,7 +434,7 @@
       } else {
         if (open) {
           const drivers = data.members.filter((m) => m.status === 'active' && m.is_driver);
-          acts.push(`<select class="form-input" data-assign="${j.id}"><option value="">Assign to…</option>${drivers.map((d) => `<option value="${esc(d.user_id)}" ${d.has_ntfy ? '' : 'disabled'}>${esc(d.display_name || 'Unnamed')} · ${d.duty === 'on' ? 'on duty' : d.duty}${d.has_ntfy ? '' : ' · no ntfy'}</option>`).join('')}</select>`,
+          acts.push(`<select class="form-input" data-assign="${j.id}"><option value="">Assign to…</option>${drivers.map((d) => `<option value="${esc(d.user_id)}" ${d.has_ntfy ? '' : 'disabled'}>${esc(d.display_name || 'Unnamed')} · ${dutyName(d.duty).toLowerCase()}${d.has_ntfy ? '' : ' · no ntfy'}</option>`).join('')}</select>`,
             `<button class="btn btn-secondary" data-act="assign" data-job="${j.id}">Assign</button>`);
         }
         if (j.status === 'accepted') acts.push(`<button class="btn btn-secondary" data-act="done" data-job="${j.id}">Mark done</button>`);
@@ -472,11 +476,12 @@
       const names = (list) => list.map((m) => `<div class="fl-person">${avatar(m)}<span class="nm">${esc(m.display_name || 'Unnamed user')}</span>${m.has_ntfy ? '' : '<span class="pill pill-red">No ntfy</span>'}</div>`).join('') || '<span class="fl-none">Nobody</span>';
       const fcs = act.filter((m) => m.is_coordinator && m.duty === 'on');
       const drivers = act.filter((m) => m.is_driver && m.duty === 'on');
+      const atJob = act.filter((m) => m.is_driver && m.duty === 'at_job');
       const busy = act.filter((m) => m.is_driver && m.duty === 'busy');
       const mode = selfAssign() ? 'self' : 'fc';
       const note = mode === 'self'
-        ? 'New jobs go straight to the preset\'s on-duty drivers; the first to accept takes it. Coordinators can still assign or reassign open jobs.'
-        : (fcs.length ? 'New jobs wait for an on-duty coordinator to assign a driver.' : 'No coordinator is on duty, so new jobs go straight to the preset\'s on-duty drivers until one is.');
+        ? 'New jobs go straight to the preset\'s available drivers; the first to accept takes it. Coordinators can still assign or reassign open jobs.'
+        : (fcs.length ? 'New jobs wait for an on-duty coordinator to assign a driver.' : 'No coordinator is on duty, so new jobs go straight to the preset\'s available drivers until one is.');
       return card('Job routing', selfAssign() ? 'Self assign' : 'Coordinator', `
         <div class="fl-route">
           <div class="fl-duty" role="group" aria-label="Job routing">
@@ -487,8 +492,9 @@
         </div>
         <div class="fl-onduty">
           <div><div class="form-label">Coordinators on duty</div>${names(fcs)}</div>
-          <div><div class="form-label">Drivers on duty</div>${names(drivers)}</div>
-          <div><div class="form-label">Busy on a job</div>${names(busy)}</div>
+          <div><div class="form-label">Drivers available</div>${names(drivers)}</div>
+          <div><div class="form-label">At a job</div>${names(atJob)}</div>
+          ${busy.length ? `<div><div class="form-label">Busy</div>${names(busy)}</div>` : ''}
         </div>`);
     }
 
@@ -577,7 +583,7 @@
           <button class="btn btn-primary" id="flPSave">Save preset</button>
         </div>`, true, 'flPresets');
     }
-    const dutyLabel = (d) => d === 'on' ? 'On duty' : d === 'busy' ? 'Busy' : 'Off duty';
+    const dutyLabel = dutyName;
 
     function tgList() {
       const f = tgFilter.trim().toLowerCase();
@@ -610,7 +616,7 @@
           <div><label class="form-label">Fleet name</label><input class="form-input" id="flSName" maxlength="80" value="${esc(data.fleet.name)}"></div>
           <div><label class="form-label">Job timeout (minutes)</label><input class="form-input" id="flSTimeout" type="number" min="1" max="120" value="${data.fleet.job_timeout_min}"></div>
         </div>
-        <p class="al-note">If nobody accepts a job in this time it's marked missed and you're told. A coordinator who doesn't assign it in time hands it to the preset's on-duty drivers.</p>
+        <p class="al-note">If nobody accepts a job in this time it's marked missed and you're told. A coordinator who doesn't assign it in time hands it to the preset's available drivers.</p>
         <div class="fl-grid2" style="margin-top:1rem">
           <div><label class="form-label">Vehicles</label><input class="form-input" id="flSVehicles" type="number" min="1" max="1000" value="${data.fleet.vehicle_count ?? ''}"></div>
           <div><label class="form-label">Drivers</label><input class="form-input" id="flSDrivers" type="number" min="1" max="1000" value="${data.fleet.driver_count ?? ''}"></div>

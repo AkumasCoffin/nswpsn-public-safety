@@ -334,7 +334,7 @@ For tow companies. Page `/fleet-account` (`fleet-account.html`), linked from the
 avatar dropdown for fleet members as "Fleet account". Not the Wire's fleet
 vehicles (`api/fleet.ts`, `wire?tab=fleet`), which are unrelated. Code:
 `src/services/alerts/fleets.ts` (store and job logic), `src/api/fleetAccounts.ts`
-(routes), migrations 145 to 148.
+(routes), migrations 145 to 149.
 
 - **Registering.** A fleet is registered from the signup page's "Register a
   Fleet" option (`signup?as=fleet`): company name, vehicles, drivers and service
@@ -380,8 +380,13 @@ vehicles (`api/fleet.ts`, `wire?tab=fleet`), which are unrelated. Code:
   lock, so two accepts can't both win); the others get "taken". If a coordinator
   doesn't assign in time, it goes to the preset's on-duty drivers. Nobody taking
   it marks it missed and tells the owner and on-duty coordinators. The timeout is
-  per fleet (`job_timeout_min`, default 5). Accepting marks the driver busy until
-  they mark the job done.
+  per fleet (`job_timeout_min`, default 5).
+- **Driver status** (`fleet_members.duty`, migration 149): Off duty (`off`),
+  Available (`on`), At job (`at_job`) and Busy (`busy`). Only Available drivers
+  are offered jobs (an assigned job still reaches whoever the coordinator
+  picks). Accepting sets At job; done or cancelled sets them back to Available.
+  Busy is set by hand: on shift but not taking jobs. Coordinators only use Off
+  duty / Available; "on duty" for a coordinator means Available.
 - **Accept / Decline from the notification.** ntfy `http` action buttons POST to
   `/api/fleet-jobs/respond?t=<token>&a=accept|decline`, which is public (in
   `PUBLIC_ENDPOINT_PREFIXES`): the single-use token per offer is the credential,

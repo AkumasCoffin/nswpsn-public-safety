@@ -26,7 +26,8 @@ import { log } from '../../lib/log.js';
 import { asciiHeader, grantTopic, newJobsTopicName, publish, revokeTopic, type Push } from './ntfy.js';
 import { invalidateAlertConfig } from './store.js';
 
-export type Duty = 'off' | 'on' | 'busy';
+/** off = Off duty, on = Available (the only state offered jobs), at_job = At job (auto on accept), busy = Busy (by hand). */
+export type Duty = 'off' | 'on' | 'at_job' | 'busy';
 
 export interface FleetRow {
   id: number;
@@ -913,7 +914,7 @@ export async function respond(
         WHERE fm.jobs_topic IS NOT NULL`,
       [job.id, job.fleet_id],
     );
-    await c.query(`UPDATE fleet_members SET duty = 'busy' WHERE fleet_id = $1 AND user_id = $2 AND duty = 'on'`, [job.fleet_id, offer.user_id]);
+    await c.query(`UPDATE fleet_members SET duty = 'at_job' WHERE fleet_id = $1 AND user_id = $2`, [job.fleet_id, offer.user_id]);
     await event(c, job.id, offer.user_id, 'accepted');
     const name = await c.query<{ display_name: string | null }>('SELECT display_name FROM user_profiles WHERE user_id = $1', [offer.user_id]);
     const who = name.rows[0]?.display_name || 'a driver';
@@ -941,7 +942,7 @@ export async function closeJob(jobId: number, fleetId: number, by: string, statu
     await c.query(`UPDATE fleet_jobs SET status = $2, closed_at = now() WHERE id = $1`, [jobId, status]);
     await c.query(`UPDATE fleet_job_offers SET status = 'withdrawn', responded_at = now() WHERE job_id = $1 AND status = 'sent'`, [jobId]);
     if (job.driver_user_id) {
-      await c.query(`UPDATE fleet_members SET duty = 'on' WHERE fleet_id = $1 AND user_id = $2 AND duty = 'busy'`, [fleetId, job.driver_user_id]);
+      await c.query(`UPDATE fleet_members SET duty = 'on' WHERE fleet_id = $1 AND user_id = $2 AND duty = 'at_job'`, [fleetId, job.driver_user_id]);
     }
     await event(c, jobId, by, status);
   });

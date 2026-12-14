@@ -105,8 +105,21 @@ describe('fleet account routes', () => {
 
   it('a coordinator who is not a driver cannot be busy', async () => {
     F.activeMembership.mockResolvedValue(member({ is_coordinator: true, is_driver: false }));
-    const r = await app('u1').request('/api/fleets/1/duty', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ duty: 'busy' }) });
-    expect(r.status).toBe(400);
+    const put = (duty: string) => app('u1').request('/api/fleets/1/duty', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ duty }) });
+    expect((await put('busy')).status).toBe(400);
+    expect((await put('at_job')).status).toBe(400);
+    expect((await put('on')).status).toBe(200);
+  });
+
+  it('a driver can pick any of the four statuses', async () => {
+    F.activeMembership.mockResolvedValue(member());
+    for (const duty of ['off', 'on', 'at_job', 'busy']) {
+      const r = await app('u1').request('/api/fleets/1/duty', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ duty }) });
+      expect(r.status).toBe(200);
+    }
+    expect(F.setDuty).toHaveBeenLastCalledWith(1, 'u1', 'busy');
+    const bad = await app('u1').request('/api/fleets/1/duty', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ duty: 'lunch' }) });
+    expect(bad.status).toBe(400);
   });
 
   it('a member can leave, but cannot remove someone else', async () => {

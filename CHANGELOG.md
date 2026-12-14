@@ -48,6 +48,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   jobs beside your status and job routing on desktop, status-coloured job
   cards, avatars with duty dots.
 
+### Changed (driver status)
+- **alerts:** fleet drivers have four statuses: Off duty, Available, At job
+  and Busy. Only Available drivers are offered jobs; accepting sets At job
+  and finishing sets Available again; Busy is set by hand. Migration 149
+  (old automatic "busy" rows become At job).
+
 ### Changed (cooldown)
 - **alerts:** the keyword cooldown is now 15 minutes by default (was 2) and
   staff can change it on the Alerts tab. Mentions of a keyword during its

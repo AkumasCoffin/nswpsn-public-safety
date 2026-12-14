@@ -319,10 +319,10 @@ fleetsRouter.delete('/api/fleets/:id{[0-9]+}/members/:userId', async (c) => {
 fleetsRouter.put('/api/fleets/:id{[0-9]+}/duty', async (c) => {
   const m = await member(c);
   if (m instanceof Response) return m;
-  const parsed = z.object({ duty: z.enum(['off', 'on', 'busy']) }).safeParse(await c.req.json().catch(() => null));
+  const parsed = z.object({ duty: z.enum(['off', 'on', 'at_job', 'busy']) }).safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'invalid duty' }, 400);
   if (!m.me.is_driver && !m.me.is_coordinator) return c.json({ error: 'only drivers and coordinators go on duty' }, 400);
-  if (parsed.data.duty === 'busy' && !m.me.is_driver) return c.json({ error: 'only drivers can be busy' }, 400);
+  if ((parsed.data.duty === 'busy' || parsed.data.duty === 'at_job') && !m.me.is_driver) return c.json({ error: 'only drivers can be at a job or busy' }, 400);
   try {
     await setDuty(m.fleetId, m.userId, parsed.data.duty);
     return c.json({ ok: true });
