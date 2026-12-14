@@ -104,9 +104,20 @@ export interface JobRow {
   status: 'awaiting_fc' | 'offered' | 'accepted' | 'missed' | 'cancelled' | 'done';
   driver_user_id: string | null;
   via: 'broadcast' | 'fc';
+  /** Coordinator jobs: 'first' = first of the picked drivers takes it, 'all' = everyone who accepts is on it. */
+  assign_kind: 'first' | 'all';
+  location_lat: number | null;
+  location_lng: number | null;
+  location_address: string;
   created_at: string;
   expires_at: string | null;
   closed_at: string | null;
+}
+
+/** A job with who it went to and its notes, for the board and the driver's dashboard. */
+export interface JobView extends JobRow {
+  crew: Array<{ user_id: string; display_name: string | null; status: string }>;
+  notes: Array<{ id: number; author: string | null; author_name: string | null; text: string; created_at: string }>;
 }
 
 async function db() {
@@ -615,29 +626,56 @@ export async function decideMember(fleetId: number, userId: string, approve: boo
 // ---------------------------------------------------------------------------
 
 const JOB_SELECT = `SELECT id::int, fleet_id, preset_id, preset_name, talkgroup, talkgroup_name, labels,
-       receptions, status, driver_user_id, via, created_at, expires_at, closed_at FROM fleet_jobs`;
+       receptions, status, driver_user_id, via, assign_kind, location_lat, location_lng, location_address,
+       created_at, expires_at, closed_at FROM fleet_jobs`;
 
-export async function listJobs(fleetId: number, limit = 50): Promise<JobRow[]> {
+/** Add each job's crew (who it went to, and their answer) and notes. */
+export async function withExtras<T extends JobRow>(jobs: T[]): Promise<Array<T & Pick<JobView, 'crew' | 'notes'>>> {
+  if (jobs.length === 0) return [];
+  const p = await db();
+  const ids = jobs.map((j) => j.id);
+  const [crew, notes] = await Promise.all([
+    p.query<{ job_id: number; user_id: string; display_name: string | null; status: string }>(
+      `SELECT o.job_id::int, o.user_id, up.display_name, o.status FROM fleet_job_offers o
+         LEFT JOIN user_profiles up ON up.user_id = o.user_id
+        WHERE o.job_id = ANY($1::bigint[]) ORDER BY o.sent_at, o.user_id`,
+      [ids],
+    ),
+    p.query<{ job_id: number; id: number; author: string | null; author_name: string | null; text: string; created_at: string }>(
+      `SELECT n.job_id::int, n.id::int, n.author, up.display_name AS author_name, n.text, n.created_at FROM fleet_job_notes n
+         LEFT JOIN user_profiles up ON up.user_id = n.author
+        WHERE n.job_id = ANY($1::bigint[]) ORDER BY n.created_at, n.id`,
+      [ids],
+    ),
+  ]);
+  return jobs.map((j) => ({
+    ...j,
+    crew: crew.rows.filter((c) => c.job_id === j.id).map(({ job_id: _j, ...c }) => c),
+    notes: notes.rows.filter((n) => n.job_id === j.id).map(({ job_id: _j, ...n }) => n),
+  }));
+}
+
+export async function listJobs(fleetId: number, limit = 50): Promise<JobView[]> {
   const p = await db();
   const r = await p.query<JobRow>(
     `${JOB_SELECT} WHERE fleet_id = $1 ORDER BY created_at DESC LIMIT $2`,
     [fleetId, limit],
   );
-  return r.rows;
+  return withExtras(r.rows);
 }
 
-export async function jobsForDriver(fleetId: number, userId: string): Promise<Array<JobRow & { offer_status: string }>> {
+export async function jobsForDriver(fleetId: number, userId: string): Promise<Array<JobView & { offer_status: string }>> {
   const p = await db();
   const r = await p.query<JobRow & { offer_status: string }>(
     `SELECT j.id::int, j.fleet_id, j.preset_id, j.preset_name, j.talkgroup, j.talkgroup_name, j.labels,
-            j.receptions, j.status, j.driver_user_id, j.via, j.created_at, j.expires_at, j.closed_at,
-            o.status AS offer_status
+            j.receptions, j.status, j.driver_user_id, j.via, j.assign_kind, j.location_lat, j.location_lng,
+            j.location_address, j.created_at, j.expires_at, j.closed_at, o.status AS offer_status
        FROM fleet_jobs j JOIN fleet_job_offers o ON o.job_id = j.id AND o.user_id = $2
       WHERE j.fleet_id = $1 AND j.created_at > now() - interval '3 days'
       ORDER BY j.created_at DESC LIMIT 50`,
     [fleetId, userId],
   );
-  return r.rows;
+  return withExtras(r.rows);
 }
 
 export async function getJob(jobId: number): Promise<JobRow | null> {
@@ -726,19 +764,52 @@ function respondUrl(token: string, action: 'accept' | 'decline'): string {
   return `${apiBase()}/api/fleet-jobs/respond?t=${encodeURIComponent(token)}&a=${action}`;
 }
 
+/** A maps link for the job's pin (or address alone); opens the maps app on a phone. */
+export function mapsUrl(j: Pick<JobRow, 'location_lat' | 'location_lng' | 'location_address'>): string | null {
+  if (j.location_lat != null && j.location_lng != null) {
+    return `https://www.google.com/maps/search/?api=1&query=${j.location_lat.toFixed(6)},${j.location_lng.toFixed(6)}`;
+  }
+  if (j.location_address) return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(j.location_address)}`;
+  return null;
+}
+
+function locationLine(j: Pick<JobRow, 'location_address' | 'location_lat' | 'location_lng'>): string {
+  if (j.location_address) return `**Location:** ${mdEscape(j.location_address)}\n`;
+  if (j.location_lat != null && j.location_lng != null) return `**Location:** ${j.location_lat.toFixed(5)}, ${j.location_lng.toFixed(5)}\n`;
+  return '';
+}
+
 async function pushOffer(topic: string, j: JobRow, token: string, lead: string): Promise<void> {
+  const loc = locationLine(j);
   const push: Push = {
     title: jobTitle(j),
-    body: jobBody(j, lead),
+    body: jobBody(j, loc ? `${lead}\n\n${loc.trim()}` : lead),
     priority: 'urgent',
     tags: ['rotating_light'],
     click: null,
   };
+  // ntfy shows at most three buttons: the map takes the third when there's a location.
+  const maps = mapsUrl(j);
   await publishWithActions(topic, push, [
     `http, Accept, ${respondUrl(token, 'accept')}, method=POST, clear=true`,
     `http, Decline, ${respondUrl(token, 'decline')}, method=POST, clear=true`,
-    `view, Open job, ${jobUrl(j.id)}`,
+    maps ? `view, Map, ${maps}` : `view, Open job, ${jobUrl(j.id)}`,
   ]);
+}
+
+/** Drivers still on a job or still deciding: notes and location changes go to them. */
+const jobDrivers = (c: PoolClient | Awaited<ReturnType<typeof db>>, j: Pick<JobRow, 'id' | 'fleet_id'>) =>
+  topicsFor(c, `m.fleet_id = $1 AND m.user_id IN (SELECT user_id FROM fleet_job_offers WHERE job_id = $2 AND status IN ('sent', 'accepted'))`, [j.fleet_id, j.id]);
+
+async function pushToDrivers(topics: Topic[], j: JobRow, title: string, body: string): Promise<void> {
+  const maps = mapsUrl(j);
+  for (const t of topics) {
+    await publishWithActions(
+      t.topic,
+      { title, body, priority: 'high', tags: ['memo'], click: null },
+      [`view, Open job, ${jobUrl(j.id)}`, ...(maps ? [`view, Map, ${maps}`] : [])],
+    ).catch(() => false);
+  }
 }
 
 async function publishWithActions(topic: string, push: Push, actions: string[]): Promise<boolean> {
@@ -798,7 +869,8 @@ export async function createJob(n: NewJob): Promise<number> {
       `INSERT INTO fleet_jobs (fleet_id, preset_id, preset_name, talkgroup, talkgroup_name, labels, receptions, status, expires_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() + make_interval(mins => $9))
        RETURNING id::int, fleet_id, preset_id, preset_name, talkgroup, talkgroup_name, labels, receptions,
-                 status, driver_user_id, via, created_at, expires_at, closed_at`,
+                 status, driver_user_id, via, assign_kind, location_lat, location_lng, location_address,
+                 created_at, expires_at, closed_at`,
       [n.fleetId, n.presetId, n.presetName, n.talkgroup, n.talkgroupName, n.labels, JSON.stringify(n.receptions), status, fleet.job_timeout_min],
     );
     const job = r.rows[0]!;
@@ -825,31 +897,68 @@ export async function createJob(n: NewJob): Promise<number> {
   return jobId;
 }
 
-/** FC assigns an 'awaiting_fc' job (or reassigns an offered one) to one driver. */
-export async function assignJob(jobId: number, fleetId: number, driverId: string, by: string): Promise<void> {
+/**
+ * A coordinator assigns a job to one or more drivers.
+ * - kind 'first': the first of them to accept takes it (like self assign, but
+ *   only the picked drivers).
+ * - kind 'all': every one who accepts is on the job (several trucks).
+ * An open job ('awaiting_fc' / 'offered') has its open offers replaced. An
+ * accepted job gets the drivers added to it (always 'all'), e.g. one more truck.
+ */
+export async function assignJob(
+  jobId: number,
+  fleetId: number,
+  driverIds: string[],
+  kind: 'first' | 'all',
+  by: string,
+): Promise<void> {
+  const ids = [...new Set(driverIds)];
+  if (ids.length === 0) throw new FleetError('pick a driver', 400);
   const pushes: Array<() => Promise<void>> = [];
   await inTx(async (c) => {
     const r = await c.query<JobRow & { job_timeout_min: number }>(
       `SELECT j.id::int, j.fleet_id, j.preset_id, j.preset_name, j.talkgroup, j.talkgroup_name, j.labels, j.receptions,
-              j.status, j.driver_user_id, j.via, j.created_at, j.expires_at, j.closed_at, f.job_timeout_min
+              j.status, j.driver_user_id, j.via, j.assign_kind, j.location_lat, j.location_lng, j.location_address,
+              j.created_at, j.expires_at, j.closed_at, f.job_timeout_min
          FROM fleet_jobs j JOIN fleets f ON f.id = j.fleet_id
         WHERE j.id = $1 AND j.fleet_id = $2 FOR UPDATE OF j`,
       [jobId, fleetId],
     );
     const job = r.rows[0];
     if (!job) throw new FleetError('job not found', 404);
-    if (job.status !== 'awaiting_fc' && job.status !== 'offered') throw new FleetError(`job is ${job.status}`, 409);
-    const drivers = await topicsFor(c, `m.fleet_id = $1 AND m.user_id = $2 AND m.is_driver`, [fleetId, driverId]);
-    if (drivers.length === 0) throw new FleetError('that driver is not active in this fleet or has no ntfy set up', 400);
-    // Withdraw any open offers, then offer to the chosen driver.
-    await c.query(`UPDATE fleet_job_offers SET status = 'withdrawn', responded_at = now() WHERE job_id = $1 AND status = 'sent'`, [jobId]);
-    await c.query(
-      `UPDATE fleet_jobs SET status = 'offered', via = 'fc', expires_at = now() + make_interval(mins => $2) WHERE id = $1`,
-      [jobId, job.job_timeout_min],
-    );
-    const offers = await offerTo(c, job, drivers);
-    await event(c, jobId, by, 'assigned', driverId);
-    for (const o of offers) pushes.push(() => pushOffer(o.topic, job, o.token, 'Your coordinator assigned you this job.'));
+    if (!['awaiting_fc', 'offered', 'accepted'].includes(job.status)) throw new FleetError(`job is ${job.status}`, 409);
+    const adding = job.status === 'accepted';
+    const already = adding
+      ? new Set((await c.query<{ user_id: string }>(`SELECT user_id FROM fleet_job_offers WHERE job_id = $1 AND status IN ('accepted', 'done')`, [jobId])).rows.map((x) => x.user_id))
+      : new Set<string>();
+    const want = ids.filter((id) => !already.has(id));
+    if (want.length === 0) throw new FleetError('those drivers are already on this job', 409);
+    const drivers = await topicsFor(c, `m.fleet_id = $1 AND m.user_id = ANY($2::text[]) AND m.is_driver`, [fleetId, want]);
+    if (drivers.length !== want.length) {
+      throw new FleetError(want.length === 1 ? 'that driver is not active in this fleet or has no ntfy set up' : 'one or more of those drivers is not active in this fleet or has no ntfy set up', 400);
+    }
+    const effKind = adding ? 'all' : kind;
+    if (adding) {
+      await c.query(
+        `UPDATE fleet_jobs SET via = 'fc', assign_kind = 'all', expires_at = now() + make_interval(mins => $2) WHERE id = $1`,
+        [jobId, job.job_timeout_min],
+      );
+    } else {
+      await c.query(`UPDATE fleet_job_offers SET status = 'withdrawn', responded_at = now() WHERE job_id = $1 AND status = 'sent'`, [jobId]);
+      await c.query(
+        `UPDATE fleet_jobs SET status = 'offered', via = 'fc', assign_kind = $3, expires_at = now() + make_interval(mins => $2) WHERE id = $1`,
+        [jobId, job.job_timeout_min, effKind],
+      );
+    }
+    const updated = { ...job, via: 'fc' as const, assign_kind: effKind };
+    const offers = await offerTo(c, updated, drivers);
+    await event(c, jobId, by, 'assigned', `${want.join(', ')} (${effKind === 'all' ? 'all go' : 'first to accept'})`);
+    const lead = adding
+      ? 'Your coordinator added you to this job.'
+      : effKind === 'all' || drivers.length === 1
+        ? drivers.length > 1 ? `Your coordinator assigned you this job, with ${drivers.length - 1} other driver(s).` : 'Your coordinator assigned you this job.'
+        : `Your coordinator offered this job to ${drivers.length} drivers. First to accept gets it.`;
+    for (const o of offers) pushes.push(() => pushOffer(o.topic, updated, o.token, lead));
   });
   for (const p of pushes) await p().catch(() => undefined);
 }
@@ -893,7 +1002,9 @@ export async function respond(
       await event(c, job.id, offer.user_id, 'refused', 'no longer an active driver of an approved fleet');
       return { ok: false, status: 403, message: 'You can no longer take jobs for this fleet.' };
     }
-    if (offer.status !== 'sent' || job.status !== 'offered') {
+    // An 'all go' job stays open to its other picked drivers after the first accepts.
+    const allGo = job.via === 'fc' && job.assign_kind === 'all';
+    if (offer.status !== 'sent' || !(job.status === 'offered' || (allGo && job.status === 'accepted'))) {
       const who = job.status === 'accepted' ? 'another driver took it' : `the job is ${job.status}`;
       return { ok: false, status: 409, message: `Too late: ${who}.` };
     }
@@ -901,7 +1012,12 @@ export async function respond(
       await c.query(`UPDATE fleet_job_offers SET status = 'declined', responded_at = now() WHERE job_id = $1 AND user_id = $2`, [job.id, offer.user_id]);
       await event(c, job.id, offer.user_id, 'declined');
       const left = await c.query(`SELECT 1 FROM fleet_job_offers WHERE job_id = $1 AND status = 'sent'`, [job.id]);
-      if ((left.rowCount ?? 0) === 0) {
+      if (job.status === 'accepted') {
+        // Someone is already on this 'all go' job: just tell the coordinators.
+        const name = await c.query<{ display_name: string | null }>('SELECT display_name FROM user_profiles WHERE user_id = $1', [offer.user_id]);
+        const fcs = await onDutyCoordinators(c, job.fleet_id);
+        pushes.push(() => notify(fcs, `Declined: ${jobTitle(job)}`, `${name.rows[0]?.display_name || 'A driver'} declined. The drivers who accepted are still on it.`, job.id));
+      } else if ((left.rowCount ?? 0) === 0) {
         if (job.via === 'fc') {
           await c.query(`UPDATE fleet_jobs SET status = 'awaiting_fc' WHERE id = $1`, [job.id]);
           await event(c, job.id, null, 'to_fc', 'driver declined');
@@ -917,15 +1033,16 @@ export async function respond(
       }
       return { ok: true, message: 'Declined.' };
     }
-    // Accept: first one wins (the row lock above serialises racing accepts).
+    // Accept: first one wins (the row lock above serialises racing accepts),
+    // except on an 'all go' job, where everyone who accepts is on it.
     await c.query(
-      `UPDATE fleet_jobs SET status = 'accepted', driver_user_id = $2 WHERE id = $1`,
+      `UPDATE fleet_jobs SET status = 'accepted', driver_user_id = COALESCE(driver_user_id, $2) WHERE id = $1`,
       [job.id, offer.user_id],
     );
     await c.query(`UPDATE fleet_job_offers SET status = 'accepted', responded_at = now() WHERE job_id = $1 AND user_id = $2`, [job.id, offer.user_id]);
     // Withdraw every other open offer (even one whose holder has since removed
     // their ntfy login), then tell the ones we can still reach.
-    const others = await c.query<Topic>(
+    const others = allGo ? { rows: [] as Topic[] } : await c.query<Topic>(
       `WITH w AS (
          UPDATE fleet_job_offers SET status = 'withdrawn', responded_at = now()
           WHERE job_id = $1 AND status = 'sent' RETURNING user_id)
@@ -952,6 +1069,10 @@ export async function respond(
     const mine = await topicsFor(c, `m.fleet_id = $1 AND m.user_id = $2`, [job.fleet_id, offer.user_id]);
     const fcs = await onDutyCoordinators(c, job.fleet_id);
     pushes.push(() => notify(mine, `Yours: ${jobTitle(job)}`, 'You accepted this job. You are now At job; mark it done on the fleet page.', job.id, 'high'));
+    if (allGo) {
+      pushes.push(() => notify(fcs, `Accepted: ${jobTitle(job)}`, `${who} is on this job.`, job.id));
+      return { ok: true, message: 'Accepted. You are on this job.' };
+    }
     pushes.push(() => notify(others.rows, `Taken: Job #${job.id}`, `${who} accepted this job.`, job.id, 'low'));
     pushes.push(() => notify(fcs, `Accepted: ${jobTitle(job)}`, `${who} accepted this job.`, job.id));
     return { ok: true, message: 'Accepted. The job is yours.' };
@@ -972,11 +1093,83 @@ export async function closeJob(jobId: number, fleetId: number, by: string, statu
     if (['missed', 'cancelled', 'done'].includes(job.status)) throw new FleetError(`job is already ${job.status}`, 409);
     await c.query(`UPDATE fleet_jobs SET status = $2, closed_at = now() WHERE id = $1`, [jobId, status]);
     await c.query(`UPDATE fleet_job_offers SET status = 'withdrawn', responded_at = now() WHERE job_id = $1 AND status = 'sent'`, [jobId]);
-    if (job.driver_user_id) {
-      await c.query(`UPDATE fleet_members SET duty = 'on' WHERE fleet_id = $1 AND user_id = $2 AND duty = 'at_job'`, [fleetId, job.driver_user_id]);
-    }
+    // Everyone who was on it is Available again.
+    await c.query(
+      `UPDATE fleet_members SET duty = 'on' WHERE fleet_id = $1 AND duty = 'at_job'
+          AND user_id IN (SELECT user_id FROM fleet_job_offers WHERE job_id = $2 AND status = 'accepted'
+                          UNION SELECT $3::text WHERE $3::text IS NOT NULL)`,
+      [fleetId, jobId, job.driver_user_id],
+    );
+    await c.query(`UPDATE fleet_job_offers SET status = 'done' WHERE job_id = $1 AND status = 'accepted'`, [jobId]);
     await event(c, jobId, by, status);
   });
+}
+
+/**
+ * A driver marks their part done. On an 'all go' job with others still on
+ * it only their own part closes; otherwise the whole job is done.
+ */
+export async function driverDone(jobId: number, fleetId: number, userId: string): Promise<'job' | 'mine'> {
+  const whole = await inTx(async (c) => {
+    const r = await c.query<{ status: string }>('SELECT status FROM fleet_jobs WHERE id = $1 AND fleet_id = $2 FOR UPDATE', [jobId, fleetId]);
+    if (!r.rows[0]) throw new FleetError('job not found', 404);
+    if (r.rows[0].status !== 'accepted') throw new FleetError('only an accepted job can be marked done', 409);
+    const mine = await c.query(`SELECT 1 FROM fleet_job_offers WHERE job_id = $1 AND user_id = $2 AND status = 'accepted'`, [jobId, userId]);
+    if ((mine.rowCount ?? 0) === 0) throw new FleetError('not your job', 403);
+    const rest = await c.query(
+      `SELECT 1 FROM fleet_job_offers WHERE job_id = $1 AND user_id <> $2 AND status IN ('accepted', 'sent')`,
+      [jobId, userId],
+    );
+    if ((rest.rowCount ?? 0) === 0) return true;
+    await c.query(`UPDATE fleet_job_offers SET status = 'done', responded_at = now() WHERE job_id = $1 AND user_id = $2`, [jobId, userId]);
+    await c.query(`UPDATE fleet_members SET duty = 'on' WHERE fleet_id = $1 AND user_id = $2 AND duty = 'at_job'`, [fleetId, userId]);
+    await event(c, jobId, userId, 'done', 'their part; others still on it');
+    return false;
+  });
+  if (whole) await closeJob(jobId, fleetId, userId, 'done');
+  return whole ? 'job' : 'mine';
+}
+
+/** A coordinator or owner adds a note; it is pushed to the job's drivers. */
+export async function addJobNote(jobId: number, fleetId: number, by: string, text: string): Promise<number> {
+  const p = await db();
+  const job = (await p.query<JobRow>(`${JOB_SELECT} WHERE id = $1 AND fleet_id = $2`, [jobId, fleetId])).rows[0];
+  if (!job) throw new FleetError('job not found', 404);
+  const id = await inTx(async (c) => {
+    const r = await c.query<{ id: number }>('INSERT INTO fleet_job_notes (job_id, author, text) VALUES ($1, $2, $3) RETURNING id::int', [jobId, by, text]);
+    await event(c, jobId, by, 'note', text.slice(0, 200));
+    return r.rows[0]!.id;
+  });
+  if (!['missed', 'cancelled', 'done'].includes(job.status)) {
+    const to = await jobDrivers(p, job);
+    await pushToDrivers(to, job, `Note on Job #${job.id}`, mdEscape(text)).catch(() => undefined);
+  }
+  return id;
+}
+
+export interface JobLocation {
+  lat: number | null;
+  lng: number | null;
+  address: string;
+}
+
+/** Set (or clear, with null) a job's location; open jobs push it to their drivers. */
+export async function setJobLocation(jobId: number, fleetId: number, by: string, loc: JobLocation | null): Promise<void> {
+  const p = await db();
+  const r = await p.query<JobRow>(
+    `UPDATE fleet_jobs SET location_lat = $3, location_lng = $4, location_address = $5 WHERE id = $1 AND fleet_id = $2
+     RETURNING id::int, fleet_id, preset_id, preset_name, talkgroup, talkgroup_name, labels, receptions, status, driver_user_id,
+               via, assign_kind, location_lat, location_lng, location_address, created_at, expires_at, closed_at`,
+    [jobId, fleetId, loc?.lat ?? null, loc?.lng ?? null, loc?.address ?? ''],
+  );
+  const job = r.rows[0];
+  if (!job) throw new FleetError('job not found', 404);
+  await inTx((c) => event(c, jobId, by, 'location', loc ? (loc.address || `${loc.lat}, ${loc.lng}`) : 'cleared'));
+  if (loc && !['missed', 'cancelled', 'done'].includes(job.status)) {
+    const to = await jobDrivers(p, job);
+    const where = loc.address ? mdEscape(loc.address) : `${loc.lat?.toFixed(5)}, ${loc.lng?.toFixed(5)}`;
+    await pushToDrivers(to, job, `Location for Job #${job.id}`, `**Location:** ${where}`).catch(() => undefined);
+  }
 }
 
 /**
@@ -987,6 +1180,16 @@ export async function closeJob(jobId: number, fleetId: number, by: string, statu
 export async function sweepExpiredJobs(): Promise<void> {
   const p = await getPool();
   if (!p) return;
+  // 'All go' jobs already under way: picked drivers who never answered drop off.
+  const stale = await p.query<{ job_id: number; user_id: string }>(
+    `UPDATE fleet_job_offers o SET status = 'withdrawn', responded_at = now()
+       FROM fleet_jobs j
+      WHERE o.job_id = j.id AND j.status = 'accepted' AND o.status = 'sent' AND j.expires_at < now()
+      RETURNING o.job_id::int, o.user_id`,
+  );
+  for (const x of stale.rows) {
+    await p.query(`INSERT INTO fleet_job_events (job_id, actor, kind, detail) VALUES ($1, NULL, 'withdrawn', $2)`, [x.job_id, `${x.user_id} did not answer`]).catch(() => undefined);
+  }
   const due = await p.query<{ id: number }>(
     `SELECT id::int FROM fleet_jobs WHERE status IN ('awaiting_fc', 'offered') AND expires_at < now() ORDER BY id LIMIT 50`,
   );
@@ -996,7 +1199,8 @@ export async function sweepExpiredJobs(): Promise<void> {
       await inTx(async (c) => {
         const r = await c.query<JobRow & { job_timeout_min: number }>(
           `SELECT j.id::int, j.fleet_id, j.preset_id, j.preset_name, j.talkgroup, j.talkgroup_name, j.labels, j.receptions,
-                  j.status, j.driver_user_id, j.via, j.created_at, j.expires_at, j.closed_at, f.job_timeout_min
+                  j.status, j.driver_user_id, j.via, j.assign_kind, j.location_lat, j.location_lng, j.location_address,
+              j.created_at, j.expires_at, j.closed_at, f.job_timeout_min
              FROM fleet_jobs j JOIN fleets f ON f.id = j.fleet_id
             WHERE j.id = $1 AND j.status IN ('awaiting_fc', 'offered') AND j.expires_at < now() FOR UPDATE OF j`,
           [id],

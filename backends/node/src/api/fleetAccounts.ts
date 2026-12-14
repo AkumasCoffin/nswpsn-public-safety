@@ -39,8 +39,12 @@ import {
   activeMembership,
   applyForFleet,
   assignJob,
+  addJobNote,
   closeJob,
   createInvite,
+  driverDone,
+  setJobLocation,
+  withExtras,
   decideFleet,
   decideMember,
   deletePreset,
@@ -505,20 +509,28 @@ fleetsRouter.get('/api/fleets/:id{[0-9]+}/jobs/:jobId{[0-9]+}', async (c) => {
       if (!offer) return c.json({ error: 'job not found' }, 404);
       return c.json({ job: offer, events: [] });
     }
-    return c.json({ job: j.job, events: await jobEvents(j.job.id) });
+    const [job] = await withExtras([j.job]);
+    return c.json({ job, events: await jobEvents(j.job.id) });
   } catch (err) {
     return fail(c, err, 'load');
   }
 });
 
 fleetsRouter.post('/api/fleets/:id{[0-9]+}/jobs/:jobId{[0-9]+}/assign', async (c) => {
-  const parsed = z.object({ user_id: z.string().min(1).max(64) }).safeParse(await c.req.json().catch(() => null));
-  if (!parsed.success) return c.json({ error: 'pick a driver' }, 400);
+  const parsed = z
+    .object({
+      user_id: z.string().min(1).max(64).optional(),
+      user_ids: z.array(z.string().min(1).max(64)).max(25).optional(),
+      kind: z.enum(['first', 'all']).default('all'),
+    })
+    .safeParse(await c.req.json().catch(() => null));
+  const ids = parsed.success ? [...(parsed.data.user_ids ?? []), ...(parsed.data.user_id ? [parsed.data.user_id] : [])] : [];
+  if (!parsed.success || ids.length === 0) return c.json({ error: 'pick a driver' }, 400);
   try {
     const j = await jobFor(c);
     if (j instanceof Response) return j;
     if (!isManager(j.me)) return c.json({ error: 'only the owner or a coordinator can assign' }, 403);
-    await assignJob(j.job.id, j.fleetId, parsed.data.user_id, j.userId);
+    await assignJob(j.job.id, j.fleetId, ids, parsed.data.kind, j.userId);
     return c.json({ ok: true });
   } catch (err) {
     return fail(c, err, 'assign');
@@ -542,12 +554,58 @@ fleetsRouter.post('/api/fleets/:id{[0-9]+}/jobs/:jobId{[0-9]+}/done', async (c) 
   try {
     const j = await jobFor(c);
     if (j instanceof Response) return j;
-    if (!isManager(j.me) && j.job.driver_user_id !== j.userId) return c.json({ error: 'not your job' }, 403);
     if (j.job.status !== 'accepted') return c.json({ error: 'only an accepted job can be marked done' }, 409);
-    await closeJob(j.job.id, j.fleetId, j.userId, 'done');
-    return c.json({ ok: true });
+    // {all:true} from the board closes the whole job (owner/coordinator);
+    // otherwise a driver closes their own part.
+    const body = (await c.req.json().catch(() => null)) as { all?: unknown } | null;
+    if (body?.all === true) {
+      if (!isManager(j.me)) return c.json({ error: 'only the owner or a coordinator can close the whole job' }, 403);
+      await closeJob(j.job.id, j.fleetId, j.userId, 'done');
+      return c.json({ ok: true, closed: 'job' });
+    }
+    const closed = await driverDone(j.job.id, j.fleetId, j.userId);
+    return c.json({ ok: true, closed });
   } catch (err) {
     return fail(c, err, 'done');
+  }
+});
+
+fleetsRouter.post('/api/fleets/:id{[0-9]+}/jobs/:jobId{[0-9]+}/notes', async (c) => {
+  const parsed = z.object({ text: z.string().trim().min(1).max(500) }).safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'a note is 1 to 500 characters' }, 400);
+  try {
+    const j = await jobFor(c);
+    if (j instanceof Response) return j;
+    if (!isManager(j.me)) return c.json({ error: 'only the owner or a coordinator can add notes' }, 403);
+    if (!allowHit(`fleet-note:${j.userId}`, 60, 60 * 60_000)) return c.json({ error: 'too many notes, try again later' }, 429);
+    const id = await addJobNote(j.job.id, j.fleetId, j.userId, parsed.data.text);
+    return c.json({ ok: true, id });
+  } catch (err) {
+    return fail(c, err, 'note');
+  }
+});
+
+const locationSchema = z
+  .object({
+    lat: z.number().min(-90).max(90).nullable().default(null),
+    lng: z.number().min(-180).max(180).nullable().default(null),
+    address: z.string().trim().max(200).default(''),
+  })
+  .refine((l) => (l.lat == null) === (l.lng == null), { message: 'lat and lng go together' })
+  .refine((l) => l.lat != null || l.address.length > 0, { message: 'give a pin or an address' });
+
+fleetsRouter.put('/api/fleets/:id{[0-9]+}/jobs/:jobId{[0-9]+}/location', async (c) => {
+  const raw = await c.req.json().catch(() => null);
+  const parsed = raw === null || (raw && (raw as { clear?: unknown }).clear === true) ? null : locationSchema.safeParse(raw);
+  if (parsed && !parsed.success) return c.json({ error: 'give a pin or an address' }, 400);
+  try {
+    const j = await jobFor(c);
+    if (j instanceof Response) return j;
+    if (!isManager(j.me)) return c.json({ error: 'only the owner or a coordinator can set the location' }, 403);
+    await setJobLocation(j.job.id, j.fleetId, j.userId, parsed ? parsed.data : null);
+    return c.json({ ok: true });
+  } catch (err) {
+    return fail(c, err, 'location');
   }
 });
 

@@ -18,6 +18,8 @@
   <script src="api-session.js"></script>
   <script src="agencies.js"></script>
   <script src="ui-dialogs.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     /* Page-specific bits only. Layout, cards, inputs, buttons and pills are the
        site's own (.main-header, .card-grid, .card, .form-input, .btn, .pill). */
@@ -83,7 +85,7 @@
     .fl-rx b { color: var(--text-soft); font-weight: 500; font-variant-numeric: tabular-nums; }
     .fl-job-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-top: 0.6rem; }
     .fl-job-actions select { width: auto; min-width: 180px; padding: 0.4rem 0.5rem; }
-    .fl-job-actions .btn { padding: 0.4rem 0.8rem; font-size: 0.82rem; }
+    .fl-job-actions .btn { padding: 0.4rem 0.8rem; font-size: 0.82rem; gap: 0.4rem; }
     .fl-events { font-size: 0.78rem; color: var(--text-soft); margin-top: 0.5rem; }
     .fl-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
     .fl-me { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.2rem 2rem; align-items: start; }
@@ -156,6 +158,34 @@
     .fl-person + .fl-person { border-top: 1px solid rgba(148,163,184,0.08); }
     .fl-person .nm { color: var(--text-main); font-size: 0.86rem; flex: 1; min-width: 0; overflow-wrap: anywhere; }
     .fl-me-block + .fl-me-block { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid rgba(148,163,184,0.12); }
+    /* tabs */
+    .fl-tabs { display: flex; gap: 0.3rem; border-bottom: 1px solid var(--border-subtle); flex-wrap: wrap; }
+    .fl-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--text-soft); padding: 0.6rem 1rem; cursor: pointer; font-size: 0.9rem; font-weight: 600; margin-bottom: -1px; display: inline-flex; gap: 0.45rem; align-items: center; }
+    .fl-tabs button.on { color: #fff; border-bottom-color: var(--accent); }
+    @media (max-width: 700px) { .fl-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .fl-tabs button { padding: 0.55rem 0.7rem; font-size: 0.84rem; white-space: nowrap; } }
+    .fl-tabs button .n { font-size: 0.7rem; background: var(--accent); color: #fff; border-radius: 999px; padding: 0.05rem 0.45rem; }
+    /* job extras */
+    .fl-job-meta .loc a { color: #93c5fd; }
+    .fl-job-meta .due.urgent { color: #fca5a5; font-weight: 600; }
+    .fl-crew { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.45rem; }
+    .fl-crew .pill { text-transform: none; letter-spacing: 0; font-size: 0.74rem; }
+    .fl-notes { margin-top: 0.55rem; display: flex; flex-direction: column; gap: 0.35rem; }
+    .fl-note { font-size: 0.84rem; padding: 0.45rem 0.6rem; border-radius: 8px; background: rgba(59,130,246,0.08); border: 1px solid rgba(59,130,246,0.25); color: var(--text-main); }
+    .fl-note .by { display: block; font-size: 0.72rem; color: var(--text-soft); margin-bottom: 0.1rem; }
+    .fl-panel { margin-top: 0.6rem; padding: 0.7rem; border-radius: 10px; border: 1px solid rgba(249,115,22,0.35); background: rgba(2,6,23,0.4); }
+    .fl-panel .fl-sec { margin-top: 0; }
+    .fl-pick-drivers { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0.4rem; }
+    .fl-pick-drivers .al-opt { padding: 0.45rem 0.6rem; }
+    .fl-pick-drivers .al-opt.dim { opacity: 0.5; cursor: not-allowed; }
+    .fl-kind { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-top: 0.7rem; }
+    .fl-kind .fl-duty button { padding: 0.4rem 0.8rem; font-size: 0.82rem; }
+    .fl-panel-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: flex-end; margin-top: 0.7rem; }
+    .fl-panel-actions .btn { padding: 0.45rem 0.9rem; font-size: 0.84rem; }
+    .fl-map { height: 260px; border-radius: 8px; margin-top: 0.6rem; border: 1px solid var(--border-subtle); background: #0b1220; }
+    .fl-geo-results { margin-top: 0.4rem; display: flex; flex-direction: column; gap: 0.25rem; }
+    .fl-geo-results button { text-align: left; background: rgba(15,23,42,0.6); border: 1px solid var(--border-subtle); color: var(--text-main); border-radius: 8px; padding: 0.45rem 0.6rem; cursor: pointer; font-size: 0.82rem; }
+    .fl-geo-results button:hover { border-color: rgba(249,115,22,0.6); }
+    .fl-geo-note { font-size: 0.72rem; color: var(--text-soft); margin-top: 0.4rem; }
     @media (max-width: 1250px) {
       .fl-dash { grid-template-columns: 1fr; }
       .fl-side { order: -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem; align-items: start; }
@@ -278,6 +308,9 @@
     let newInvite = null; // { link } shown once
     let creds = null;     // ntfy password right after setup
     const openEvents = new Map(); // jobId -> events html
+    let tab = ['jobs', 'team', 'settings'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'jobs';
+    let panel = null;     // { job, kind: 'assign' | 'note' | 'loc', ... } open on one job card
+    let leafletMap = null;
 
     async function token() {
       try { const { data } = await window.sb.auth.getSession(); return data.session ? data.session.access_token : null; } catch (e) { return null; }
@@ -408,7 +441,7 @@
           + stat(onDuty, 'Drivers available', onDuty ? 'good' : 'bad') + stat(atJob, 'Drivers at a job')
           + stat(recent.length, 'Jobs, last 24h') + stat(missed, 'Missed, last 24h', missed ? 'bad' : '');
       } else {
-        const waiting = data.my_jobs.filter((j) => j.status === 'offered' && j.offer_status === 'sent').length;
+        const waiting = data.my_jobs.filter((j) => j.offer_status === 'sent' && ['offered', 'accepted'].includes(j.status)).length;
         const mineOpen = data.my_jobs.filter((j) => j.status === 'accepted' && j.offer_status === 'accepted').length;
         const dutyLabel = dutyName(me.duty);
         stats = stat(waiting, 'Waiting for you', waiting ? 'hot' : '') + stat(mineOpen, 'Your active jobs', mineOpen ? 'good' : '')
@@ -439,43 +472,169 @@
         <div class="fl-me-block">${ntfyBlock()}</div>`);
     }
 
+    const CREW = { sent: ['waiting', 'pill-orange'], accepted: ['on job', 'pill-green'], declined: ['declined', 'pill-red'], withdrawn: ['withdrawn', 'pill-gray'], done: ['done', 'pill-gray'] };
+    const onJob = (j) => (j.crew || []).filter((c) => c.status === 'accepted');
+    const hasLoc = (j) => (j.location_lat != null && j.location_lng != null) || !!j.location_address;
+    function mapsUrl(j) {
+      if (j.location_lat != null && j.location_lng != null) return `https://www.google.com/maps/search/?api=1&query=${j.location_lat.toFixed(6)},${j.location_lng.toFixed(6)}`;
+      return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(j.location_address || '')}`;
+    }
+    function dueText(iso) {
+      const s = Math.round((new Date(iso).getTime() - Date.now()) / 1000);
+      if (s <= 0) return 'timing out…';
+      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} left`;
+    }
+    // Live countdowns on open jobs.
+    setInterval(() => {
+      document.querySelectorAll('[data-due]').forEach((el) => {
+        const s = (new Date(el.dataset.due).getTime() - Date.now()) / 1000;
+        el.lastChild.textContent = dueText(el.dataset.due);
+        el.classList.toggle('urgent', s < 60);
+      });
+    }, 1000);
+
+    // ---- coordinator panels on a job card: assign, note, location ----------
+    function panelHtml(j) {
+      const close = `<button class="btn btn-secondary" data-act="panel-close" data-job="${j.id}">Close</button>`;
+      if (panel.kind === 'assign') {
+        const adding = j.status === 'accepted';
+        const taken = new Set((j.crew || []).filter((c) => ['accepted', 'done'].includes(c.status) || (adding && c.status === 'sent')).map((c) => c.user_id));
+        const order = { on: 0, busy: 1, at_job: 2, off: 3 };
+        const drivers = data.members.filter((m) => m.status === 'active' && m.is_driver && !taken.has(m.user_id))
+          .sort((a, b) => (order[a.duty] ?? 9) - (order[b.duty] ?? 9) || String(a.display_name).localeCompare(String(b.display_name)));
+        const list = drivers.map((d) => `<label class="al-opt${d.has_ntfy ? '' : ' dim'}"><input type="checkbox" data-pdriver="${esc(d.user_id)}" ${panel.picked.has(d.user_id) ? 'checked' : ''} ${d.has_ntfy ? '' : 'disabled'}><span>${esc(d.display_name || 'Unnamed')}<small>${d.has_ntfy ? dutyName(d.duty) : 'No ntfy set up'}</small></span></label>`).join('');
+        const kind = adding ? '<p class="al-note" style="margin:0.6rem 0 0">Added drivers join the drivers already on this job.</p>'
+          : `<div class="fl-kind"><span class="form-label" style="margin:0">When more than one is picked</span>
+              <div class="fl-duty" role="group"><button data-pkind="all" class="${panel.kindPick === 'all' ? 'on' : ''}">All go</button><button data-pkind="first" class="${panel.kindPick === 'first' ? 'on' : ''}">First to accept</button></div></div>
+             <p class="al-note" style="margin:0.4rem 0 0">${panel.kindPick === 'all' ? 'Every picked driver who accepts is on the job, e.g. several trucks.' : 'The first picked driver to accept takes it; the others are withdrawn.'}</p>`;
+        return `<div class="fl-panel"><div class="fl-sec">${adding ? 'Add drivers' : 'Assign to'}</div>
+          ${list ? `<div class="fl-pick-drivers">${list}</div>` : '<p class="al-note" style="margin:0">No other drivers in this fleet.</p>'}
+          ${kind}
+          <div class="fl-panel-actions">${close}<button class="btn btn-primary" data-act="panel-assign-send" data-job="${j.id}">${adding ? 'Add' : 'Send'} (${panel.picked.size})</button></div></div>`;
+      }
+      if (panel.kind === 'note') {
+        return `<div class="fl-panel"><div class="fl-sec">Job note</div>
+          <textarea class="form-input" id="flNoteText" rows="3" maxlength="500" placeholder="e.g. Blue Hilux, keys with police, access from the service road">${esc(panel.text || '')}</textarea>
+          <p class="al-note" style="margin:0.4rem 0 0">Sent to this job's drivers as an alert and shown on their job card.</p>
+          <div class="fl-panel-actions">${close}<button class="btn btn-primary" data-act="panel-note-send" data-job="${j.id}">Add note</button></div></div>`;
+      }
+      const L = panel.loc || {};
+      return `<div class="fl-panel"><div class="fl-sec">Location</div>
+        <div class="al-row"><input class="form-input" id="flGeoQ" placeholder="Search an address or place" value="${esc(panel.q || '')}"><button class="btn btn-secondary" data-act="panel-geo-search" data-job="${j.id}">Search</button></div>
+        <div class="fl-geo-results" id="flGeoResults">${(panel.results || []).map((r, i) => `<button data-geo="${i}">${esc(r.label)}</button>`).join('')}</div>
+        <div class="fl-map" id="flMap"></div>
+        <label class="form-label" style="margin-top:0.6rem">Address</label>
+        <input class="form-input" id="flGeoAddr" maxlength="200" value="${esc(L.address || '')}" placeholder="Tap the map to drop a pin, or type an address">
+        <p class="fl-geo-note" id="flGeoNote">${L.lat != null ? `Pin at ${L.lat.toFixed(5)}, ${L.lng.toFixed(5)}` : 'No pin yet.'} Addresses from OpenStreetMap Nominatim.</p>
+        <div class="fl-panel-actions">${hasLoc(j) ? `<button class="btn btn-danger" data-act="panel-loc-clear" data-job="${j.id}">Clear</button>` : ''}${close}<button class="btn btn-primary" data-act="panel-loc-save" data-job="${j.id}">Save and send</button></div></div>`;
+    }
+
+    // OpenStreetMap Nominatim (free, no key; max ~1 request a second).
+    let geoBusy = Promise.resolve();
+    function nominatim(path) {
+      const run = geoBusy.then(async () => {
+        const r = await fetch(`https://nominatim.openstreetmap.org/${path}`, { headers: { 'Accept-Language': 'en-AU' } });
+        if (!r.ok) throw new Error('Address lookup failed');
+        return r.json();
+      });
+      geoBusy = run.catch(() => undefined).then(() => new Promise((res) => setTimeout(res, 1100)));
+      return run;
+    }
+    function shortAddress(r) {
+      const a = r.address || {};
+      const street = [a.house_number, a.road].filter(Boolean).join(' ');
+      const place = a.suburb || a.town || a.city || a.village || a.hamlet || '';
+      const s = [street || a.amenity || a.building || '', place].filter(Boolean).join(', ');
+      return s || r.display_name || '';
+    }
+    async function reverseGeocode(lat, lng) {
+      const r = await nominatim(`reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`);
+      return r && !r.error ? shortAddress(r) : '';
+    }
+    function mountMap(j) {
+      if (leafletMap) { leafletMap.remove(); leafletMap = null; }
+      const el = document.getElementById('flMap');
+      if (!el || typeof L === 'undefined') { if (el) el.innerHTML = '<p class="al-note" style="padding:0.8rem">Map unavailable; type the address instead.</p>'; return; }
+      const loc = panel.loc || {};
+      const start = loc.lat != null ? [loc.lat, loc.lng] : [-33.8688, 151.2093];
+      leafletMap = L.map(el, { zoomControl: true }).setView(start, loc.lat != null ? 16 : 10);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(leafletMap);
+      let marker = loc.lat != null ? L.marker(start).addTo(leafletMap) : null;
+      const note = document.getElementById('flGeoNote');
+      leafletMap.on('click', async (ev) => {
+        const { lat, lng } = ev.latlng;
+        panel.loc = { ...(panel.loc || {}), lat, lng };
+        if (marker) marker.setLatLng(ev.latlng); else marker = L.marker(ev.latlng).addTo(leafletMap);
+        note.textContent = `Pin at ${lat.toFixed(5)}, ${lng.toFixed(5)}. Looking up the nearest address…`;
+        try {
+          const addr = await reverseGeocode(lat, lng);
+          if (panel && panel.kind === 'loc') {
+            panel.loc.address = addr;
+            const inp = document.getElementById('flGeoAddr');
+            if (inp) inp.value = addr;
+            note.textContent = `Pin at ${lat.toFixed(5)}, ${lng.toFixed(5)}.${addr ? '' : ' No address found nearby; type one if you like.'}`;
+          }
+        } catch (e) { note.textContent = `Pin at ${lat.toFixed(5)}, ${lng.toFixed(5)}. Address lookup failed; type one if you like.`; }
+      });
+      panel.setPin = (lat, lng) => {
+        const ll = [lat, lng];
+        if (marker) marker.setLatLng(ll); else marker = L.marker(ll).addTo(leafletMap);
+        leafletMap.setView(ll, 17);
+      };
+    }
+
     function jobBlock(j, ctx) {
       const rx = (j.receptions || []).slice(-3).reverse().map((r) => `<div class="fl-rx"><b>${fmtClock(r.ts)}</b> ${esc(r.text)}</div>`).join('');
       const acts = [];
       const open = j.status === 'awaiting_fc' || j.status === 'offered';
+      const live = open || j.status === 'accepted';
+      const allGo = j.via === 'fc' && j.assign_kind === 'all';
+      const canAnswer = j.offer_status === 'sent' && (j.status === 'offered' || (allGo && j.status === 'accepted'));
       if (ctx === 'driver') {
-        if (j.offer_status === 'sent' && j.status === 'offered') {
+        if (canAnswer) {
           acts.push(`<button class="btn btn-primary" data-act="accept" data-job="${j.id}">Accept</button>`, `<button class="btn btn-secondary" data-act="decline" data-job="${j.id}">Decline</button>`);
         }
-        if (j.status === 'accepted' && j.offer_status === 'accepted') acts.push(`<button class="btn btn-primary" data-act="done" data-job="${j.id}">Mark done</button>`);
+        if (j.status === 'accepted' && j.offer_status === 'accepted') acts.push(`<button class="btn btn-primary" data-act="done" data-job="${j.id}">${onJob(j).length > 1 ? 'My part done' : 'Mark done'}</button>`);
       } else {
-        if (open) {
-          const drivers = data.members.filter((m) => m.status === 'active' && m.is_driver);
-          acts.push(`<select class="form-input" data-assign="${j.id}"><option value="">Assign to…</option>${drivers.map((d) => `<option value="${esc(d.user_id)}" ${d.has_ntfy ? '' : 'disabled'}>${esc(d.display_name || 'Unnamed')} · ${dutyName(d.duty).toLowerCase()}${d.has_ntfy ? '' : ' · no ntfy'}</option>`).join('')}</select>`,
-            `<button class="btn btn-secondary" data-act="assign" data-job="${j.id}">Assign</button>`);
-        }
-        if (j.status === 'accepted') acts.push(`<button class="btn btn-secondary" data-act="done" data-job="${j.id}">Mark done</button>`);
-        if (open || j.status === 'accepted') acts.push(`<button class="btn btn-danger" data-act="cancel" data-job="${j.id}">Cancel</button>`);
+        if (live) acts.push(`<button class="btn ${open ? 'btn-primary' : 'btn-secondary'}" data-act="panel-assign" data-job="${j.id}"><i class="fa-solid fa-user-plus"></i> ${open ? 'Assign' : 'Add driver'}</button>`);
+        if (live) acts.push(`<button class="btn btn-secondary" data-act="panel-note" data-job="${j.id}"><i class="fa-regular fa-note-sticky"></i> Note</button>`);
+        if (live) acts.push(`<button class="btn btn-secondary" data-act="panel-loc" data-job="${j.id}"><i class="fa-solid fa-location-dot"></i> ${hasLoc(j) ? 'Location' : 'Set location'}</button>`);
+        if (j.status === 'accepted') acts.push(`<button class="btn btn-secondary" data-act="doneall" data-job="${j.id}">Mark done</button>`);
+        if (live) acts.push(`<button class="btn btn-danger" data-act="cancel" data-job="${j.id}">Cancel</button>`);
         acts.push(`<button class="btn btn-secondary" data-act="history" data-job="${j.id}">History</button>`);
       }
-      const waiting = ctx === 'driver' && j.offer_status === 'sent' && j.status === 'offered';
-      const takenByOther = ctx === 'driver' && j.offer_status !== 'accepted' && ['accepted', 'done'].includes(j.status);
+      const waiting = ctx === 'driver' && canAnswer;
+      const takenByOther = ctx === 'driver' && !canAnswer && !['accepted', 'done'].includes(j.offer_status) && ['accepted', 'done'].includes(j.status);
       const pill = takenByOther ? '<span class="pill pill-gray">Taken</span>'
         : ctx === 'driver' && j.offer_status === 'declined' ? '<span class="pill pill-gray">Declined</span>'
         : ctx === 'driver' && j.offer_status === 'withdrawn' && j.status === 'offered' ? '<span class="pill pill-gray">Withdrawn</span>'
+        : ctx === 'driver' && j.offer_status === 'done' && j.status === 'accepted' ? '<span class="pill pill-gray">Your part done</span>'
+        : ctx === 'driver' && canAnswer && j.status === 'accepted' ? '<span class="pill pill-orange">Offered</span>'
         : statusPill(j.status);
       const meta = [
         `<span><i class="fa-solid fa-tower-broadcast"></i>${esc(j.talkgroup_name || 'Talkgroup')} · TG ${j.talkgroup}</span>`,
         `<span><i class="fa-solid fa-layer-group"></i>${esc(j.preset_name)}</span>`,
         `<span><i class="fa-regular fa-clock"></i>${fmtTime(j.created_at)}</span>`,
-        j.driver_user_id && `<span><i class="fa-solid fa-user"></i>${esc(nameOf(j.driver_user_id))}${j.via === 'fc' ? ' (assigned)' : ''}</span>`,
-        open && j.expires_at && !(ctx === 'driver' && j.offer_status !== 'sent') && `<span class="due"><i class="fa-solid fa-hourglass-half"></i>times out ${fmtClock(new Date(j.expires_at).getTime() / 1000).slice(0, 5)}</span>`,
+        j.driver_user_id && !(allGo && (j.crew || []).length > 1) && `<span><i class="fa-solid fa-user"></i>${esc(nameOf(j.driver_user_id))}${j.via === 'fc' ? ' (assigned)' : ''}</span>`,
+        (open || (j.status === 'accepted' && (j.crew || []).some((c) => c.status === 'sent'))) && j.expires_at && !(ctx === 'driver' && j.offer_status !== 'sent')
+          && `<span class="due" data-due="${esc(j.expires_at)}"><i class="fa-solid fa-hourglass-half"></i>${dueText(j.expires_at)}</span>`,
+        hasLoc(j) && `<span class="loc"><i class="fa-solid fa-location-dot"></i><a href="${esc(mapsUrl(j))}" target="_blank" rel="noopener">${esc(j.location_address || `${j.location_lat.toFixed(5)}, ${j.location_lng.toFixed(5)}`)}</a></span>`,
       ].filter(Boolean).join('');
+      const crew = (j.crew || []).filter((c) => c.status !== 'withdrawn' || ctx !== 'driver');
+      const crewHtml = (ctx !== 'driver' || allGo) && crew.length && (j.via === 'fc' || j.status === 'accepted')
+        ? `<div class="fl-crew">${crew.map((c) => `<span class="pill ${CREW[c.status]?.[1] || 'pill-gray'}" title="${esc(CREW[c.status]?.[0] || c.status)}">${esc(c.display_name || 'Unnamed')} · ${esc(CREW[c.status]?.[0] || c.status)}</span>`).join('')}</div>`
+        : '';
+      const notes = (j.notes || []).length
+        ? `<div class="fl-notes">${j.notes.map((n) => `<div class="fl-note"><span class="by"><i class="fa-regular fa-note-sticky"></i> ${esc(n.author_name || 'Coordinator')} · ${fmtTime(n.created_at)}</span>${esc(n.text)}</div>`).join('')}</div>`
+        : '';
       return `<div class="fl-job st-${esc(j.status)}${takenByOther || (ctx === 'driver' && ['withdrawn', 'declined'].includes(j.offer_status)) ? ' taken' : ''}${focusJob === j.id ? ' focus' : ''}${waiting ? ' mine' : ''}" id="flJob${j.id}">
         <div class="fl-job-head"><span class="fl-job-title"><span class="id">#${j.id}</span>${esc(j.labels.join(', '))}</span>${pill}</div>
         <div class="fl-job-meta">${meta}</div>
+        ${crewHtml}
+        ${notes}
         ${rx ? `<div class="fl-rx-wrap">${rx}</div>` : ''}
         ${acts.length ? `<div class="fl-job-actions${ctx === 'driver' ? ' big' : ''}">${acts.join('')}</div>` : ''}
+        ${ctx !== 'driver' && panel && panel.job === j.id ? panelHtml(j) : ''}
         ${openEvents.has(j.id) ? `<div class="fl-events">${openEvents.get(j.id)}</div>` : ''}
       </div>`;
     }
@@ -483,7 +642,7 @@
     function myJobsCard() {
       if (!data.me.is_driver) return '';
       const mineNow = (j) => j.status === 'accepted' && j.offer_status === 'accepted';
-      const waiting = (j) => j.status === 'offered' && j.offer_status === 'sent';
+      const waiting = (j) => j.offer_status === 'sent' && ['offered', 'accepted'].includes(j.status);
       const current = data.my_jobs.filter(mineNow);
       const offered = data.my_jobs.filter(waiting);
       const rest = data.my_jobs.filter((j) => !mineNow(j) && !waiting(j)).slice(0, 10);
@@ -516,8 +675,8 @@
       return card('Job routing', selfAssign() ? 'Self assign' : 'Coordinator', `
         <div class="fl-route">
           <div class="fl-duty" role="group" aria-label="Job routing">
-            <button data-assign="fc" class="${mode === 'fc' ? 'on' : ''}">Coordinator assigns</button>
-            <button data-assign="self" class="${mode === 'self' ? 'on' : ''}">Self assign</button>
+            <button data-route="fc" class="${mode === 'fc' ? 'on' : ''}">Coordinator assigns</button>
+            <button data-route="self" class="${mode === 'self' ? 'on' : ''}">Self assign</button>
           </div>
           <p class="al-note" style="margin:0">${note}</p>
         </div>
@@ -662,11 +821,21 @@
       if (inviteCode) { root.innerHTML = joinCard(); return wire(); }
       if (!data) { root.innerHTML = pendingCard() + (mine.some((m) => m.is_owner) ? '' : applyCard()); return wire(); }
       const manager = data.me.is_owner || data.me.is_coordinator;
-      const main = myJobsCard() + (manager ? boardCard() : '');
-      const side = meCard() + (manager ? routingCard() : '');
-      root.innerHTML = pickerCard(active) + overviewCard()
-        + `<div class="card-wide fl-dash"><div class="fl-col fl-main">${main}</div><div class="fl-col fl-side">${side}</div></div>`
-        + (manager ? presetsCard() : '') + membersCard() + settingsCard() + pendingCard();
+      if (tab === 'settings' && !data.me.is_owner) tab = 'jobs';
+      if (editing) tab = 'team';
+      const openN = manager ? data.jobs.filter((j) => ['awaiting_fc', 'offered'].includes(j.status)).length
+        : data.my_jobs.filter((j) => j.offer_status === 'sent' && ['offered', 'accepted'].includes(j.status)).length;
+      const tabs = [['jobs', 'fa-briefcase', 'Jobs', openN], ['team', 'fa-users', manager ? 'Team & presets' : 'Team', 0], ...(data.me.is_owner ? [['settings', 'fa-gear', 'Settings', 0]] : [])];
+      const tabBar = `<nav class="card-wide fl-tabs" role="tablist">${tabs.map(([k, ic, l, n]) => `<button role="tab" data-tab="${k}" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}"><i class="fa-solid ${ic}"></i>${l}${n ? `<span class="n">${n}</span>` : ''}</button>`).join('')}</nav>`;
+      let body;
+      if (tab === 'team') body = (manager ? presetsCard() : '') + membersCard() + (data.me.is_owner ? '' : settingsCard());
+      else if (tab === 'settings') body = settingsCard();
+      else {
+        const main = myJobsCard() + (manager ? boardCard() : '');
+        const side = meCard() + (manager ? routingCard() : '');
+        body = `<div class="card-wide fl-dash"><div class="fl-col fl-main">${main}</div><div class="fl-col fl-side">${side}</div></div>`;
+      }
+      root.innerHTML = pickerCard(active) + overviewCard() + tabBar + body + pendingCard();
       wire();
       if (focusJob) { document.getElementById(`flJob${focusJob}`)?.scrollIntoView({ block: 'center' }); }
     }
@@ -730,6 +899,18 @@
       }));
     }
 
+    function wireGeo() {
+      document.querySelectorAll('[data-geo]').forEach((b) => b.addEventListener('click', () => {
+        const r = panel.results[Number(b.dataset.geo)];
+        panel.loc = { lat: r.lat, lng: r.lng, address: r.label };
+        const inp = document.getElementById('flGeoAddr');
+        if (inp) inp.value = r.label;
+        const note = document.getElementById('flGeoNote');
+        if (note) note.textContent = `Pin at ${r.lat.toFixed(5)}, ${r.lng.toFixed(5)}.`;
+        panel.setPin?.(r.lat, r.lng);
+      }));
+    }
+
     function wire() {
       document.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', () => {
         navigator.clipboard?.writeText(b.dataset.copy).then(() => {
@@ -761,16 +942,71 @@
           if (openEvents.has(id)) { openEvents.delete(id); return render(); }
           return act(async () => {
             const r = await api('GET', `/api/fleets/${fleetId}/jobs/${id}`);
-            openEvents.set(id, (r.events || []).map((ev) => `${fmtTime(ev.at)} · ${esc(ev.kind.replace('_', ' '))}${ev.actor_name ? ' · ' + esc(ev.actor_name) : ''}${ev.detail && ev.kind !== 'assigned' ? ' · ' + esc(ev.detail) : ev.kind === 'assigned' ? ' → ' + esc(nameOf(ev.detail)) : ''}`).join('<br>'));
+            openEvents.set(id, (r.events || []).map((ev) => `${fmtTime(ev.at)} · ${esc(ev.kind.replace('_', ' '))}${ev.actor_name ? ' · ' + esc(ev.actor_name) : ''}${ev.detail && ev.kind !== 'assigned' ? ' · ' + esc(ev.detail) : ev.kind === 'assigned' ? ' → ' + esc(ev.detail.replace(/[^,\s()]+/g, (w) => (data.members.some((m) => m.user_id === w) ? nameOf(w) : w))) : ''}`).join('<br>'));
           }, async () => render());
         }
-        if (a === 'assign') {
-          const sel = document.querySelector(`[data-assign="${id}"]`);
-          if (!sel || !sel.value) return uiAlert('Pick a driver first.');
-          return act(() => api('POST', `/api/fleets/${fleetId}/jobs/${id}/assign`, { user_id: sel.value }));
+        const job = data.jobs.find((x) => x.id === id);
+        if (a === 'panel-assign' || a === 'panel-note' || a === 'panel-loc') {
+          const kind = a.slice(6);
+          if (panel && panel.job === id && panel.kind === kind) { panel = null; return render(); }
+          panel = { job: id, kind, picked: new Set(), kindPick: 'all', text: '', q: '', results: [],
+            loc: job && hasLoc(job) ? { lat: job.location_lat, lng: job.location_lng, address: job.location_address } : null };
+          return render();
+        }
+        if (a === 'panel-close') { panel = null; return render(); }
+        if (a === 'panel-assign-send') {
+          if (!panel.picked.size) return uiAlert('Pick at least one driver.');
+          const body = { user_ids: [...panel.picked], kind: panel.kindPick };
+          return act(async () => { await api('POST', `/api/fleets/${fleetId}/jobs/${id}/assign`, body); panel = null; });
+        }
+        if (a === 'panel-note-send') {
+          const text = document.getElementById('flNoteText').value.trim();
+          if (!text) return uiAlert('Write a note first.');
+          return act(async () => { await api('POST', `/api/fleets/${fleetId}/jobs/${id}/notes`, { text }); panel = null; });
+        }
+        if (a === 'panel-geo-search') {
+          const q = document.getElementById('flGeoQ').value.trim();
+          if (!q) return;
+          panel.q = q;
+          try {
+            const rs = await nominatim(`search?format=jsonv2&addressdetails=1&limit=5&countrycodes=au&q=${encodeURIComponent(q)}`);
+            panel.results = (rs || []).map((r) => ({ label: shortAddress(r) || r.display_name, full: r.display_name, lat: Number(r.lat), lng: Number(r.lon) }));
+          } catch (e) { panel.results = []; }
+          const box = document.getElementById('flGeoResults');
+          box.innerHTML = panel.results.length ? panel.results.map((r, i) => `<button data-geo="${i}" title="${esc(r.full)}">${esc(r.label)}</button>`).join('') : '<span class="al-note">No matches.</span>';
+          return wireGeo();
+        }
+        if (a === 'panel-loc-save') {
+          const address = document.getElementById('flGeoAddr').value.trim();
+          const L0 = panel.loc || {};
+          if (L0.lat == null && !address) return uiAlert('Drop a pin on the map or type an address.');
+          const body = { lat: L0.lat ?? null, lng: L0.lng ?? null, address };
+          return act(async () => { await api('PUT', `/api/fleets/${fleetId}/jobs/${id}/location`, body); panel = null; });
+        }
+        if (a === 'panel-loc-clear') {
+          if (!(await uiConfirm('Clear this job\'s location?', { okText: 'Clear' }))) return;
+          return act(async () => { await api('PUT', `/api/fleets/${fleetId}/jobs/${id}/location`, { clear: true }); panel = null; });
         }
         if (a === 'cancel' && !(await uiConfirm(`Cancel job #${id}?`, { okText: 'Cancel job', danger: true }))) return;
-        act(() => api('POST', `/api/fleets/${fleetId}/jobs/${id}/${a}`));
+        if (a === 'doneall') {
+          if (!(await uiConfirm(`Mark job #${id} done for everyone on it?`, { okText: 'Mark done' }))) return;
+          return act(() => api('POST', `/api/fleets/${fleetId}/jobs/${id}/done`, { all: true }));
+        }
+        act(() => api('POST', `/api/fleets/${fleetId}/jobs/${id}/${a}`, a === 'done' ? {} : undefined));
+      }));
+      document.querySelectorAll('[data-pdriver]').forEach((el) => el.addEventListener('change', () => {
+        el.checked ? panel.picked.add(el.dataset.pdriver) : panel.picked.delete(el.dataset.pdriver);
+        const btn = document.querySelector('[data-act="panel-assign-send"]');
+        if (btn) btn.textContent = `${btn.textContent.split(' (')[0]} (${panel.picked.size})`;
+      }));
+      document.querySelectorAll('[data-pkind]').forEach((b) => b.addEventListener('click', () => { panel.kindPick = b.dataset.pkind; render(); }));
+      on('flNoteText', 'input', (ev) => { panel.text = ev.target.value; });
+      on('flGeoAddr', 'input', (ev) => { panel.loc = { ...(panel.loc || {}), address: ev.target.value }; });
+      on('flGeoQ', 'keydown', (ev) => { if (ev.key === 'Enter') document.querySelector('[data-act="panel-geo-search"]')?.click(); });
+      wireGeo();
+      if (panel && panel.kind === 'loc') mountMap();
+      document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
+        tab = b.dataset.tab; panel = null; history.replaceState(null, '', `${location.pathname}${location.search}#${tab}`); render();
       }));
       on('flNewPreset', 'click', () => { editing = { id: null, name: '', enabled: true, mode: 'any', presets: new Set(), keywords: [], talkgroups: new Set(), drivers: new Set() }; tgFilter = ''; render(); document.getElementById('flPresets')?.scrollIntoView(); });
       document.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
@@ -779,9 +1015,9 @@
         tgFilter = ''; render(); document.getElementById('flPresets')?.scrollIntoView();
       }));
       wirePresetEditor();
-      document.querySelectorAll('[data-assign]').forEach((b) => b.addEventListener('click', () => {
+      document.querySelectorAll('[data-route]').forEach((b) => b.addEventListener('click', () => {
         if (b.classList.contains('on')) return;
-        act(() => api('PUT', `/api/fleets/${fleetId}/assign-mode`, { mode: b.dataset.assign }));
+        act(() => api('PUT', `/api/fleets/${fleetId}/assign-mode`, { mode: b.dataset.route }));
       }));
       document.querySelectorAll('[data-role]').forEach((el) => el.addEventListener('change', () => {
         const uid = el.dataset.uid;
@@ -840,7 +1076,7 @@
 
     // Keep the board current without disturbing an open editor or a half-typed field.
     setInterval(() => {
-      if (document.hidden || editing || !fleetId || inviteCode) return;
+      if (document.hidden || editing || panel || !fleetId || inviteCode) return;
       const a = document.activeElement;
       if (a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA')) return;
       refresh().catch(() => undefined);
