@@ -86,14 +86,31 @@ async function adminCall(method: string, path: string, body: unknown): Promise<v
 }
 
 /**
- * Create (or, if it exists, re-password) a regular ntfy user and give it
- * read-only access to exactly one topic. PUT /v1/users is ntfy's add-or-update.
+ * Create a NEW regular ntfy user and give it read-only access to exactly one
+ * topic. POST /v1/users is add-only (409 if the name exists), so a name
+ * collision can never re-password someone else's login. If the grant fails,
+ * the half-made user is removed again.
  */
-export async function provisionNtfyUser(username: string, password: string, topic: string): Promise<void> {
-  await adminCall('PUT', '/v1/users', { username, password });
+export async function createNtfyUser(username: string, password: string, topic: string): Promise<void> {
+  await adminCall('POST', '/v1/users', { username, password });
+  try {
+    await grantTopic(username, topic);
+  } catch (err) {
+    await deleteNtfyUser(username).catch(() => undefined);
+    throw err;
+  }
+}
+
+/** Read-only access to one topic. Idempotent. */
+export async function grantTopic(username: string, topic: string): Promise<void> {
   await adminCall('POST', '/v1/users/access', { username, topic, permission: 'read-only' });
 }
 
+/**
+ * New password for an existing subscriber login. PUT /v1/users is ntfy's
+ * add-or-update (it recreates the user if someone removed it by hand) and
+ * refuses to touch an admin user.
+ */
 export async function setNtfyPassword(username: string, password: string): Promise<void> {
   await adminCall('PUT', '/v1/users', { username, password });
 }

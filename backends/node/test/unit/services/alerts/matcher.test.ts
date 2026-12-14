@@ -35,6 +35,10 @@ describe('normalizeText', () => {
   it('turns number words into digits and vs into versus', () => {
     expect(normalizeText('Two vehicle, car vs pole')).toBe('2 vehicle car versus pole');
   });
+  it('joins a lone letter with the number after it (road names)', () => {
+    expect(normalizeText('crash on the M 5 near Ingleburn')).toBe('crash on the m5 near ingleburn');
+    expect(normalizeText('M5 westbound')).toBe('m5 westbound');
+  });
   it('joins apostrophes', () => {
     expect(normalizeText("isn't trapped")).toBe('isnt trapped');
   });

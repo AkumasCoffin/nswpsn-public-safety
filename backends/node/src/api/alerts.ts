@@ -41,7 +41,8 @@ import {
   newPassword,
   newTopicName,
   ntfyPublicUrl,
-  provisionNtfyUser,
+  createNtfyUser,
+  grantTopic,
   publish,
   setNtfyPassword,
 } from '../services/alerts/ntfy.js';
@@ -103,7 +104,9 @@ export function cleanKeywords(input: KeywordInput[], max: number): { error: stri
     const keyword = k.keyword.trim().replace(/\s+/g, ' ');
     const norm = normalizeText(keyword);
     if (!norm) continue;
-    if (norm.length < 3) return { error: `"${keyword}" is too short (3 characters minimum)` };
+    // Road names like "M5" are short but specific; plain short words are not.
+    const minLen = /\d/.test(norm) ? 2 : 3;
+    if (norm.length < minLen) return { error: `"${keyword}" is too short (3 characters minimum, 2 with a number)` };
     if (!norm.includes(' ') && TOO_COMMON.has(norm)) {
       return { error: `"${keyword}" is too common on air to alert on by itself; try a phrase` };
     }
@@ -220,7 +223,7 @@ alertsRouter.post('/api/alerts/me/setup', userGate, async (c) => {
     const username = newNtfyUsername();
     const topic = newTopicName();
     const password = newPassword();
-    await provisionNtfyUser(username, password, topic);
+    await createNtfyUser(username, password, topic);
     try {
       await insertSubscriber(userId, username, topic);
     } catch (err) {
@@ -242,8 +245,9 @@ alertsRouter.post('/api/alerts/me/password', userGate, async (c) => {
     const s = await getSubscriber(userId);
     if (!s) return c.json({ error: 'not set up' }, 404);
     const password = newPassword();
-    // Re-grant too, in case the ntfy user was removed by hand.
-    await provisionNtfyUser(s.ntfy_user, password, s.topic);
+    await setNtfyPassword(s.ntfy_user, password);
+    // Re-grant too, in case the ntfy user was removed and recreated by hand.
+    await grantTopic(s.ntfy_user, s.topic);
     return c.json({ username: s.ntfy_user, password });
   } catch (err) {
     log.error({ err: (err as Error).message, userId }, 'alerts: password reset failed');

@@ -308,6 +308,16 @@ fire, AFA) into empty tables only.
 
 Alerts are awareness, not dispatch, and the page says so.
 
+Limits worth knowing:
+
+- losing the role stops pushes at once (the loop checks it), but the ntfy
+  login stays until staff press Revoke on the Alerts tab or the user removes
+  their alerts;
+- talkgroups are matched by TGID alone, not system + TGID, the same key the
+  node talkgroup catalog uses;
+- changing what someone alerts on starts them fresh: matches already in the
+  window are not replayed.
+
 ## The plugin side
 
 The transcripts plugin lives in `AkumasCoffin/rdio-scanner-plugins`

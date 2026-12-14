@@ -62,7 +62,8 @@ export function normalizeText(raw: string): string {
   if (!s) return '';
   const raw_tokens = s.split(' ').map((t) => WORD_REWRITES[t] ?? NUMBER_WORDS[t] ?? t);
   // Join runs of two or more single letters: "a f a" → "afa", "m v a" → "mva".
-  // A lone letter ("unit a") is left alone.
+  // A lone letter ("unit a") is left alone, unless a number follows it: road
+  // names come out of Whisper as "M 5" as often as "M5".
   const out: string[] = [];
   let run: string[] = [];
   const flush = (): void => {
@@ -79,6 +80,11 @@ export function normalizeText(raw: string): string {
     }
   }
   flush();
+  for (let i = 0; i < out.length - 1; i++) {
+    if (/^[a-z]$/.test(out[i]!) && /^\d+$/.test(out[i + 1]!)) {
+      out.splice(i, 2, out[i]! + out[i + 1]!);
+    }
+  }
   return out.join(' ');
 }
 

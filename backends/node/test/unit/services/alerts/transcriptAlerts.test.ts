@@ -34,7 +34,7 @@ vi.mock('../../../../src/services/talkgroupCatalog.js', () => ({
   })),
 }));
 vi.mock('../../../../src/services/alerts/store.js', () => ({
-  loadAlertConfig: vi.fn(async () => cfg),
+  loadAlertConfig: vi.fn(async () => ({ ...cfg })),
   markSent: vi.fn(async () => undefined),
 }));
 vi.mock('../../../../src/config.js', () => ({
@@ -152,6 +152,22 @@ describe('transcript alerts loop', () => {
     const init = fetchMock.mock.calls[1]![1] as { headers: Record<string, string> };
     expect(init.headers.Title).toContain('tilt tray');
     expect(init.headers.Title).not.toContain('Crash');
+  });
+
+  it('changing keywords does not replay receptions already in the window', async () => {
+    cfg.subscribers = [sub({ presets: [] , keywords: [{ keyword: 'tilt tray', exact: false }] })];
+    await tick([]);
+    await tick([row(5, 100, 'mva on the m5')]);
+    expect(fetchMock).not.toHaveBeenCalled();
+    cfg.subscribers = [sub({ presets: ['crash'] })];
+    await tick([row(5, 100, 'mva on the m5')]);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await tick([row(5, 100, 'mva on the m5'), row(6, 100, 'second mva')]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('escapes markdown in transcripts', () => {
+    expect(mod.mdEscape('[click](http://x) *bold*')).toBe('\\[click\\]\\(http://x\\) \\*bold\\*');
   });
 
   it('caps pushes per user per minute', async () => {

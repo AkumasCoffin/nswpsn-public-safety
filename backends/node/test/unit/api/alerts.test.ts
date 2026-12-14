@@ -24,6 +24,9 @@ describe('cleanKeywords', () => {
     // A phrase containing a common word is fine.
     expect(cleanKeywords([{ keyword: 'car fire', exact: false }], 20)).toHaveProperty('keywords');
   });
+  it('allows two characters when one is a number (M5)', () => {
+    expect(cleanKeywords([{ keyword: 'M5', exact: true }], 20)).toEqual({ keywords: [{ keyword: 'M5', exact: true }] });
+  });
   it('enforces the maximum', () => {
     const many = Array.from({ length: 3 }, (_, i) => ({ keyword: `keyword${i}`, exact: false }));
     expect(cleanKeywords(many, 2)).toHaveProperty('error');

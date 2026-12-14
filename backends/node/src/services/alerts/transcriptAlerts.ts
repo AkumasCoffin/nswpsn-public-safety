@@ -63,6 +63,8 @@ export interface CompiledSubscriber {
   /** null = every talkgroup. */
   talkgroups: Set<number> | null;
   rules: Rule[];
+  /** Changes whenever what they alert on changes. */
+  sig: string;
 }
 
 export interface CompiledIndex {
@@ -100,6 +102,7 @@ export function compileIndex(cfg: AlertConfig): CompiledIndex {
       mode: s.mode,
       talkgroups: s.talkgroups.length > 0 ? new Set(s.talkgroups) : null,
       rules,
+      sig: JSON.stringify([s.mode, s.presets, s.talkgroups, s.keywords]),
     });
   }
   return { settings, subscribers };
@@ -113,8 +116,10 @@ let timer: NodeJS.Timeout | null = null;
 let running = false;
 /** Highest reception id seen on the first tick; nothing at or below it is pushed. */
 let globalBaseline: number | null = null;
-/** Per subscriber: the highest id seen when they first appeared. */
+/** Per subscriber: the highest id seen when they first appeared, or last
+ *  changed what they alert on (so a new keyword doesn't replay the window). */
 const userBaseline = new Map<string, number>();
+const userSig = new Map<string, string>();
 /** `${userId}|${receptionId}` already pushed. Pruned with the window. */
 const alerted = new Map<string, number>();
 /** `${userId}|${talkgroup}|${label}` → epoch ms of the last push for that keyword. */
@@ -128,6 +133,7 @@ let indexFor: { cfg: AlertConfig; index: CompiledIndex } | null = null;
 export function _resetTranscriptAlertsForTests(): void {
   globalBaseline = null;
   userBaseline.clear();
+  userSig.clear();
   alerted.clear();
   lastPush.clear();
   recentPushes.clear();
@@ -190,6 +196,12 @@ function fmtTime(epochSecs: number): string {
   }
 }
 
+/** Transcripts are untrusted text inside a markdown body: neutralise the
+ *  characters that would make links, emphasis or code out of them. */
+export function mdEscape(s: string): string {
+  return s.replace(/[\\`*_[\]()<>#|~]/g, (ch) => `\\${ch}`);
+}
+
 function receptionUrl(id: number): string | null {
   return config.RDIO_CALL_URL_BASE ? `${config.RDIO_CALL_URL_BASE}${id}` : null;
 }
@@ -203,14 +215,14 @@ export function buildPush(
   const latest = hits[hits.length - 1]!;
   const title = `${labels.join(', ')} - ${tgName}`;
   const header =
-    `**Matched:** ${labels.join(', ')}\n` +
-    `**Talkgroup:** ${tgName} (TG ${talkgroup})\n`;
+    `**Matched:** ${mdEscape(labels.join(', '))}\n` +
+    `**Talkgroup:** ${mdEscape(tgName)} (TG ${talkgroup})\n`;
   let lines = '';
   let shown = 0;
   // Newest first: the newest reception is the one a reader acts on.
   for (const h of [...hits].reverse()) {
     const url = receptionUrl(h.id);
-    const entry = `\n**[${fmtTime(h.ts)}]** ${h.transcript.trim()}${url ? `\n[Open reception](${url})` : ''}\n`;
+    const entry = `\n**[${fmtTime(h.ts)}]** ${mdEscape(h.transcript.trim())}${url ? `\n[Open reception](${url})` : ''}\n`;
     if (header.length + lines.length + entry.length > MAX_BODY_CHARS) break;
     lines += entry;
     shown += 1;
@@ -327,12 +339,27 @@ export async function runTranscriptAlertsOnce(): Promise<void> {
     if (globalBaseline === null) {
       // First tick after start: everything already here counts as old.
       globalBaseline = maxId;
-      for (const s of index.subscribers) userBaseline.set(s.userId, maxId);
+      for (const s of index.subscribers) {
+        userBaseline.set(s.userId, maxId);
+        userSig.set(s.userId, s.sig);
+      }
       log.info({ baseline: maxId }, 'transcript alerts: baseline set (no push)');
       return;
     }
+    // Forget anyone switched off or removed, so switching back on starts fresh
+    // instead of replaying what they missed.
+    const present = new Set(index.subscribers.map((s) => s.userId));
+    for (const id of userSig.keys()) {
+      if (!present.has(id)) {
+        userSig.delete(id);
+        userBaseline.delete(id);
+      }
+    }
     for (const s of index.subscribers) {
-      if (!userBaseline.has(s.userId)) userBaseline.set(s.userId, maxId);
+      if (userSig.get(s.userId) !== s.sig) {
+        userBaseline.set(s.userId, Math.max(userBaseline.get(s.userId) ?? 0, maxId));
+        userSig.set(s.userId, s.sig);
+      }
     }
     if (receptions.length > 0) prune(now, receptions[0]!.id);
     if (index.subscribers.length === 0 || receptions.length === 0) return;
