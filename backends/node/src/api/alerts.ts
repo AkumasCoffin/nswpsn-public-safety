@@ -26,7 +26,7 @@ import { z } from 'zod';
 import { config } from '../config.js';
 import { log } from '../lib/log.js';
 import { canManageUsers, canUseAlerts, requireRole } from '../services/auth/roles.js';
-import { isActiveFleetMember } from '../services/alerts/fleets.js';
+import { clearJobsTopics, isActiveFleetMember } from '../services/alerts/fleets.js';
 import { talkgroupCatalog } from '../services/talkgroupCatalog.js';
 import {
   compileSettings,
@@ -380,6 +380,8 @@ alertsRouter.delete('/api/alerts/me', userGate, async (c) => {
     if (!s) return c.json({ ok: true });
     await deleteNtfyUser(s.ntfy_user);
     await deleteSubscriber(userId);
+    // The login is gone, so their fleet jobs topics are too (re-made on setup).
+    await clearJobsTopics(userId);
     log.info({ userId }, 'alerts: subscriber removed');
     return c.json({ ok: true });
   } catch (err) {
@@ -508,6 +510,8 @@ alertsRouter.delete('/api/alerts/admin/subscribers/:userId', staffGate, async (c
     if (!s) return c.json({ error: 'not found' }, 404);
     await deleteNtfyUser(s.ntfy_user);
     await deleteSubscriber(userId);
+    // The login is gone, so their fleet jobs topics are too (re-made on setup).
+    await clearJobsTopics(userId);
     log.info({ userId, by: c.get('userId') }, 'alerts admin: subscriber revoked');
     return c.json({ ok: true });
   } catch (err) {

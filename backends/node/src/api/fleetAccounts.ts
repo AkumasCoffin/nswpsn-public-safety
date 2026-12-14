@@ -61,12 +61,14 @@ import {
   savePreset,
   setDuty,
   staffOverview,
+  ensureJobsTopic,
   setAssignMode,
   updateFleet,
   updateMemberRoles,
   type MemberRow,
 } from '../services/alerts/fleets.js';
-import { loadAlertConfig } from '../services/alerts/store.js';
+import { getSubscriber, loadAlertConfig } from '../services/alerts/store.js';
+import { ntfyPublicUrl } from '../services/alerts/ntfy.js';
 import { allowHit, cleanKeywords, talkgroupOptions } from './alerts.js';
 
 export const fleetsRouter = new Hono();
@@ -188,12 +190,21 @@ fleetsRouter.get('/api/fleets/:id{[0-9]+}', async (c) => {
   const m = await member(c);
   if (m instanceof Response) return m;
   try {
-    const { me, fleetId, userId } = m;
-    const manager = isManager(me);
+    const { fleetId, userId } = m;
+    // Their own jobs topic, made on the first visit after they have an ntfy login.
+    const jobsTopic = await ensureJobsTopic(fleetId, userId).catch((err) => {
+      log.warn({ err: (err as Error).message, userId, fleetId }, 'fleet: jobs topic setup failed');
+      return null;
+    });
+    const sub = jobsTopic ? await getSubscriber(userId) : null;
     const [fleet, members, presets] = await Promise.all([getFleet(fleetId), listMembers(fleetId), listPresets(fleetId)]);
+    const me = members.find((x) => x.user_id === userId) ?? m.me;
+    const manager = isManager(me);
     return c.json({
       fleet,
       me,
+      // Login is the person's one ntfy login; the topic is this fleet's own.
+      my_ntfy: jobsTopic && sub ? { server: ntfyPublicUrl(), username: sub.ntfy_user, topic: jobsTopic, personal_topic: sub.topic } : null,
       // Drivers see who's in the fleet and on duty, not the invites or settings.
       members,
       presets: manager ? presets : presets.filter((p) => p.drivers.includes(userId)).map((p) => ({ id: p.id, name: p.name, enabled: p.enabled })),

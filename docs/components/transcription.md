@@ -334,7 +334,7 @@ For tow companies. Page `/fleet-account` (`fleet-account.html`), linked from the
 avatar dropdown for fleet members as "Fleet account". Not the Wire's fleet
 vehicles (`api/fleet.ts`, `wire?tab=fleet`), which are unrelated. Code:
 `src/services/alerts/fleets.ts` (store and job logic), `src/api/fleetAccounts.ts`
-(routes), migrations 145 to 147.
+(routes), migrations 145 to 148.
 
 - **Registering.** A fleet is registered from the signup page's "Register a
   Fleet" option (`signup?as=fleet`): company name, vehicles, drivers and service
@@ -351,9 +351,14 @@ vehicles (`api/fleet.ts`, `wire?tab=fleet`), which are unrelated. Code:
   approval too. A person can be in several fleets. A driver is a normal account:
   joining needs no role, and an active member can set up the same personal ntfy
   login as `/alerts` without `alerts:ntfy` (personal keywords still need the
-  role). Fleet jobs go to each person's own topic, so a driver without ntfy set
-  up is never offered a job; the page tells them, and owners see a "No ntfy"
-  flag.
+  role). Fleet jobs never use the personal alerts topic: each membership gets
+  its own jobs topic (`fleet_members.jobs_topic`, `aj-…`, migration 148), made
+  when the member opens the fleet page with an ntfy login and granted read
+  access on that same login. One login, not a second one, because the ntfy
+  Android app holds one login per server. Leaving or being removed revokes the
+  topic; removing the ntfy login clears all of them. A driver without a jobs
+  topic is never offered a job; the page tells them, and owners see a "No
+  ntfy" flag.
 - **Fleet presets.** One per area: name, staff presets, keywords, talkgroups,
   mode, and the drivers assigned to it. Owner and coordinators edit them. They
   are matched by the same loop as personal alerts, as pseudo-subscribers keyed

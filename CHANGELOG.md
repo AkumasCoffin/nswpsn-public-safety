@@ -38,6 +38,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   assigns" keeps the coordinator step. The card also shows who is on duty.
   Migration 147.
 
+### Changed (fleet jobs channel)
+- **alerts:** fleet jobs no longer arrive on the member's personal alerts
+  topic. Each fleet membership gets its own jobs topic on the same ntfy login
+  (the app keeps one login per server), shown on the fleet page, so members
+  keep their personal alerts separate. Migration 148. Existing members get
+  theirs the next time they open the fleet page.
+- **fleet-account:** dashboard redesign: overview strip with live counts,
+  jobs beside your status and job routing on desktop, status-coloured job
+  cards, avatars with duty dots.
+
 ### Changed (cooldown)
 - **alerts:** the keyword cooldown is now 15 minutes by default (was 2) and
   staff can change it on the Alerts tab. Mentions of a keyword during its

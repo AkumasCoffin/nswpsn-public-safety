@@ -60,6 +60,11 @@ export function newTopicName(): string {
   return `aa-${randomId(20)}`;
 }
 
+/** A fresh fleet jobs topic (one per fleet membership). */
+export function newJobsTopicName(): string {
+  return `aj-${randomId(20)}`;
+}
+
 /** ntfy username for a site user. Not secret; must match `^[-_.+@a-zA-Z0-9]+$`. */
 export function newNtfyUsername(): string {
   return `aa_${randomId(10)}`;
@@ -104,6 +109,16 @@ export async function createNtfyUser(username: string, password: string, topic: 
 /** Read-only access to one topic. Idempotent. */
 export async function grantTopic(username: string, topic: string): Promise<void> {
   await adminCall('POST', '/v1/users/access', { username, topic, permission: 'read-only' });
+}
+
+/** Take one topic's access away from a login. A user already gone counts as done. */
+export async function revokeTopic(username: string, topic: string): Promise<void> {
+  try {
+    await adminCall('DELETE', '/v1/users/access', { username, topic });
+  } catch (err) {
+    if (err instanceof NtfyError && err.status === 400 && /40031|does not exist|not found/i.test(err.message)) return;
+    throw err;
+  }
 }
 
 /**

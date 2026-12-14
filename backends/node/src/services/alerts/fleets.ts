@@ -23,7 +23,7 @@ import { z } from 'zod';
 import { config } from '../../config.js';
 import { getPool } from '../../db/pool.js';
 import { log } from '../../lib/log.js';
-import { asciiHeader, publish, type Push } from './ntfy.js';
+import { asciiHeader, grantTopic, newJobsTopicName, publish, revokeTopic, type Push } from './ntfy.js';
 import { invalidateAlertConfig } from './store.js';
 
 export type Duty = 'off' | 'on' | 'busy';
@@ -147,7 +147,7 @@ function apiBase(): string {
 
 const MEMBER_SELECT = `
   SELECT m.fleet_id, m.user_id, up.display_name, m.is_owner, m.is_coordinator, m.is_driver,
-         m.status, m.duty, (s.user_id IS NOT NULL) AS has_ntfy
+         m.status, m.duty, (s.user_id IS NOT NULL AND m.jobs_topic IS NOT NULL) AS has_ntfy
     FROM fleet_members m
     LEFT JOIN user_profiles up ON up.user_id = m.user_id
     LEFT JOIN alert_subscribers s ON s.user_id = m.user_id`;
@@ -394,12 +394,51 @@ export async function updateMemberRoles(
   invalidateAlertConfig();
 }
 
+/**
+ * The member's fleet jobs topic, made on first use: separate from their
+ * private alerts topic, readable with their existing ntfy login. Null when
+ * they have no ntfy login yet (they set one up first) or aren't active.
+ */
+export async function ensureJobsTopic(fleetId: number, userId: string): Promise<string | null> {
+  const p = await db();
+  const r = await p.query<{ jobs_topic: string | null; ntfy_user: string | null }>(
+    `SELECT m.jobs_topic, s.ntfy_user FROM fleet_members m
+       LEFT JOIN alert_subscribers s ON s.user_id = m.user_id
+      WHERE m.fleet_id = $1 AND m.user_id = $2 AND m.status = 'active'`,
+    [fleetId, userId],
+  );
+  const row = r.rows[0];
+  if (!row || !row.ntfy_user) return null;
+  if (row.jobs_topic) return row.jobs_topic;
+  const topic = newJobsTopicName();
+  await grantTopic(row.ntfy_user, topic);
+  const u = await p.query<{ jobs_topic: string }>(
+    `UPDATE fleet_members SET jobs_topic = COALESCE(jobs_topic, $3)
+      WHERE fleet_id = $1 AND user_id = $2 RETURNING jobs_topic`,
+    [fleetId, userId, topic],
+  );
+  const kept = u.rows[0]?.jobs_topic ?? null;
+  // Lost a race with another request: drop the grant we just made.
+  if (kept !== topic) await revokeTopic(row.ntfy_user, topic).catch(() => undefined);
+  return kept;
+}
+
+/** Their ntfy login is gone: forget every fleet jobs topic (they re-make on the next visit). */
+export async function clearJobsTopics(userId: string): Promise<void> {
+  const p = await db();
+  await p.query('UPDATE fleet_members SET jobs_topic = NULL WHERE user_id = $1', [userId]);
+}
+
 export async function removeMember(fleetId: number, userId: string): Promise<void> {
+  let revoke: { ntfy_user: string; topic: string } | null = null;
   await inTx(async (c) => {
-    const m = await c.query<{ is_owner: boolean }>(
-      'SELECT is_owner FROM fleet_members WHERE fleet_id = $1 AND user_id = $2',
+    const m = await c.query<{ is_owner: boolean; jobs_topic: string | null; ntfy_user: string | null }>(
+      `SELECT m.is_owner, m.jobs_topic, s.ntfy_user FROM fleet_members m
+         LEFT JOIN alert_subscribers s ON s.user_id = m.user_id
+        WHERE m.fleet_id = $1 AND m.user_id = $2`,
       [fleetId, userId],
     );
+    if (m.rows[0]?.jobs_topic && m.rows[0].ntfy_user) revoke = { ntfy_user: m.rows[0].ntfy_user, topic: m.rows[0].jobs_topic };
     if (!m.rows[0]) throw new FleetError('not a member', 404);
     if (m.rows[0].is_owner) throw new FleetError('the owner cannot be removed', 400);
     await c.query(WITHDRAW_USER_OFFERS, [fleetId, userId]);
@@ -411,6 +450,12 @@ export async function removeMember(fleetId: number, userId: string): Promise<voi
     );
   });
   invalidateAlertConfig();
+  const r = revoke as { ntfy_user: string; topic: string } | null;
+  if (r) {
+    await revokeTopic(r.ntfy_user, r.topic).catch((err) =>
+      log.warn({ err: (err as Error).message, userId }, 'fleet: could not revoke jobs topic'),
+    );
+  }
 }
 
 export async function setDuty(fleetId: number, userId: string, duty: Duty): Promise<void> {
@@ -611,9 +656,9 @@ interface Topic {
 
 async function topicsFor(c: PoolClient | Awaited<ReturnType<typeof db>>, sql: string, params: unknown[]): Promise<Topic[]> {
   const r = await c.query<Topic>(
-    `SELECT m.user_id, s.topic FROM fleet_members m
+    `SELECT m.user_id, m.jobs_topic AS topic FROM fleet_members m
        JOIN alert_subscribers s ON s.user_id = m.user_id
-      WHERE m.status = 'active' AND ${sql}`,
+      WHERE m.status = 'active' AND m.jobs_topic IS NOT NULL AND ${sql}`,
     params,
   );
   return r.rows;
@@ -862,8 +907,11 @@ export async function respond(
       `WITH w AS (
          UPDATE fleet_job_offers SET status = 'withdrawn', responded_at = now()
           WHERE job_id = $1 AND status = 'sent' RETURNING user_id)
-       SELECT w.user_id, s.topic FROM w JOIN alert_subscribers s ON s.user_id = w.user_id`,
-      [job.id],
+       SELECT w.user_id, fm.jobs_topic AS topic FROM w
+         JOIN alert_subscribers s ON s.user_id = w.user_id
+         JOIN fleet_members fm ON fm.user_id = w.user_id AND fm.fleet_id = $2
+        WHERE fm.jobs_topic IS NOT NULL`,
+      [job.id, job.fleet_id],
     );
     await c.query(`UPDATE fleet_members SET duty = 'busy' WHERE fleet_id = $1 AND user_id = $2 AND duty = 'on'`, [job.fleet_id, offer.user_id]);
     await event(c, job.id, offer.user_id, 'accepted');

@@ -24,6 +24,7 @@
     .al-msg { text-align: center; color: var(--text-muted); padding: 2.5rem 1rem; }
     .al-kv { display: grid; grid-template-columns: max-content 1fr auto; gap: 0.5rem 0.8rem; align-items: center; }
     .al-kv .form-label { margin: 0; }
+    .fl-side .al-kv .form-input { font-size: 0.78rem; }
     .al-kv .form-input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; padding: 0.45rem 0.6rem; }
     .al-copy { padding: 0.45rem 0.65rem; }
     .al-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
@@ -342,15 +343,20 @@
     }
 
     function ntfyBlock() {
-      if (creds && ntfy && ntfy.ntfy) {
-        const f = (l, v) => `<label class="form-label">${l}</label><input class="form-input" readonly value="${esc(v)}"><button class="btn btn-secondary al-copy" data-copy="${esc(v)}"><i class="fa-regular fa-copy"></i></button>`;
-        return `<p>In the ntfy app, subscribe to your topic and choose <b>Use another server</b>, then log in with these details.</p>
-          <div class="al-kv">${f('Server', ntfy.ntfy.server)}${f('Username', ntfy.ntfy.username)}${f('Password', creds.password)}${f('Topic', ntfy.ntfy.topic)}</div>
-          <div class="al-note warn"><i class="fa-solid fa-key"></i> Copy the password now; it won't be shown again. You can make a new one on the <a href="alerts">Alerts page</a>.</div>
-          ${creds.problem ? `<div class="al-note bad">The login didn't pass its check: ${esc(creds.problem)}.</div>` : ''}`;
+      const n = data.my_ntfy;
+      const f = (l, v) => `<label class="form-label">${l}</label><input class="form-input" readonly value="${esc(v)}"><button class="btn btn-secondary al-copy" data-copy="${esc(v)}" aria-label="Copy ${l.toLowerCase()}"><i class="fa-regular fa-copy"></i></button>`;
+      if (n) {
+        const pw = creds ? f('Password', creds.password) : '';
+        return `<div class="fl-sec" style="margin-top:0">Fleet jobs channel</div>
+          <p style="margin-top:0">In the ntfy app, subscribe to this topic on the AusAware server. It carries only <b>${esc(data.fleet.name)}</b> jobs; your personal alerts stay on their own topic.</p>
+          <div class="al-kv">${f('Topic', n.topic)}${f('Server', n.server)}${f('Username', n.username)}${pw}</div>
+          ${creds ? '<div class="al-note warn"><i class="fa-solid fa-key"></i> Copy the password now; it won\'t be shown again. You can make a new one on the <a href="alerts">Alerts page</a>.</div>' : '<p class="al-note">Same login as your personal alerts (the ntfy app keeps one login per server). Forgot the password? Make a new one on the <a href="alerts">Alerts page</a>.</p>'}
+          ${creds && creds.problem ? `<div class="al-note bad">The login didn't pass its check: ${esc(creds.problem)}.</div>` : ''}`;
       }
-      if (data.me.has_ntfy) return `<p class="al-note" style="margin-top:0"><i class="fa-solid fa-circle-check" style="color:#22c55e"></i> Jobs reach you in the ntfy app. Login details and a test push are on the <a href="alerts">Alerts page</a>.</p>`;
-      return `<div class="al-note warn" style="margin-top:0"><i class="fa-solid fa-triangle-exclamation"></i> Set up ntfy before you go on duty. Jobs are sent to your own ntfy channel, and without it you won't be offered any.</div>
+      if (ntfy && ntfy.subscribed) {
+        return `<div class="al-note bad" style="margin-top:0"><i class="fa-solid fa-circle-exclamation"></i> Your fleet jobs channel couldn't be set up just now. Reload the page to try again; until it works you won't be offered jobs.</div>`;
+      }
+      return `<div class="al-note warn" style="margin-top:0"><i class="fa-solid fa-triangle-exclamation"></i> Set up ntfy before you go on duty. Each fleet sends jobs to its own channel in the ntfy app, and without one you won't be offered any.</div>
         <div class="al-actions"><button class="btn btn-primary" id="flNtfy">Set up ntfy</button></div>`;
     }
 

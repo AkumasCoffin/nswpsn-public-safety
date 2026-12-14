@@ -301,7 +301,7 @@
     // A fleet member without the alerts role only uses the login for fleet jobs.
     function fleetOnlyCard() {
       return card('Fleet jobs only', '', `
-        <p>Your ntfy login is used for jobs from your fleet. Accept or decline them from the notification, or on the <a href="fleet-account">Fleet account page</a>. Personal keyword alerts need the alerts role; ask staff if you need them.</p>
+        <p>This ntfy login is used for jobs from your fleet. Each fleet sends its jobs to its own topic, shown on the <a href="fleet-account">Fleet account page</a>; subscribe to that topic in the app with this login. The topic above is for personal keyword alerts, which need the alerts role; ask staff if you need them.</p>
         <div class="al-actions"><button class="btn btn-danger" id="alDelete">Remove ntfy login</button></div>`);
     }
 
