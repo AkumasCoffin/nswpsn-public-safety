@@ -49,7 +49,6 @@ change, do not run the suite.
 | `npm run migrate` | apply pending migrations |
 | `npm run simulate-node` | drive the real `/api/node-ws/agent` path without a receiver |
 | `npm run capture-fixtures` | pull golden JSON into `test/fixtures/contract/` |
-| `npm run ntfy-test` | exercise the rdio burst → ntfy detector |
 | `npm run test:watch` | Vitest in watch mode |
 | `npm run migrate-history` | one-off backfill of the old Python `data_history` table into `archive_*` (already run; idempotent) |
 | `npm run openapi` | regenerate `openapi.json` after changing anything on `/api/v1/`; a unit test fails while it is stale |

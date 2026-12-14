@@ -743,7 +743,7 @@ Kill switches that stay off while the credential remains configured:
 `ADSB_DISABLED`, `ADSB_HISTORY_IMPORT` (on by default), `TRANSPORT_DISABLED`, `TFNSW_DISABLED`,
 `TFNSW_POSITIONS_DISABLED` (on by default), `CENTRALWATCH_DISABLED`,
 `MARINETRAFFIC_DISABLED`, `CF_TRANSFORMS_DISABLED`,
-`RDIO_INCIDENT_ALERTS_ENABLED` (off by default), `WIRE_PUBLIC` (off by default).
+`TRANSCRIPT_ALERTS_ENABLED` (off by default), `WIRE_PUBLIC` (off by default).
 
 `backends/env.sample` is the annotated template. **`backends/ecosystem.config.js`
 is stale and unused — never cite it for a port or an environment variable.**

@@ -1,0 +1,41 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { allowHit, cleanKeywords, _resetAlertThrottles } from '../../../src/api/alerts.js';
+
+describe('cleanKeywords', () => {
+  it('trims, de-duplicates by normalised form and keeps the first spelling', () => {
+    const r = cleanKeywords(
+      [
+        { keyword: '  AFA ', exact: false },
+        { keyword: 'a.f.a.', exact: true },
+        { keyword: 'persons   trapped', exact: false },
+      ],
+      20,
+    );
+    expect(r).toEqual({
+      keywords: [
+        { keyword: 'AFA', exact: false },
+        { keyword: 'persons trapped', exact: false },
+      ],
+    });
+  });
+  it('rejects words that are too short or too common', () => {
+    expect(cleanKeywords([{ keyword: 'ab', exact: false }], 20)).toHaveProperty('error');
+    expect(cleanKeywords([{ keyword: 'copy', exact: false }], 20)).toHaveProperty('error');
+    // A phrase containing a common word is fine.
+    expect(cleanKeywords([{ keyword: 'car fire', exact: false }], 20)).toHaveProperty('keywords');
+  });
+  it('enforces the maximum', () => {
+    const many = Array.from({ length: 3 }, (_, i) => ({ keyword: `keyword${i}`, exact: false }));
+    expect(cleanKeywords(many, 2)).toHaveProperty('error');
+  });
+});
+
+describe('allowHit', () => {
+  beforeEach(() => _resetAlertThrottles());
+  it('allows max hits per window, then refuses until it slides', () => {
+    expect(allowHit('k', 2, 1000, 0)).toBe(true);
+    expect(allowHit('k', 2, 1000, 10)).toBe(true);
+    expect(allowHit('k', 2, 1000, 20)).toBe(false);
+    expect(allowHit('k', 2, 1000, 1500)).toBe(true);
+  });
+});

@@ -154,10 +154,11 @@ subscribed — a Discord embed.
    Receptions produce *counts* and *sites* on Live, Logs, and the public
    dashboard; they don't put icons on the map. Compare with the pager flow
    below, where a message with an address does.
-10. **Push alerts.** `services/rdioIncidentAlerts.ts` watches transcribed
-    receptions on alert talkgroups; a burst becomes a single **ntfy** push to
-    `NTFY_TOPIC`. This is not a Discord path: the bot does not alert on radio
-    receptions.
+10. **Push alerts.** `services/alerts/transcriptAlerts.ts` matches each new
+    transcript against every subscriber's keywords and presets, on the
+    talkgroups they picked (all, if none), and sends a match to that
+    subscriber's own **ntfy** topic. This is not a Discord path: the bot does
+    not alert on radio receptions.
 
 ---
 

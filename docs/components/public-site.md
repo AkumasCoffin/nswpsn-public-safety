@@ -48,7 +48,8 @@ Consequences you have to work with:
 | `/feeder` | `feeder.html` | Run a receiver node: enrolment, installer download |
 | `/join` | `join.html` | "Feed the map" — the contributor pitch |
 | `/fleet-compose` | `fleet-compose.html` | Fleet composer for The Wire |
-| `/staff` | `staff.html` | Role-gated operations surface |
+| `/staff` | `staff.html` | Role-gated operations surface. Its Alerts tab (owner, staff) curates the transcript-alert abbreviations, presets and negation settings, and lists subscribers |
+| `/alerts` | `alerts.html` | Personal transcript keyword alerts over ntfy, for `alerts:ntfy` (and owner); linked from the avatar dropdown. See [`transcription.md`](transcription.md#per-user-transcript-alerts) |
 | `/dashboard` | `dashboard.html` | Discord-OAuth management UI for the bot |
 | `/login`, `/signup`, `/profile` | … | Accounts |
 | `/api-docs` | `api-docs.html` | The API reference, signed in: what the person's active API keys can read (all of it for staff), in the vendored Scalar viewer. See [`../api.md`](../api.md) |

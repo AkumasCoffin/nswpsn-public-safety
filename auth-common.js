@@ -1908,6 +1908,11 @@ async function checkAuthState() {
         buttons += menuItem('staff', 'fa-users-cog', 'Staff', '#fb923c');
       }
 
+      // Transcript alerts - personal ntfy keyword alerts (alerts:ntfy).
+      if (roleData.is_owner || _hasAny('alerts:ntfy')) {
+        buttons += menuItem('alerts', 'fa-bell', 'Alerts', '#facc15');
+      }
+
       // Radio Feeder - for radio contributors (links to their node
       // download + status page). Distinct sky accent from Staff.
       if (_hasAny('feeder:radio', 'radio_contributor', 'feeder:pager', 'pager_contributor')) {

@@ -370,6 +370,14 @@
     .dev-overall-meta strong { color: var(--text-primary); font-weight: 600; }
 
     /* Section dividers — small uppercase label + a hairline. */
+    .al-help { color: var(--text-soft); font-size: 0.8rem; margin: 0 0 0.6rem; line-height: 1.5; }
+    .al-ta, .al-in { width: 100%; box-sizing: border-box; background: var(--bg-elevated-soft, rgba(255,255,255,0.04)); border: 1px solid var(--border-subtle); border-radius: 8px; color: var(--text-main); font: inherit; font-size: 0.82rem; padding: 0.5rem 0.6rem; }
+    .al-ta { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .al-actions { display: flex; gap: 0.5rem; justify-content: flex-end; align-items: center; margin: 0.6rem 0 1.4rem; }
+    .al-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; font-size: 0.8rem; color: var(--text-soft); }
+    .al-preset { display: grid; grid-template-columns: 9rem 12rem 1fr 4rem auto auto; gap: 0.4rem; align-items: start; margin-bottom: 0.45rem; }
+    .al-preset textarea { min-height: 2.4rem; }
+    @media (max-width: 900px) { .al-preset, .al-two { grid-template-columns: 1fr; } }
     .dev-section-h {
       display: flex;
       align-items: center;
@@ -3331,6 +3339,9 @@
             <button class="tab-dd-item" role="menuitem" data-tkkind="suggestion" onclick="openTicketsView('suggestion')">💡 Suggestions <span class="dd-count" id="dd-suggestion-badge" style="display:none;"></span></button>
           </div>
         </div>
+        <button class="tab-btn" data-tab="alerts" onclick="switchTab('alerts')" style="display:none;">
+          <i class="fas fa-bell"></i> Alerts
+        </button>
       </div>
 
         <div class="header-actions">
@@ -3771,6 +3782,46 @@
 
         <h3 class="dev-section-h">Data Sources</h3>
         <div id="dev-sources-grid"></div>
+      </div>
+
+      <!-- Alerts Tab: per-user transcript keyword alerts (api/alerts.ts) -->
+      <div id="alerts-tab" class="tab-content">
+        <div class="dev-section-h" style="margin-top:0; flex-wrap:wrap; gap:0.5rem;">
+          Transcript alerts
+          <span id="al-state" style="font-size:0.78rem; font-weight:400; color:var(--text-soft);"></span>
+          <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="alLoad()"><i class="fas fa-sync-alt"></i> Refresh</button>
+        </div>
+
+        <h3 class="dev-section-h">Subscribers</h3>
+        <div id="al-subs"><div class="loading"><i class="fas fa-spinner"></i></div></div>
+
+        <h3 class="dev-section-h">Abbreviations and synonyms</h3>
+        <p class="al-help">One group per line, terms separated by commas. Every term in a group matches every other, both ways: <code>afa, automatic fire alarm</code>. Applies to presets and to every user's keywords.</p>
+        <textarea id="al-vocab" class="al-ta" rows="12" spellcheck="false"></textarea>
+        <div class="al-actions"><button class="btn btn-primary btn-sm" onclick="alSaveVocab()">Save abbreviations</button></div>
+
+        <h3 class="dev-section-h">Presets</h3>
+        <p class="al-help">Phrase lists users can tick. Phrases go through the abbreviations above. Key is permanent (users' choices are stored by key).</p>
+        <div id="al-presets"></div>
+        <div class="al-actions">
+          <button class="btn btn-secondary btn-sm" onclick="alAddPreset()"><i class="fas fa-plus"></i> Add preset</button>
+          <button class="btn btn-primary btn-sm" onclick="alSavePresets()">Save presets</button>
+        </div>
+
+        <h3 class="dev-section-h">Don't alert when</h3>
+        <p class="al-help">A hit preceded within <input id="al-window" type="number" min="0" max="6" style="width:3.2rem"> words by a negator does not count ("no persons trapped"). A cancel phrase anywhere in a transcript cancels all of its hits.</p>
+        <div class="al-two">
+          <label>Negators (comma separated)<textarea id="al-negators" class="al-ta" rows="4" spellcheck="false"></textarea></label>
+          <label>Cancel phrases (one per line)<textarea id="al-cancel" class="al-ta" rows="4" spellcheck="false"></textarea></label>
+        </div>
+        <div class="al-actions"><button class="btn btn-primary btn-sm" onclick="alSaveSettings()">Save</button></div>
+
+        <h3 class="dev-section-h">Try a sentence against all presets</h3>
+        <div class="al-actions" style="justify-content:flex-start">
+          <input id="al-prev-text" class="al-in" style="flex:1" placeholder="e.g. M V A Pacific Hwy, no persons trapped">
+          <button class="btn btn-secondary btn-sm" onclick="alPreview()">Check</button>
+        </div>
+        <div id="al-prev-out" class="al-help"></div>
       </div>
 
       <!-- Nodes Tab -->
@@ -5568,6 +5619,8 @@
       } else {
         stopNodesPolling();
       }
+
+      if (tab === 'alerts') alLoad();
 
       // Data tab: lazy first load + 30s refresh while active, stopped on
       // leave — same pattern as the Dev/Nodes polling above.
@@ -17147,6 +17200,127 @@
       }
     }
     
+    // === Alerts tab (al-) — transcript keyword alerts curation ===========
+    let alData = null;
+    async function alApi(method, path, body) {
+      const res = await fetch(`${API_BASE_URL}${path}`, {
+        method,
+        headers: Object.assign({ 'Authorization': await authHeader() }, body ? { 'Content-Type': 'application/json' } : {}),
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      let j = null;
+      try { j = await res.json(); } catch (e) {}
+      if (!res.ok) throw new Error((j && j.error) || `HTTP ${res.status}`);
+      return j;
+    }
+    function alSplit(s, sep) { return String(s || '').split(sep).map((x) => x.trim()).filter(Boolean); }
+    async function alLoad() {
+      try {
+        alData = await alApi('GET', '/api/alerts/admin');
+      } catch (e) {
+        document.getElementById('al-subs').innerHTML = `<div class="al-help">${escapeHtml(e.message)}</div>`;
+        return;
+      }
+      document.getElementById('al-state').textContent =
+        `${alData.ntfy_configured ? 'ntfy connected' : 'ntfy NOT configured'} · ${alData.live ? 'loop on' : 'loop off (TRANSCRIPT_ALERTS_ENABLED)'}`;
+      alRenderSubs();
+      document.getElementById('al-vocab').value = (alData.vocab || []).map((g) => g.join(', ')).join('\n');
+      alRenderPresets(alData.presets || []);
+      const st = alData.settings || { negators: [], negation_window: 3, cancel_phrases: [] };
+      document.getElementById('al-negators').value = (st.negators || []).join(', ');
+      document.getElementById('al-window').value = st.negation_window ?? 3;
+      document.getElementById('al-cancel').value = (st.cancel_phrases || []).join('\n');
+    }
+    function alRenderSubs() {
+      const rows = alData.subscribers || [];
+      if (!rows.length) {
+        document.getElementById('al-subs').innerHTML = '<div class="al-help">Nobody has set up alerts yet. Give someone the Alerts · ntfy role, then they set it up at /alerts.</div>';
+        return;
+      }
+      const when = (t) => t ? new Date(t).toLocaleString('en-AU') : '—';
+      document.getElementById('al-subs').innerHTML = `<table class="nd-table"><thead><tr>
+          <th>User</th><th>On</th><th>Mode</th><th>Presets</th><th>Keywords</th><th>Talkgroups</th><th>Last push</th><th></th>
+        </tr></thead><tbody>${rows.map((r) => `<tr>
+          <td>${escapeHtml(r.display_name || r.user_id)}</td>
+          <td>${r.enabled ? 'Yes' : 'No'}</td>
+          <td>${escapeHtml(r.mode)}</td>
+          <td>${escapeHtml((r.presets || []).join(', ') || '—')}</td>
+          <td>${r.keywords}</td>
+          <td>${r.talkgroups || 'all'}</td>
+          <td>${escapeHtml(when(r.last_sent_at))}</td>
+          <td><button class="btn btn-secondary btn-sm" onclick="alRevoke('${escapeHtml(r.user_id)}')">Revoke</button></td>
+        </tr>`).join('')}</tbody></table>`;
+    }
+    function alPresetRow(p) {
+      return `<div class="al-preset">
+        <input class="al-in" data-f="key" placeholder="key" value="${escapeHtml(p.key || '')}" ${p.key ? 'readonly' : ''}>
+        <input class="al-in" data-f="label" placeholder="Label" value="${escapeHtml(p.label || '')}">
+        <div>
+          <input class="al-in" data-f="description" placeholder="Description" value="${escapeHtml(p.description || '')}" style="margin-bottom:0.3rem">
+          <textarea class="al-ta" data-f="phrases" placeholder="phrases, comma separated">${escapeHtml((p.phrases || []).join(', '))}</textarea>
+        </div>
+        <input class="al-in" data-f="sort" type="number" value="${Number(p.sort) || 0}" title="Order">
+        <label class="al-help" style="margin:0.4rem 0 0"><input type="checkbox" data-f="enabled" ${p.enabled !== false ? 'checked' : ''}> On</label>
+        <button class="btn btn-secondary btn-sm" onclick="this.closest('.al-preset').remove()" title="Remove"><i class="fas fa-trash"></i></button>
+      </div>`;
+    }
+    function alRenderPresets(list) {
+      document.getElementById('al-presets').innerHTML = list.map(alPresetRow).join('');
+    }
+    function alAddPreset() {
+      document.getElementById('al-presets').insertAdjacentHTML('beforeend', alPresetRow({ enabled: true, sort: 1000 }));
+    }
+    async function alSaveVocab() {
+      const groups = String(document.getElementById('al-vocab').value).split('\n')
+        .map((line) => alSplit(line, ',')).filter((g) => g.length > 0);
+      const bad = groups.find((g) => g.length < 2);
+      if (bad) { showToast(`"${bad[0]}" needs at least one other term`, 'error'); return; }
+      try { const r = await alApi('PUT', '/api/alerts/admin/vocab', { groups }); showToast(`Saved ${r.groups} groups`); alLoad(); }
+      catch (e) { showToast(e.message, 'error'); }
+    }
+    async function alSavePresets() {
+      const presets = [...document.querySelectorAll('#al-presets .al-preset')].map((row) => {
+        const v = (f) => row.querySelector(`[data-f="${f}"]`);
+        const label = v('label').value.trim();
+        const key = v('key').value.trim() || label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40);
+        return {
+          key, label,
+          description: v('description').value.trim(),
+          phrases: alSplit(v('phrases').value, ','),
+          sort: Number(v('sort').value) || 0,
+          enabled: v('enabled').checked,
+        };
+      }).filter((p) => p.label || p.phrases.length);
+      try { const r = await alApi('PUT', '/api/alerts/admin/presets', { presets }); showToast(`Saved ${r.presets} presets`); alLoad(); }
+      catch (e) { showToast(e.message, 'error'); }
+    }
+    async function alSaveSettings() {
+      const body = {
+        negators: alSplit(document.getElementById('al-negators').value, ','),
+        negation_window: Number(document.getElementById('al-window').value) || 0,
+        cancel_phrases: alSplit(document.getElementById('al-cancel').value, '\n'),
+      };
+      try { await alApi('PUT', '/api/alerts/admin/settings', body); showToast('Saved'); }
+      catch (e) { showToast(e.message, 'error'); }
+    }
+    async function alPreview() {
+      const text = document.getElementById('al-prev-text').value.trim();
+      const out = document.getElementById('al-prev-out');
+      if (!text) return;
+      try {
+        const r = await alApi('POST', '/api/alerts/admin/preview', { text });
+        out.innerHTML = (r.junk ? 'Ignored as transcription filler.' : r.cancelled ? 'Cancelled by a cancel phrase.'
+          : r.matched.length ? `<b>Matches:</b> ${escapeHtml(r.matched.join(', '))}` : 'No preset matches.')
+          + `<br>Read as: <code>${escapeHtml(r.normalized)}</code>`;
+      } catch (e) { out.textContent = e.message; }
+    }
+    async function alRevoke(userId) {
+      const ok = await uiConfirm('Revoke this user\'s alerts? Their ntfy login and settings are deleted. Remove the Alerts role too, or they can set it up again.', { okText: 'Revoke', danger: true });
+      if (!ok) return;
+      try { await alApi('DELETE', `/api/alerts/admin/subscribers/${encodeURIComponent(userId)}`); showToast('Revoked'); alLoad(); }
+      catch (e) { showToast(e.message, 'error'); }
+    }
+
     function applyPermissionRestrictions() {
       const tabs = userPermissions.tabs;
 
@@ -17165,6 +17339,10 @@
       if (devBtn) devBtn.style.display = tabs.dev      ? '' : 'none';
       if (datBtn) (datBtn.closest('.tab-dd') || datBtn).style.display = tabs.data ? '' : 'none';
       if (nodBtn) nodBtn.style.display = tabs.nodes    ? '' : 'none';
+      // Alerts curation (abbreviations, presets, subscribers): owner|staff,
+      // the same set the backend's canManageUsers gate allows.
+      const alBtn = document.querySelector('[data-tab="alerts"]');
+      if (alBtn) alBtn.style.display = userPermissions.can_manage_users ? '' : 'none';
       // Notify users sits inside Moderation but carries its own permission:
       // reviewing a signup request and telling every account something are
       // not the same power, so the menu entry goes when the flag does.
@@ -19576,6 +19754,7 @@
       'map:editor':         { icon: 'fa-solid fa-pen-to-square',  label: 'Map · Editor',       group: 'Map' },
       'map:manager':        { icon: 'fa-solid fa-map-location-dot', label: 'Map · Manager',    group: 'Map' },
       'support':            { icon: 'fa-solid fa-headset',        label: 'Support',      group: 'Site' },
+      'alerts:ntfy':        { icon: 'fa-solid fa-bell',           label: 'Alerts · ntfy',      group: 'Alerts' },
       // Legacy names (pre-migration rows) — shown so nothing renders as raw text.
       'team_member':        { icon: 'fa-solid fa-user-shield',    label: 'Staff (legacy)',     group: 'Site' },
       'media_feeder':       { icon: 'fa-solid fa-camera',         label: 'Wire · Contributor (legacy)', group: 'The Wire' },
@@ -19623,6 +19802,7 @@
       { group: 'The Wire', roles: ['wire:contributor', 'wire:manager'] },
       { group: 'Feeder',   roles: ['feeder:radio', 'feeder:pager', 'feeder:adsb', 'feeder:agency_data', 'feeder:monitor', 'feeder:manager'] },
       { group: 'Map',      roles: ['map:editor', 'map:manager'] },
+      { group: 'Alerts',   roles: ['alerts:ntfy'] },
     ];
     const PRIVILEGED_ASSIGNABLE = ['staff', 'owner'];
 
@@ -19640,6 +19820,7 @@
       'staff': 'Approve signups + manage users/roles',
       'owner': 'Full admin access',
       'support': 'Handle contact tickets (staff Tickets tab only)',
+      'alerts:ntfy': 'Personal transcript keyword alerts via ntfy',
     };
     /** Render grouped role checkboxes into a container. idPrefix keeps the
      *  approval + edit-roles modals independent. */

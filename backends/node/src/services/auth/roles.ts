@@ -21,6 +21,7 @@
  *   - wire:manager       : Wire approvals + takedowns
  *   - map:editor         : map-editor page access (was map_editor)
  *   - map:manager        : map-editor oversight
+ *   - alerts:ntfy        : per-user transcript keyword alerts (ntfy)
  *
  * The 'dev' role was REMOVED in this refactor; its powers moved to owner +
  * feeder:manager. Managers manage their AREA's content/config only — approving
@@ -108,6 +109,9 @@ export const KNOWN_ROLES: ReadonlySet<string> = new Set([
   // Contact tickets: handles the support inbox (staff Tickets tab only —
   // deliberately NOT privileged, so owner|staff can grant it like managers).
   'support',
+  // Per-user transcript keyword alerts over ntfy (api/alerts.ts). Not
+  // privileged: owner|staff grant it like the other area roles.
+  'alerts:ntfy',
 ]);
 
 /** True if `role` (after canonicalisation) is assignable. */
@@ -329,6 +333,14 @@ export async function canRefer(userId: string): Promise<boolean> {
  */
 export async function canModerateWire(userId: string): Promise<boolean> {
   return hasRole(userId, ['owner', 'staff', 'wire:manager']);
+}
+
+/**
+ * Owner or alerts:ntfy: may set up and use per-user transcript alerts
+ * (api/alerts.ts). The alert loop checks the same set before every push.
+ */
+export async function canUseAlerts(userId: string): Promise<boolean> {
+  return hasRole(userId, ['owner', 'alerts:ntfy']);
 }
 
 export function isPrivilegedRole(role: string): boolean {

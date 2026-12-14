@@ -75,9 +75,9 @@ import {
 import { registerAllSources } from './sources/registerAll.js';
 import { registerAllPowerSources } from './sources/registerPower.js';
 import {
-  startRdioIncidentAlertLoop,
-  stopRdioIncidentAlertLoop,
-} from './services/rdioIncidentAlerts.js';
+  startTranscriptAlertLoop,
+  stopTranscriptAlertLoop,
+} from './services/alerts/transcriptAlerts.js';
 import {
   ensureNodeEventPartitions,
   startNodeEventsPruner,
@@ -156,7 +156,7 @@ async function preflight(): Promise<void> {
   scheduleArchiveLatestBackfill(); // one-shot backfill of archive_*_latest sidecars (migration 017)
   scheduleArchiveLatestDimsBackfill(); // one-shot backfill of category/subcategory on sidecars (migration 021)
   scheduleArchiveLatestRecompute(); // one-shot recompute of latest_fetched_at to reflect actual change times
-  startRdioIncidentAlertLoop(); // rdio burst → ntfy push (gated by RDIO_INCIDENT_ALERTS_ENABLED)
+  startTranscriptAlertLoop(); // per-user transcript keyword alerts → ntfy (gated by TRANSCRIPT_ALERTS_ENABLED)
   startNodeEventsPruner(); // hourly 30-day prune of node_radio_events / node_pager_events
   startNodeHourlyRollup(); // hourly rebuild of node_radio_hourly* from the detail table
   startAdsbDailyFlush(); // 1-min flush of ADS-B per-node daily counters
@@ -309,7 +309,7 @@ async function shutdown(signal: string) {
     stopStatsArchiver();
     stopCleanupLoop();
     stopRdioSummaryScheduler();
-    stopRdioIncidentAlertLoop();
+    stopTranscriptAlertLoop();
     stopNodeEventsPruner();
     stopNodeHourlyRollup();
     // Awaited: writes out the partial minute of ADS-B counters rather than

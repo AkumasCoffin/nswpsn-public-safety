@@ -395,10 +395,12 @@ happens on an external host this repo does not configure. And nothing in this
 repo gates those three links, so do not describe the public surface as
 transcript-free or audio-free; it is neither.
 
-**As a push, optionally.** `src/services/rdioIncidentAlerts.ts` watches the
-central rdio database for a burst of transcribed receptions on one talkgroup and
-publishes one ntfy notification per incident, with a cooldown so one incident is
-one push. Off unless `RDIO_INCIDENT_ALERTS_ENABLED=true`.
+**As a personal push, optionally.** `src/services/alerts/transcriptAlerts.ts`
+reads new transcripts from the central rdio database and matches them, in
+memory, against each subscriber's keywords, presets and talkgroups; a match goes
+to that subscriber's own password-protected topic on the self-hosted ntfy
+server. Role `alerts:ntfy`. Off unless `TRANSCRIPT_ALERTS_ENABLED=true`. See
+[`components/transcription.md`](components/transcription.md#per-user-transcript-alerts).
 
 ### 9. What a radio reception does *not* do
 

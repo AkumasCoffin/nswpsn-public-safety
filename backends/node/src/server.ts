@@ -45,6 +45,7 @@ import { feedbackRouter } from './api/feedback.js';
 import { staffNotifyRouter } from './api/staffNotify.js';
 import { staffNoticesRouter } from './api/staffNotices.js';
 import { referralsRouter } from './api/referrals.js';
+import { alertsRouter } from './api/alerts.js';
 import { usersRouter } from './api/users.js';
 // Data-history archive reads (W6).
 import { dataHistoryRouter } from './api/data-history.js';
@@ -452,6 +453,7 @@ export function createApp() {
   app.route('/', staffNotifyRouter);
   app.route('/', staffNoticesRouter);
   app.route('/', referralsRouter);
+  app.route('/', alertsRouter);
   app.route('/', usersRouter);
   app.route('/', apiKeysRouter);
   // Data-history archive reads (W6). On /api/v1/ these are /api/v1/history…

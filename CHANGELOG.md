@@ -19,6 +19,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [Unreleased] — Per-user transcript alerts
+
+### Added
+- **alerts:** personal transcript keyword alerts over the self-hosted ntfy
+  server, for the new `alerts:ntfy` role. Each subscriber gets their own ntfy
+  login and private topic, picks presets, adds keywords and limits alerts to
+  their talkgroups on the new `/alerts` page (avatar dropdown). Matching
+  expands staff-curated abbreviations both ways (AFA ↔ automatic fire alarm),
+  allows small gaps and one typo in long words, ignores negated hits and
+  false alarms, and drops Whisper filler. Staff curate abbreviations, presets
+  and negation settings on the staff page's Alerts tab. Migration 144.
+
+### Removed
+- **backend:** the single-topic rdio burst notifier (`rdioIncidentAlerts.ts`,
+  `npm run ntfy-test`, `NTFY_TOPIC`, `RDIO_INCIDENT_ALERTS_ENABLED`,
+  `RDIO_ALERT_*`, `RDIO_BURST_*`). `NTFY_TOKEN` now has to be an ntfy admin
+  user's token.
+
 ## [Unreleased] — Pager review fixes
 
 ### Fixed

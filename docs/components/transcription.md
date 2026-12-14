@@ -231,9 +231,8 @@ rdio-scanner's database — not by AusAware. The backend reads that database
 - the **hourly summaries** (`src/services/llm.ts`, Gemini, prompt in
   `backends/prompts/rdio_hourly.txt`), surfaced at `/api/summaries/latest` and
   shown on `/live` and in the bot's `/summary`;
-- `src/services/rdioIncidentAlerts.ts` — a burst of transcribed receptions on one
-  talkgroup becomes one ntfy push, with a cooldown so one incident is one push.
-  Off unless `RDIO_INCIDENT_ALERTS_ENABLED=true`.
+- `src/services/alerts/transcriptAlerts.ts` — per-user keyword alerts over
+  ntfy, below. Off unless `TRANSCRIPT_ALERTS_ENABLED=true`.
 
 **Never add a write path against that database.**
 
@@ -248,6 +247,66 @@ The staff Transcripts view is now a whisper **throughput dashboard**
 (`/api/whisper/history`) that never touches the rdio database, and the Discord
 bot's `/ts` command was retired with it. Do not reinstate either without solving
 the query first.
+
+## Per-user transcript alerts
+
+Replaced the single-topic burst notifier (`rdioIncidentAlerts.ts`, removed with
+its `ntfy_incident_cooldown` table left in place, unused). Each subscriber gets
+their own ntfy login and topic and chooses what they hear about.
+
+**Who.** Role `alerts:ntfy` (or owner), granted on the staff page like any other
+role. The page is `/alerts` (`alerts.html`), linked from the avatar dropdown.
+Staff (owner, staff) curate the shared lists on the staff page's Alerts tab.
+
+**ntfy.** Self-hosted, with `auth-default-access: deny-all`. `NTFY_TOKEN` must
+belong to an ntfy user with the **admin** role: the backend uses it to create a
+regular ntfy user per subscriber (`PUT /v1/users`), grant that user read-only
+access to one random topic (`POST /v1/users/access`), and publish. Needs ntfy
+2.11 or later (production runs 2.24). The subscriber's password is shown once
+and never stored; "New password" sets another. Removing alerts deletes the ntfy
+user.
+
+**Matching** (`src/services/alerts/matcher.ts`), all in memory:
+
+- cleanup: lowercase, punctuation out, number words to digits, `vs` to
+  `versus`, spelt-out letters joined (`A F A` → `afa`);
+- abbreviations: staff-curated groups of equivalent terms (`alert_vocab`). Any
+  term expands to its whole group, both ways; a keyword can be marked exact;
+- phrases match with up to two extra words between their words;
+- words of seven or more letters tolerate one wrong, missing, extra or swapped
+  letter; shorter words and codes must be exact;
+- a hit with a negator in the three words before it does not count
+  (`no persons trapped`); a cancel phrase anywhere in the transcript
+  (`false alarm`) cancels all its hits. Both lists are staff-editable;
+- Whisper filler (`thanks for watching`, one looped word) never matches.
+
+**The loop** (`src/services/alerts/transcriptAlerts.ts`) runs every
+`ALERTS_POLL_SECS` (15). Each tick is one bounded read of the last
+`ALERTS_WINDOW_MIN` (10) minutes of transcribed receptions, the same shape the
+burst notifier ran; nothing is searched in SQL. Per subscriber:
+
+- only their talkgroups count (TGIDs, from the node talkgroup catalog;
+  encrypted ones are not offered); none picked means all;
+- mode `any` pushes on the first match; `sustained` waits until the talkgroup
+  has had `ALERTS_SUSTAINED_MIN` (4) receptions in
+  `ALERTS_SUSTAINED_WINDOW_MIN` (5) minutes;
+- matches on one talkgroup are batched into one push. The cooldown is per
+  talkgroup and per keyword: a keyword that pushed on a talkgroup waits
+  `ALERTS_COOLDOWN_MIN` (2) minutes there for that user, and its matches in the
+  meantime arrive together after it; another keyword on that talkgroup is not
+  held;
+- at most `ALERTS_MAX_PER_MIN` (10) pushes per user a minute and
+  `ALERTS_MAX_PER_TICK` (100) overall; extra matches wait a tick;
+- receptions already in the window at start-up, or from before a subscriber
+  first appears, are never pushed.
+
+Tables (main DB, migration 144): `alert_subscribers`, `alert_keywords`,
+`alert_vocab`, `alert_presets`, `alert_settings`. The migration seeds starting
+abbreviations and presets (crash, persons trapped, vehicle fire, rollover,
+heavy vehicle, tow requested, road closed, breakdown, pedestrian, structure
+fire, AFA) into empty tables only.
+
+Alerts are awareness, not dispatch, and the page says so.
 
 ## The plugin side
 

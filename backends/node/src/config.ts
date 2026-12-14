@@ -449,66 +449,73 @@ const Schema = z.object({
     .transform((s) => s === 'true'),
 
   // ---------------------------------------------------------------------
-  // rdio → ntfy "major incident" push notifier (services/rdioIncidentAlerts).
-  // Detects bursts of radio traffic per talkgroup off the rdio-scanner DB
-  // and publishes ONE push per incident to a single ntfy topic. Everything
-  // here is optional/flagged so the feature stays dark until configured —
-  // the loop refuses to start unless ENABLED + base URL + topic are set.
+  // Per-user transcript alerts (services/alerts/*, api/alerts.ts). Each
+  // subscriber (role alerts:ntfy) gets their own ntfy login and topic on the
+  // self-hosted ntfy server; the loop matches new rdio transcripts against
+  // their keywords, presets and talkgroups and pushes there. Off until
+  // TRANSCRIPT_ALERTS_ENABLED=true and the NTFY_* values are set.
   // ---------------------------------------------------------------------
 
-  // Base URL of the (self-hosted) ntfy server, no trailing slash.
-  // e.g. https://ntfy.forcequit.xyz
+  // Base URL the BACKEND uses to reach ntfy, no trailing slash. Can be an
+  // internal address. e.g. https://ntfy.forcequit.xyz
   NTFY_BASE_URL: z.string().optional(),
-  // Topic everyone subscribes to for major incidents. e.g. nswpsn-major
-  NTFY_TOPIC: z.string().optional(),
-  // Bearer access token, only if the topic is read/write-protected.
-  // ntfy generates these as `tk_...`. Leave unset for an open topic.
+  // URL shown to users for their ntfy app, if different from NTFY_BASE_URL.
+  NTFY_PUBLIC_URL: z.string().optional(),
+  // Access token (tk_...) of an ntfy user with the ADMIN role (check with
+  // `ntfy user list`). Used to create subscriber users, grant their topic,
+  // and publish. A regular user's token can publish but the user/access
+  // calls answer 401. Never sent to a browser.
   NTFY_TOKEN: z.string().optional(),
 
-  // Master on/off for the detector loop. Off by default.
-  RDIO_INCIDENT_ALERTS_ENABLED: z
+  // Master on/off for the alert loop. Off by default. The setup routes work
+  // without it (so subscribers can be provisioned before it goes live).
+  TRANSCRIPT_ALERTS_ENABLED: z
     .enum(['true', 'false'])
     .default('false')
     .transform((s) => s === 'true'),
-  // How often the detector polls the rdio DB, in seconds.
-  RDIO_ALERT_POLL_SECS: z
+  // How often the loop reads new transcripts, in seconds.
+  ALERTS_POLL_SECS: z
     .string()
-    .default('20')
+    .default('15')
     .transform((s) => Number.parseInt(s, 10)),
-  // Rolling window (minutes) over which calls-per-talkgroup is counted.
-  RDIO_BURST_WINDOW_MIN: z
+  // How far back each read looks, in minutes. Covers transcripts that land
+  // a while after their reception.
+  ALERTS_WINDOW_MIN: z
+    .string()
+    .default('10')
+    .transform((s) => Number.parseInt(s, 10)),
+  // 'sustained' mode: a match only pushes once its talkgroup has had at least
+  // ALERTS_SUSTAINED_MIN transcribed receptions in ALERTS_SUSTAINED_WINDOW_MIN.
+  ALERTS_SUSTAINED_MIN: z
+    .string()
+    .default('4')
+    .transform((s) => Number.parseInt(s, 10)),
+  ALERTS_SUSTAINED_WINDOW_MIN: z
     .string()
     .default('5')
     .transform((s) => Number.parseInt(s, 10)),
-  // A talkgroup with >= this many transcribed calls inside the window is a
-  // "burst" candidate (the sustained-traffic = large-incident signal).
-  RDIO_BURST_THRESHOLD: z
+  // After a push, each keyword that matched waits this long on that talkgroup
+  // before it can push the same user again (per user + talkgroup + keyword);
+  // its matches in between arrive together after it.
+  ALERTS_COOLDOWN_MIN: z
     .string()
-    .default('6')
+    .default('2')
     .transform((s) => Number.parseInt(s, 10)),
-  // After firing for a talkgroup, suppress re-alerts for this many minutes
-  // so one incident = one push.
-  RDIO_ALERT_COOLDOWN_MIN: z
+  // Most pushes one user gets per minute. Extra matches wait a tick.
+  ALERTS_MAX_PER_MIN: z
+    .string()
+    .default('10')
+    .transform((s) => Number.parseInt(s, 10)),
+  // Most pushes sent per tick across all users.
+  ALERTS_MAX_PER_TICK: z
+    .string()
+    .default('100')
+    .transform((s) => Number.parseInt(s, 10)),
+  // Most keywords one subscriber may set.
+  ALERTS_MAX_KEYWORDS: z
     .string()
     .default('20')
     .transform((s) => Number.parseInt(s, 10)),
-  // When true, a burst must ALSO contain one of the incident keywords to
-  // fire — filters out routine busy-channel chatter. Default false: a
-  // burst alone is enough.
-  RDIO_ALERT_REQUIRE_KEYWORD: z
-    .enum(['true', 'false'])
-    .default('false')
-    .transform((s) => s === 'true'),
-  // Comma-separated incident keyword list — the SINGLE source of truth for
-  // what triggers an alert (when RDIO_ALERT_REQUIRE_KEYWORD=true) and what's
-  // shown in the push. NO built-in defaults: unset/empty = no keywords, so
-  // with the keyword gate on nothing fires until you set this.
-  RDIO_ALERT_KEYWORDS: z.string().optional(),
-  // Comma-separated URGENT keyword list. These ONLY bump an already-firing
-  // alert from 'high' to 'urgent' priority — they never trigger an alert on
-  // their own and are never shown. NO built-in defaults: unset/empty = no
-  // urgent escalation (everything stays 'high').
-  RDIO_ALERT_URGENT_KEYWORDS: z.string().optional(),
 
   // ---------------------------------------------------------------------
   // Feeder nodes (feeder-nodes/radio-node + the staff "Nodes" tab).
