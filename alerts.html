@@ -284,8 +284,8 @@
       return card('When to alert', draft.enabled ? 'On' : 'Paused', `
         <div class="al-onoff" role="group" aria-label="Alerts on or paused"><button data-enabled="1" class="${draft.enabled ? 'on' : ''}">On</button><button data-enabled="0" class="${draft.enabled ? '' : 'on'}">Paused</button></div>
         <label class="al-mode"><input type="radio" name="alMode" value="any" ${draft.mode === 'any' ? 'checked' : ''}><span>Any mention<small>Push as soon as one reception matches.</small></span></label>
-        <label class="al-mode"><input type="radio" name="alMode" value="spike" ${draft.mode === 'spike' ? 'checked' : ''}><span>Spike + keyword<small>Only when the talkgroup is also busier than usual: ${l.spike_min}+ receptions in ${l.spike_window_min} minutes and ${l.spike_ratio}× its normal rate, i.e. a bigger job.</small></span></label>
-        <p class="al-note" style="margin-bottom:0">Matches on one talkgroup are grouped into one push. The same keyword on the same talkgroup then stays quiet for ${l.cooldown_min} min, so an ongoing job doesn't keep alerting; a different keyword can still alert. At most ${l.max_per_min} pushes a minute.</p>`, false);
+        <label class="al-mode"><input type="radio" name="alMode" value="spike" ${draft.mode === 'spike' ? 'checked' : ''}><span>Spike + keyword<small>Only when the talkgroup is also busier than usual: ${l.spike_min}+ receptions in ${l.spike_window_min} minutes and ${l.spike_ratio}× its normal rate, which usually means a bigger job.</small></span></label>
+        <p class="al-note" style="margin-bottom:0">Matches on one talkgroup are grouped into one push. After a keyword alerts on a talkgroup, that keyword stays quiet on that talkgroup for ${l.cooldown_min} min, so an ongoing job doesn't keep alerting; other keywords can still alert. At most ${l.max_per_min} pushes a minute.</p>`, false);
     }
 
     function presetsCard() {
@@ -306,7 +306,7 @@
           <button data-kwdel="${i}" title="Remove" aria-label="Remove ${esc(k.keyword)}"><i class="fa-solid fa-xmark"></i></button>
         </span>`).join('');
       return card('Your keywords', `${draft.keywords.length} / ${opts.limits.max_keywords}`, `
-        <p>Words or short phrases. Abbreviations match their long form both ways (AFA ↔ automatic fire alarm), small gaps are fine ("persons are trapped"), one typo in a long word is fine, and "no persons trapped" or "false alarm" won't alert.</p>
+        <p>Words or short phrases. Abbreviations match their long form both ways (AFA ↔ automatic fire alarm), extra words in between still match ("persons are trapped"), and so does one wrong letter in a long word. Mentions that say it isn't happening are ignored: "no persons trapped" won't set off a "persons trapped" keyword, and "false alarm" cancels the match.</p>
         <div class="al-row">
           <input class="form-input" id="alKw" maxlength="60" placeholder="e.g. AFA, persons trapped, tilt tray, M5">
           <label class="al-inline"><input type="checkbox" id="alKwExact"> Exact only</label>
@@ -343,7 +343,7 @@
       return `<article class="card card-wide" id="alTgCard">
         <div class="card-header"><div class="card-title">Talkgroups for your area</div><div class="card-tag" id="alTgTag">${tgHint()}</div></div>
         <div class="card-body">
-          <p>Only receptions on the talkgroups you pick can alert you. Pick none to hear from all of them.</p>
+          <p>Choose which talkgroups to watch, such as the ones that cover your area. Only receptions on those can alert you. Pick none to watch all of them.</p>
           <div class="al-row">
             <input class="form-input" id="alTgSearch" placeholder="Search name, short label or TGID" value="${esc(tgFilter)}">
             <button class="btn btn-secondary" id="alTgClear">Clear selection</button>

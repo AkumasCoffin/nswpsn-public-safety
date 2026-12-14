@@ -245,7 +245,7 @@
       <div class="breadcrumb">Account</div>
       <h1>🚚 Fleet account</h1>
       <p>
-        Fleet accounts for tow companies. Radio transcripts that match a fleet preset become jobs. On self
+        Fleet accounts for tow companies and news crews (<a href="fleet-accounts">what you get</a>). Radio transcripts that match a fleet preset become jobs. On self
         assign every available driver on that preset gets the job and the first to accept takes it; on
         coordinator assign an on-duty coordinator picks the driver. AusAware has no affiliation with any agency.
       </p>
@@ -300,6 +300,18 @@
         <div class="card-header"><div class="card-title">${title}</div>${tag ? `<div class="card-tag">${tag}</div>` : ''}</div>
         <div class="card-body">${body}</div>
       </article>`;
+    // Signed out: say what fleets are and where to go, not just "sign in".
+    function signedOut() {
+      const login = `login?redirect=${encodeURIComponent('/fleet-account' + location.search)}`;
+      root.innerHTML = card('Fleet accounts', 'Tow and news crews', `
+        <p style="margin-top:0">Fleet accounts turn radio transcripts into jobs for your crew: presets per area, keywords and talkgroups, driver status, and jobs your drivers accept from the ntfy app. Built for tow companies and news crews, and may suit other teams too.</p>
+        <div class="al-actions">
+          <a class="btn btn-primary" href="${login}" style="gap:0.5rem"><i class="fa-solid fa-right-to-bracket"></i> Sign in</a>
+          <a class="btn btn-secondary" href="fleet-accounts" style="gap:0.5rem"><i class="fa-solid fa-table-columns"></i> What you get, with a sample dashboard</a>
+          <a class="btn btn-secondary" href="signup?as=fleet" style="gap:0.5rem"><i class="fa-solid fa-truck"></i> Register a fleet</a>
+        </div>
+        ${inviteCode ? '<p class="al-note warn"><i class="fa-solid fa-envelope-open-text"></i> You have a fleet invite. Sign in (or make a free account) and you\'ll come straight back here to join.</p>' : ''}`);
+    }
     function msg(html) { root.innerHTML = card('Fleet', '', `<div class="al-msg">${html}</div>`); }
     const fmtTime = (iso) => iso ? new Date(iso).toLocaleString('en-AU', { hour12: false, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
     const fmtClock = (secs) => new Date(secs * 1000).toLocaleTimeString('en-AU', { hour12: false });
@@ -816,7 +828,7 @@
       try {
         mine = (await api('GET', '/api/fleets/mine')).fleets;
       } catch (err) {
-        if (err.status === 401) return msg(`<a href="login?redirect=${encodeURIComponent('/fleet-account' + location.search)}">Sign in</a> to use fleets.`);
+        if (err.status === 401) return signedOut();
         return msg(esc(err.message));
       }
       const active = mine.filter((m) => m.status === 'active' && m.fleet.status === 'approved');
