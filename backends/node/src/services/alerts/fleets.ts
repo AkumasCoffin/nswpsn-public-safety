@@ -83,13 +83,20 @@ export interface FleetPresetRow {
   presets: string[];
   keywords: Array<{ keyword: string; exact: boolean }>;
   talkgroups: number[];
+  /** 'radio' (keywords + talkgroups) or 'pager' (capcodes + incident types). */
+  kind: 'radio' | 'pager';
+  pager_capcodes: string[];
+  pager_types: string[];
   drivers: string[];
 }
 
 export interface JobReception {
-  id: number;
+  id: number | string;
   ts: number;
   text: string;
+  /** Pager pages only: who was paged. */
+  capcode?: string;
+  alias?: string;
 }
 
 export interface JobRow {
@@ -109,6 +116,10 @@ export interface JobRow {
   location_lat: number | null;
   location_lng: number | null;
   location_address: string;
+  /** 'radio' (a transcript match) or 'pager' (a page; talkgroup is 0, receptions are the pages). */
+  source: 'radio' | 'pager';
+  incident_key: string | null;
+  pager_type: string;
   created_at: string;
   expires_at: string | null;
   closed_at: string | null;
@@ -493,6 +504,7 @@ export async function listPresets(fleetId: number): Promise<FleetPresetRow[]> {
   const p = await db();
   const r = await p.query<FleetPresetRow>(
     `SELECT fp.id, fp.fleet_id, fp.name, fp.enabled, fp.mode, fp.presets, fp.keywords, fp.talkgroups,
+            fp.kind, fp.pager_capcodes, fp.pager_types,
             COALESCE(array_agg(d.user_id) FILTER (WHERE d.user_id IS NOT NULL), '{}') AS drivers
        FROM fleet_presets fp
        LEFT JOIN fleet_preset_drivers d ON d.preset_id = fp.id
@@ -510,6 +522,9 @@ export interface PresetInput {
   presets: string[];
   keywords: Array<{ keyword: string; exact: boolean }>;
   talkgroups: number[];
+  kind: 'radio' | 'pager';
+  pager_capcodes: string[];
+  pager_types: string[];
   drivers: string[];
 }
 
@@ -519,17 +534,17 @@ export async function savePreset(fleetId: number, id: number | null, input: Pres
     let pid = id;
     if (pid === null) {
       const r = await c.query<{ id: number }>(
-        `INSERT INTO fleet_presets (fleet_id, name, enabled, mode, presets, keywords, talkgroups)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-        [fleetId, input.name, input.enabled, input.mode, input.presets, JSON.stringify(input.keywords), input.talkgroups],
+        `INSERT INTO fleet_presets (fleet_id, name, enabled, mode, presets, keywords, talkgroups, pager_capcodes, pager_types, kind)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+        [fleetId, input.name, input.enabled, input.mode, input.presets, JSON.stringify(input.keywords), input.talkgroups, input.pager_capcodes, input.pager_types, input.kind],
       );
       pid = r.rows[0]!.id;
     } else {
       const r = await c.query(
         `UPDATE fleet_presets SET name = $3, enabled = $4, mode = $5, presets = $6, keywords = $7,
-                talkgroups = $8, updated_at = now()
+                talkgroups = $8, pager_capcodes = $9, pager_types = $10, updated_at = now()
           WHERE id = $1 AND fleet_id = $2`,
-        [pid, fleetId, input.name, input.enabled, input.mode, input.presets, JSON.stringify(input.keywords), input.talkgroups],
+        [pid, fleetId, input.name, input.enabled, input.mode, input.presets, JSON.stringify(input.keywords), input.talkgroups, input.pager_capcodes, input.pager_types],
       );
       if ((r.rowCount ?? 0) === 0) throw new FleetError('preset not found', 404);
       await c.query('DELETE FROM fleet_preset_drivers WHERE preset_id = $1', [pid]);
@@ -627,7 +642,7 @@ export async function decideMember(fleetId: number, userId: string, approve: boo
 
 const JOB_SELECT = `SELECT id::int, fleet_id, preset_id, preset_name, talkgroup, talkgroup_name, labels,
        receptions, status, driver_user_id, via, assign_kind, location_lat, location_lng, location_address,
-       created_at, expires_at, closed_at FROM fleet_jobs`;
+       source, incident_key, pager_type, created_at, expires_at, closed_at FROM fleet_jobs`;
 
 /** Add each job's crew (who it went to, and their answer) and notes. */
 export async function withExtras<T extends JobRow>(jobs: T[]): Promise<Array<T & Pick<JobView, 'crew' | 'notes'>>> {
@@ -669,7 +684,7 @@ export async function jobsForDriver(fleetId: number, userId: string): Promise<Ar
   const r = await p.query<JobRow & { offer_status: string }>(
     `SELECT j.id::int, j.fleet_id, j.preset_id, j.preset_name, j.talkgroup, j.talkgroup_name, j.labels,
             j.receptions, j.status, j.driver_user_id, j.via, j.assign_kind, j.location_lat, j.location_lng,
-            j.location_address, j.created_at, j.expires_at, j.closed_at, o.status AS offer_status
+            j.location_address, j.source, j.incident_key, j.pager_type, j.created_at, j.expires_at, j.closed_at, o.status AS offer_status
        FROM fleet_jobs j JOIN fleet_job_offers o ON o.job_id = j.id AND o.user_id = $2
       WHERE j.fleet_id = $1 AND j.created_at > now() - interval '3 days'
       ORDER BY j.created_at DESC LIMIT 50`,
@@ -736,7 +751,8 @@ const onDutyPresetDrivers = (c: PoolClient, fleetId: number, presetId: number | 
     [fleetId, presetId ?? -1],
   );
 
-function jobTitle(j: Pick<JobRow, 'id' | 'labels' | 'talkgroup_name' | 'talkgroup'>): string {
+function jobTitle(j: Pick<JobRow, 'id' | 'labels' | 'talkgroup_name' | 'talkgroup'> & Partial<Pick<JobRow, 'source'>>): string {
+  if (j.source === 'pager') return `Job #${j.id}: ${j.labels.join(', ')} (pager)${j.talkgroup_name ? ` - ${j.talkgroup_name}` : ''}`;
   return `Job #${j.id}: ${j.labels.join(', ')} - ${j.talkgroup_name || `TG ${j.talkgroup}`}`;
 }
 
@@ -744,12 +760,15 @@ function mdEscape(s: string): string {
   return s.replace(/[\\`*_[\]()<>#|~]/g, (ch) => `\\${ch}`);
 }
 
-function jobBody(j: Pick<JobRow, 'preset_name' | 'talkgroup' | 'talkgroup_name' | 'labels' | 'receptions'>, lead: string): string {
-  let body = `${lead}\n\n**Preset:** ${mdEscape(j.preset_name)}\n**Matched:** ${mdEscape(j.labels.join(', '))}\n` +
-    `**Talkgroup:** ${mdEscape(j.talkgroup_name || '')} (TG ${j.talkgroup})\n`;
+function jobBody(j: Pick<JobRow, 'preset_name' | 'talkgroup' | 'talkgroup_name' | 'labels' | 'receptions'> & Partial<Pick<JobRow, 'source'>>, lead: string): string {
+  let body = j.source === 'pager'
+    ? `${lead}\n\n**Preset:** ${mdEscape(j.preset_name)}\n**Pager:** ${mdEscape(j.labels.join(', '))}\n`
+    : `${lead}\n\n**Preset:** ${mdEscape(j.preset_name)}\n**Matched:** ${mdEscape(j.labels.join(', '))}\n` +
+      `**Talkgroup:** ${mdEscape(j.talkgroup_name || '')} (TG ${j.talkgroup})\n`;
   for (const r of [...j.receptions].reverse()) {
     const t = new Date(r.ts * 1000).toLocaleTimeString('en-AU', { timeZone: config.SUMMARY_TZ, hour12: false });
-    const entry = `\n**[${t}]** ${mdEscape(r.text)}\n`;
+    const who = r.alias || r.capcode ? `${mdEscape(r.alias || r.capcode || '')}: ` : '';
+    const entry = `\n**[${t}]** ${who}${mdEscape(r.text)}\n`;
     if (body.length + entry.length > 3600) break;
     body += entry;
   }
@@ -851,6 +870,11 @@ export interface NewJob {
   talkgroupName: string;
   labels: string[];
   receptions: JobReception[];
+  /** Pager jobs. */
+  source?: 'radio' | 'pager';
+  incidentKey?: string | null;
+  pagerType?: string;
+  location?: { lat: number | null; lng: number | null; address: string } | null;
 }
 
 /** Create a job from a fleet preset match and route it (FC mode: FC, else drivers; self mode: drivers). */
@@ -866,12 +890,14 @@ export async function createJob(n: NewJob): Promise<number> {
     const fcs = fleet.assign_mode === 'self' ? [] : await onDutyCoordinators(c, n.fleetId);
     const status = fcs.length > 0 ? 'awaiting_fc' : 'offered';
     const r = await c.query<JobRow>(
-      `INSERT INTO fleet_jobs (fleet_id, preset_id, preset_name, talkgroup, talkgroup_name, labels, receptions, status, expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() + make_interval(mins => $9))
+      `INSERT INTO fleet_jobs (fleet_id, preset_id, preset_name, talkgroup, talkgroup_name, labels, receptions, status, expires_at,
+                               source, incident_key, pager_type, location_lat, location_lng, location_address)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() + make_interval(mins => $9), $10, $11, $12, $13, $14, $15)
        RETURNING id::int, fleet_id, preset_id, preset_name, talkgroup, talkgroup_name, labels, receptions,
                  status, driver_user_id, via, assign_kind, location_lat, location_lng, location_address,
-                 created_at, expires_at, closed_at`,
-      [n.fleetId, n.presetId, n.presetName, n.talkgroup, n.talkgroupName, n.labels, JSON.stringify(n.receptions), status, fleet.job_timeout_min],
+                 source, incident_key, pager_type, created_at, expires_at, closed_at`,
+      [n.fleetId, n.presetId, n.presetName, n.talkgroup, n.talkgroupName, n.labels, JSON.stringify(n.receptions), status, fleet.job_timeout_min,
+        n.source ?? 'radio', n.incidentKey ?? null, n.pagerType ?? '', n.location?.lat ?? null, n.location?.lng ?? null, n.location?.address ?? ''],
     );
     const job = r.rows[0]!;
     await event(c, job.id, null, 'created', n.labels.join(', '));
@@ -919,7 +945,7 @@ export async function assignJob(
     const r = await c.query<JobRow & { job_timeout_min: number }>(
       `SELECT j.id::int, j.fleet_id, j.preset_id, j.preset_name, j.talkgroup, j.talkgroup_name, j.labels, j.receptions,
               j.status, j.driver_user_id, j.via, j.assign_kind, j.location_lat, j.location_lng, j.location_address,
-              j.created_at, j.expires_at, j.closed_at, f.job_timeout_min
+              j.source, j.incident_key, j.pager_type, j.created_at, j.expires_at, j.closed_at, f.job_timeout_min
          FROM fleet_jobs j JOIN fleets f ON f.id = j.fleet_id
         WHERE j.id = $1 AND j.fleet_id = $2 FOR UPDATE OF j`,
       [jobId, fleetId],
@@ -1131,7 +1157,7 @@ export async function driverDone(jobId: number, fleetId: number, userId: string)
 }
 
 /** A coordinator or owner adds a note; it is pushed to the job's drivers. */
-export async function addJobNote(jobId: number, fleetId: number, by: string, text: string): Promise<number> {
+export async function addJobNote(jobId: number, fleetId: number, by: string | null, text: string): Promise<number> {
   const p = await db();
   const job = (await p.query<JobRow>(`${JOB_SELECT} WHERE id = $1 AND fleet_id = $2`, [jobId, fleetId])).rows[0];
   if (!job) throw new FleetError('job not found', 404);
@@ -1142,7 +1168,7 @@ export async function addJobNote(jobId: number, fleetId: number, by: string, tex
   });
   if (!['missed', 'cancelled', 'done'].includes(job.status)) {
     const to = await jobDrivers(p, job);
-    await pushToDrivers(to, job, `Note on Job #${job.id}`, mdEscape(text)).catch(() => undefined);
+    await pushToDrivers(to, job, by ? `Note on Job #${job.id}` : `Update on Job #${job.id}`, mdEscape(text)).catch(() => undefined);
   }
   return id;
 }
@@ -1159,7 +1185,7 @@ export async function setJobLocation(jobId: number, fleetId: number, by: string,
   const r = await p.query<JobRow>(
     `UPDATE fleet_jobs SET location_lat = $3, location_lng = $4, location_address = $5 WHERE id = $1 AND fleet_id = $2
      RETURNING id::int, fleet_id, preset_id, preset_name, talkgroup, talkgroup_name, labels, receptions, status, driver_user_id,
-               via, assign_kind, location_lat, location_lng, location_address, created_at, expires_at, closed_at`,
+               via, assign_kind, location_lat, location_lng, location_address, source, incident_key, pager_type, created_at, expires_at, closed_at`,
     [jobId, fleetId, loc?.lat ?? null, loc?.lng ?? null, loc?.address ?? ''],
   );
   const job = r.rows[0];
@@ -1200,7 +1226,7 @@ export async function sweepExpiredJobs(): Promise<void> {
         const r = await c.query<JobRow & { job_timeout_min: number }>(
           `SELECT j.id::int, j.fleet_id, j.preset_id, j.preset_name, j.talkgroup, j.talkgroup_name, j.labels, j.receptions,
                   j.status, j.driver_user_id, j.via, j.assign_kind, j.location_lat, j.location_lng, j.location_address,
-              j.created_at, j.expires_at, j.closed_at, f.job_timeout_min
+              j.source, j.incident_key, j.pager_type, j.created_at, j.expires_at, j.closed_at, f.job_timeout_min
              FROM fleet_jobs j JOIN fleets f ON f.id = j.fleet_id
             WHERE j.id = $1 AND j.status IN ('awaiting_fc', 'offered') AND j.expires_at < now() FOR UPDATE OF j`,
           [id],
@@ -1242,4 +1268,36 @@ export async function sweepExpiredJobs(): Promise<void> {
     }
     for (const fn of pushes) await fn().catch(() => undefined);
   }
+}
+
+/**
+ * A pager job's incident, if one is still recent for this preset: later pages
+ * of the same incident join it rather than making a new job.
+ */
+export async function findPagerJob(presetId: number, incidentKey: string, withinHours = 12): Promise<JobRow | null> {
+  const p = await db();
+  const r = await p.query<JobRow>(
+    `${JOB_SELECT} WHERE preset_id = $1 AND incident_key = $2 AND created_at > now() - make_interval(hours => $3)
+      ORDER BY id DESC LIMIT 1`,
+    [presetId, incidentKey, withinHours],
+  );
+  return r.rows[0] ?? null;
+}
+
+/** Add a later page to a pager job (no push); fills in the location if the job has none. */
+export async function attachPage(
+  jobId: number,
+  page: JobReception,
+  location: { lat: number; lng: number; address: string } | null,
+): Promise<boolean> {
+  const p = await db();
+  const r = await p.query(
+    `UPDATE fleet_jobs SET receptions = (receptions || $2::jsonb),
+            location_lat = CASE WHEN location_lat IS NULL AND location_address = '' THEN $3 ELSE location_lat END,
+            location_lng = CASE WHEN location_lng IS NULL AND location_address = '' THEN $4 ELSE location_lng END,
+            location_address = CASE WHEN location_lat IS NULL AND location_address = '' THEN $5 ELSE location_address END
+      WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(receptions) e WHERE e->>'id' = $6)`,
+    [jobId, JSON.stringify([page]), location?.lat ?? null, location?.lng ?? null, location?.address ?? '', String(page.id)],
+  );
+  return (r.rowCount ?? 0) > 0;
 }

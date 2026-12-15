@@ -19,6 +19,8 @@ const F = vi.hoisted(() => ({
   setJobLocation: vi.fn(async () => undefined),
   driverDone: vi.fn(async () => 'mine'),
   closeJob: vi.fn(async () => undefined),
+  savePreset: vi.fn(async () => 9),
+  listPresets: vi.fn(async () => [] as Array<Record<string, unknown>>),
 }));
 vi.mock('../../../src/services/alerts/fleets.js', async (orig) => {
   const real = await orig<typeof import('../../../src/services/alerts/fleets.js')>();
@@ -108,6 +110,26 @@ describe('fleet account routes', () => {
     expect((await post(app('u1'), '/api/fleets/1/jobs/5/assign', { user_ids: [] })).status).toBe(400);
     F.getJob.mockResolvedValue({ id: 5, fleet_id: 2, status: 'awaiting_fc' });
     expect((await post(app('u1'), '/api/fleets/1/jobs/5/assign', { user_id: 'd1' })).status).toBe(404);
+  });
+
+  it('pager presets: normalised capcodes and types, need one of them, keep their kind', async () => {
+    F.activeMembership.mockResolvedValue(member({ is_owner: true }));
+    const body = { kind: 'pager', name: 'Pager MVA', pager_capcodes: ['001234567', '1234567'], pager_types: ['  mva ', 'Bush  fire'], drivers: ['d1'] };
+    expect((await post(app('u1'), '/api/fleets/1/presets', body)).status).toBe(200);
+    expect(F.savePreset).toHaveBeenCalledWith(1, null, expect.objectContaining({
+      kind: 'pager', pager_capcodes: ['1234567'], pager_types: ['MVA', 'BUSH FIRE'], keywords: [], talkgroups: [], presets: [],
+    }));
+    expect((await post(app('u1'), '/api/fleets/1/presets', { kind: 'pager', name: 'Empty' })).status).toBe(400);
+    // An existing radio preset stays radio, whatever the body says.
+    F.listPresets.mockResolvedValue([{ id: 4, kind: 'radio' }]);
+    const put = await app('u1').request('/api/fleets/1/presets/4', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    expect(put.status).not.toBe(200); // treated as radio: needs a preset or keyword
+    expect(F.savePreset).not.toHaveBeenCalledWith(1, 4, expect.anything());
+    F.listPresets.mockResolvedValue([]);
+    const gone = await app('u1').request('/api/fleets/1/presets/4', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    expect(gone.status).toBe(404);
+    F.activeMembership.mockResolvedValue(member());
+    expect((await post(app('u1'), '/api/fleets/1/presets', body)).status).toBe(403);
   });
 
   it('notes and location: coordinators only, validated', async () => {

@@ -98,7 +98,7 @@ export async function loadAlertConfig(force = false): Promise<AlertConfig> {
     p.query<FleetPresetMatchRow>(
       `SELECT fp.id, fp.fleet_id, fp.name, fp.mode, fp.presets, fp.keywords, fp.talkgroups
          FROM fleet_presets fp JOIN fleets f ON f.id = fp.fleet_id
-        WHERE fp.enabled AND f.status = 'approved'
+        WHERE fp.enabled AND f.status = 'approved' AND fp.kind = 'radio'
         ORDER BY fp.id`,
     ),
   ]);

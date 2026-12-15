@@ -149,6 +149,11 @@
     .fl-job-meta .due { color: #fde68a; }
     .fl-rx-wrap { margin-top: 0.55rem; padding: 0.5rem 0.65rem; border-radius: 8px; background: rgba(2,6,23,0.45); border: 1px solid rgba(148,163,184,0.1); }
     .fl-rx-wrap .fl-rx { margin-top: 0; padding: 0.15rem 0 0.15rem 0.6rem; }
+    .fl-rx .who { color: #fbbf24; font-weight: 500; margin-right: 0.25rem; }
+    .fl-src { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; padding: 0.12rem 0.45rem; border-radius: 999px; background: rgba(251,191,36,0.12); color: #fbbf24; border: 1px solid rgba(251,191,36,0.28); }
+    .al-tg.cap { grid-template-columns: auto 1fr 5.5rem; }
+    .al-tg.cap .tgid { text-align: right; }
+    .al-tg-more { padding: 0.6rem 0.75rem; color: var(--text-soft); font-size: 0.8rem; }
     .fl-rx-wrap .fl-rx + .fl-rx { margin-top: 0.3rem; }
     .fl-avatar { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 0.74rem; font-weight: 700; color: #fff; background: #334155; position: relative; }
     .fl-avatar .dot { position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--bg-elevated); background: #64748b; }
@@ -275,7 +280,7 @@
       <div class="breadcrumb">Account</div>
       <h1>🚚 Fleet account</h1>
       <p>
-        Fleet accounts for tow companies and news crews (<a href="fleet-accounts">what you get</a>). Radio transcripts that match a fleet preset become jobs. On self
+        Fleet accounts for tow companies and news crews (<a href="fleet-accounts">what you get</a>). Radio transcripts and pager messages that match a fleet preset become jobs. On self
         assign every available driver on that preset gets the job and the first to accept takes it; on
         coordinator assign an on-duty coordinator picks the driver. AusAware has no affiliation with any agency.
       </p>
@@ -305,6 +310,9 @@
     let opts = null;      // GET /api/alerts/options (managers, for the preset editor)
     let editing = null;   // preset draft being edited
     let tgFilter = '';
+    let pagerOpts = null; // GET /api/fleets/:id/pager-options (pager preset editor)
+    let capFilter = '';
+    let typeFilter = '';
     let newInvite = null; // { link } shown once
     let creds = null;     // ntfy password right after setup
     const openEvents = new Map(); // jobId -> events html
@@ -337,7 +345,7 @@
     function signedOut() {
       const login = `login?redirect=${encodeURIComponent('/fleet-account' + location.search)}`;
       root.innerHTML = card('Fleet accounts', 'Tow and news crews', `
-        <p style="margin-top:0">Fleet accounts turn radio transcripts into jobs for your crew: presets per area, keywords and talkgroups, driver status, and jobs your drivers accept from the ntfy app. Built for tow companies and news crews, and may suit other teams too.</p>
+        <p style="margin-top:0">Fleet accounts turn radio transcripts and pager messages into jobs for your crew: presets per area, keywords and talkgroups, capcodes and incident types, driver status, and jobs your drivers accept from the ntfy app. Built for tow companies and news crews, and may suit other teams too.</p>
         <div class="al-actions">
           <a class="btn btn-primary" href="${login}" style="gap:0.5rem"><i class="fa-solid fa-right-to-bracket"></i> Sign in</a>
           <a class="btn btn-secondary" href="fleet-accounts" style="gap:0.5rem"><i class="fa-solid fa-table-columns"></i> What you get, with a sample dashboard</a>
@@ -584,7 +592,9 @@
     }
 
     function jobBlock(j, ctx) {
-      const rx = (j.receptions || []).slice(-3).reverse().map((r) => `<div class="fl-rx"><b>${fmtClock(r.ts)}</b> ${esc(r.text)}</div>`).join('');
+      const pager = j.source === 'pager';
+      const rx = (j.receptions || []).slice(-3).reverse().map((r) => `<div class="fl-rx"><b>${fmtClock(r.ts)}</b> ${pager && (r.alias || r.capcode) ? `<span class="who">${esc(r.alias || r.capcode)}</span>` : ''}${esc(r.text)}</div>`).join('');
+      const first = (j.receptions || [])[0] || {};
       const acts = [];
       const open = j.status === 'awaiting_fc' || j.status === 'offered';
       const live = open || j.status === 'accepted';
@@ -612,7 +622,9 @@
         : ctx === 'driver' && canAnswer && j.status === 'accepted' ? '<span class="pill pill-orange">Offered</span>'
         : statusPill(j.status);
       const meta = [
-        `<span><i class="fa-solid fa-tower-broadcast"></i>${esc(j.talkgroup_name || 'Talkgroup')} · TG ${j.talkgroup}</span>`,
+        pager
+          ? `<span><i class="fa-solid fa-pager"></i>${esc(first.alias || j.talkgroup_name || 'Pager')}${first.capcode ? ` · ${esc(first.capcode)}` : ''}${(j.receptions || []).length > 1 ? ` · ${j.receptions.length} pages` : ''}</span>`
+          : `<span><i class="fa-solid fa-tower-broadcast"></i>${esc(j.talkgroup_name || 'Talkgroup')} · TG ${j.talkgroup}</span>`,
         `<span><i class="fa-solid fa-layer-group"></i>${esc(j.preset_name)}</span>`,
         `<span><i class="fa-regular fa-clock"></i>${fmtTime(j.created_at)}</span>`,
         j.driver_user_id && !(allGo && (j.crew || []).length > 1) && `<span><i class="fa-solid fa-user"></i>${esc(nameOf(j.driver_user_id))}${j.via === 'fc' ? ' (assigned)' : ''}</span>`,
@@ -628,7 +640,7 @@
         ? `<div class="fl-notes">${j.notes.map((n) => `<div class="fl-note"><span class="by"><i class="fa-regular fa-note-sticky"></i> ${esc(n.author_name || 'Coordinator')} · ${fmtTime(n.created_at)}</span>${esc(n.text)}</div>`).join('')}</div>`
         : '';
       return `<div class="fl-job st-${esc(j.status)}${takenByOther || (ctx === 'driver' && ['withdrawn', 'declined'].includes(j.offer_status)) ? ' taken' : ''}${focusJob === j.id ? ' focus' : ''}${waiting ? ' mine' : ''}" id="flJob${j.id}">
-        <div class="fl-job-head"><span class="fl-job-title"><span class="id">#${j.id}</span>${esc(j.labels.join(', '))}</span>${pill}</div>
+        <div class="fl-job-head"><span class="fl-job-title"><span class="id">#${j.id}</span>${esc(j.labels.join(', '))}${pager ? ' <span class="fl-src"><i class="fa-solid fa-pager"></i>Pager</span>' : ''}</span>${pill}</div>
         <div class="fl-job-meta">${meta}</div>
         ${crewHtml}
         ${notes}
@@ -731,25 +743,89 @@
         <div class="fl-members"><div class="fl-member head"><span>Name</span><span>Role</span><span>Status</span><span>Alerts</span><span></span></div>${rows}</div>${invite}`);
     }
 
-    function presetsCard() {
-      if (editing) return presetEditor();
-      const list = data.presets.map((p) => `<div class="fl-preset-row">
+    const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+    function presetRow(p) {
+      const what = p.kind === 'pager'
+        ? [p.pager_capcodes.length && plural(p.pager_capcodes.length, 'capcode'), p.pager_types.length && plural(p.pager_types.length, 'type')].filter(Boolean).join(', ')
+        : (p.talkgroups.length ? plural(p.talkgroups.length, 'talkgroup') : 'All talkgroups');
+      return `<div class="fl-preset-row">
         <span class="name">${esc(p.name)} ${p.enabled ? '' : '<span class="pill pill-gray">Paused</span>'}</span>
-        <span class="meta tg">${p.talkgroups.length ? `${p.talkgroups.length} talkgroup${p.talkgroups.length === 1 ? '' : 's'}` : 'All talkgroups'}</span>
-        <span class="meta drv">${p.drivers.length} driver${p.drivers.length === 1 ? '' : 's'}</span>
-        <button class="btn btn-secondary" data-edit="${p.id}">Edit</button></div>`).join('');
-      return card('Fleet presets', `${data.presets.length}`, `
+        <span class="meta tg">${esc(what)}</span>
+        <span class="meta drv">${plural(p.drivers.length, 'driver')}</span>
+        <button class="btn btn-secondary" data-edit="${p.id}">Edit</button></div>`;
+    }
+    function presetsCard() {
+      if (editing) return editing.kind === 'pager' ? pagerEditor() : presetEditor();
+      const radio = data.presets.filter((p) => p.kind !== 'pager');
+      const pager = data.presets.filter((p) => p.kind === 'pager');
+      return card('Radio presets', `${radio.length}`, `
         <p>One preset per area you cover. Each has its own keywords and talkgroups and its own drivers, who get its jobs when no coordinator is on duty.</p>
-        ${list ? `<div class="fl-members">${list}</div>` : '<p class="al-note">No presets yet. Make one for each area you cover.</p>'}
-        <div class="al-actions"><button class="btn btn-primary" id="flNewPreset">New preset</button></div>`, true, 'flPresets');
+        ${radio.length ? `<div class="fl-members">${radio.map(presetRow).join('')}</div>` : '<p class="al-note">No radio presets yet. Make one for each area you cover.</p>'}
+        <div class="al-actions"><button class="btn btn-primary" id="flNewPreset">New radio preset</button></div>`, true, 'flPresets')
+        + card('Pager presets', `${pager.length}`, `
+        <p>Jobs from pager messages. Pick the capcodes and incident types to watch: a page matches any capcode you pick and any type you pick, and when you pick both it must match both. Every page of the same incident goes on one job, and a stop message is sent to its drivers as an update.</p>
+        ${pager.length ? `<div class="fl-members">${pager.map(presetRow).join('')}</div>` : '<p class="al-note">No pager presets yet.</p>'}
+        <div class="al-actions"><button class="btn btn-primary" id="flNewPager">New pager preset</button></div>`, true, 'flPagerPresets');
+    }
+
+    function driverPicks(e) {
+      return data.members.filter((m) => m.status === 'active' && m.is_driver).map((m) => `<label class="al-opt"><input type="checkbox" data-edriver="${esc(m.user_id)}" ${e.drivers.has(m.user_id) ? 'checked' : ''}><span>${esc(m.display_name || 'Unnamed user')}<small>${m.has_ntfy ? dutyLabel(m.duty) : 'No ntfy set up yet'}</small></span></label>`).join('');
+    }
+
+    function pagerEditor() {
+      const e = editing;
+      const drivers = driverPicks(e);
+      const loading = !pagerOpts ? '<div class="al-msg" style="padding:1.2rem">Loading…</div>' : '';
+      return card(e.id ? 'Edit pager preset' : 'New pager preset', esc(e.name || ''), `
+        <div><label class="form-label">Name</label><input class="form-input" id="flPName" maxlength="60" value="${esc(e.name)}" placeholder="e.g. Hunter MVAs"></div>
+        <label class="al-mode" style="margin-top:0.8rem"><input type="checkbox" id="flPEnabled" ${e.enabled ? 'checked' : ''}><span>Active<small>Untick to pause this preset.</small></span></label>
+        <div class="form-label">Drivers on this preset</div>
+        <div class="al-list">${drivers || '<span>No active drivers yet. Invite some under Members.</span>'}</div>
+        <div class="form-label" style="margin-top:1rem">Incident types <span id="flTypeTag" style="text-transform:none;letter-spacing:0">(${e.types.size ? e.types.size + ' picked' : 'any type'})</span></div>
+        <div class="al-row"><input class="form-input" id="flTypeSearch" placeholder="Search, or type one to add (e.g. MVA)" value="${esc(typeFilter)}"><button class="btn btn-secondary" id="flTypeAdd">Add</button><button class="btn btn-secondary" id="flTypeClear">Clear</button></div>
+        <div class="al-tg-list" id="flTypeList" style="max-height:300px">${loading || typeList()}</div>
+        <div class="form-label" style="margin-top:1rem">Capcodes <span id="flCapTag" style="text-transform:none;letter-spacing:0">(${e.capcodes.size ? e.capcodes.size + ' picked' : 'any capcode'})</span></div>
+        <div class="al-row"><input class="form-input" id="flCapSearch" placeholder="Search brigade, station, agency or capcode" value="${esc(capFilter)}"><button class="btn btn-secondary" id="flCapClear">Clear</button></div>
+        <div class="al-tg-list" id="flCapList">${loading || capList()}</div>
+        <p class="al-note">Pick at least one type or capcode.</p>
+        <div class="fl-editor-save">
+          ${e.id ? '<button class="btn btn-danger" id="flPDelete">Delete preset</button>' : ''}
+          <span class="spacer"></span>
+          <button class="btn btn-secondary" id="flPCancel">Cancel</button>
+          <button class="btn btn-primary" id="flPSave">Save preset</button>
+        </div>`, true, 'flPagerPresets');
+    }
+    const typeKey = (v) => String(v || '').replace(/\s+/g, ' ').trim().toUpperCase();
+    function typeList() {
+      const f = typeKey(typeFilter);
+      const known = new Map((pagerOpts?.types || []).map((t) => [typeKey(t.value), t]));
+      for (const k of editing.types) if (!known.has(k)) known.set(k, { value: k, count: 0 });
+      const rows = [...known.entries()].filter(([k]) => !f || k.includes(f))
+        .sort((a, b) => (editing.types.has(b[0]) - editing.types.has(a[0])) || b[1].count - a[1].count);
+      return rows.map(([k, t]) => `<label class="al-tg cap"><input type="checkbox" data-ptype="${esc(k)}" ${editing.types.has(k) ? 'checked' : ''}><span>${esc(t.value)}</span><span class="tgid">${t.count ? `${t.count} in 14d` : ''}</span></label>`).join('')
+        || '<div class="al-msg" style="padding:1.2rem">No types match. Use Add to watch for it anyway.</div>';
+    }
+    const capNorm = (v) => String(v || '').trim().replace(/^0+(?=.)/, '');
+    function capList() {
+      const f = capFilter.trim().toLowerCase();
+      const all = pagerOpts?.capcodes || [];
+      const picked = all.filter((c) => editing.capcodes.has(capNorm(c.capcode)));
+      const match = f ? all.filter((c) => !editing.capcodes.has(capNorm(c.capcode)) && `${c.alias} ${c.agency || ''} ${c.capcode}`.toLowerCase().includes(f)) : [];
+      const row = (c) => `<label class="al-tg cap"><input type="checkbox" data-cap="${esc(capNorm(c.capcode))}" ${editing.capcodes.has(capNorm(c.capcode)) ? 'checked' : ''}><span>${esc(c.alias || 'Capcode')}${c.agency ? ` <small style="color:var(--text-soft)">${esc(c.agency)}</small>` : ''}</span><span class="tgid">${esc(c.capcode)}</span></label>`;
+      const extra = [...editing.capcodes].filter((k) => !all.some((c) => capNorm(c.capcode) === k)).map((k) => row({ capcode: k, alias: 'Unknown capcode', agency: '' }));
+      let html = picked.map(row).join('') + extra.join('') + match.slice(0, 150).map(row).join('');
+      if (match.length > 150) html += `<div class="al-tg-more">${match.length - 150} more. Narrow your search.</div>`;
+      if (!f && !picked.length && !extra.length) html += `<div class="al-tg-more">Search ${all.length} capcodes by brigade, station, agency or number.</div>`;
+      else if (f && !match.length) html += '<div class="al-tg-more">No capcodes match.</div>';
+      return html;
     }
 
     function presetEditor() {
       const e = editing;
       const presetOpts = opts.presets.map((p) => `<label class="al-opt" title="${esc(p.phrases.join(', '))}"><input type="checkbox" data-epreset="${esc(p.key)}" ${e.presets.has(p.key) ? 'checked' : ''}><span>${esc(p.label)}<small>${esc(p.description || p.phrases.slice(0, 4).join(', '))}</small></span></label>`).join('');
       const chips = e.keywords.map((k, i) => `<span class="pill ${k.exact ? 'pill-gray' : 'pill-orange'}">${esc(k.keyword)}<button data-ekwdel="${i}" aria-label="Remove"><i class="fa-solid fa-xmark"></i></button></span>`).join('');
-      const drivers = data.members.filter((m) => m.status === 'active' && m.is_driver).map((m) => `<label class="al-opt"><input type="checkbox" data-edriver="${esc(m.user_id)}" ${e.drivers.has(m.user_id) ? 'checked' : ''}><span>${esc(m.display_name || 'Unnamed user')}<small>${m.has_ntfy ? dutyLabel(m.duty) : 'No ntfy set up yet'}</small></span></label>`).join('');
-      return card(e.id ? 'Edit preset' : 'New preset', esc(e.name || ''), `
+      const drivers = driverPicks(e);
+      return card(e.id ? 'Edit radio preset' : 'New radio preset', esc(e.name || ''), `
         <div class="fl-grid2">
           <div><label class="form-label">Name</label><input class="form-input" id="flPName" maxlength="60" value="${esc(e.name)}" placeholder="e.g. North Shore"></div>
           <div><label class="form-label">When</label>
@@ -877,12 +953,52 @@
         if (!(await uiConfirm(`Delete the preset "${e.name}"? Its past jobs stay in the history.`, { okText: 'Delete', danger: true }))) return;
         act(async () => { await api('DELETE', `/api/fleets/${fleetId}/presets/${e.id}`); editing = null; });
       });
+      if (e.kind === 'pager') wirePager();
       on('flPSave', 'click', () => act(async () => {
-        const body = { name: e.name.trim(), enabled: e.enabled, mode: e.mode, presets: [...e.presets], keywords: e.keywords, talkgroups: [...e.talkgroups], drivers: [...e.drivers] };
+        const body = e.kind === 'pager'
+          ? { kind: 'pager', name: e.name.trim(), enabled: e.enabled, pager_capcodes: [...e.capcodes], pager_types: [...e.types], drivers: [...e.drivers] }
+          : { kind: 'radio', name: e.name.trim(), enabled: e.enabled, mode: e.mode, presets: [...e.presets], keywords: e.keywords, talkgroups: [...e.talkgroups], drivers: [...e.drivers] };
         if (e.id) await api('PUT', `/api/fleets/${fleetId}/presets/${e.id}`, body);
         else await api('POST', `/api/fleets/${fleetId}/presets`, body);
         editing = null;
       }));
+    }
+    function wirePager() {
+      const e = editing;
+      const tags = () => {
+        const a = document.getElementById('flTypeTag'); if (a) a.textContent = `(${e.types.size ? e.types.size + ' picked' : 'any type'})`;
+        const b = document.getElementById('flCapTag'); if (b) b.textContent = `(${e.capcodes.size ? e.capcodes.size + ' picked' : 'any capcode'})`;
+      };
+      const redrawTypes = () => { const l = document.getElementById('flTypeList'); if (l && pagerOpts) l.innerHTML = typeList(); wireLists(); tags(); };
+      const redrawCaps = () => { const l = document.getElementById('flCapList'); if (l && pagerOpts) l.innerHTML = capList(); wireLists(); tags(); };
+      function wireLists() {
+        document.querySelectorAll('[data-ptype]').forEach((el) => { el.onchange = () => { el.checked ? e.types.add(el.dataset.ptype) : e.types.delete(el.dataset.ptype); tags(); }; });
+        document.querySelectorAll('[data-cap]').forEach((el) => { el.onchange = () => { el.checked ? e.capcodes.add(el.dataset.cap) : e.capcodes.delete(el.dataset.cap); tags(); }; });
+      }
+      wireLists();
+      on('flTypeSearch', 'input', (ev) => { typeFilter = ev.target.value; redrawTypes(); });
+      const addType = () => { const k = typeKey(typeFilter); if (!k) return; e.types.add(k); typeFilter = ''; document.getElementById('flTypeSearch').value = ''; redrawTypes(); };
+      on('flTypeAdd', 'click', addType);
+      on('flTypeSearch', 'keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); addType(); } });
+      on('flTypeClear', 'click', () => { e.types.clear(); redrawTypes(); });
+      on('flCapSearch', 'input', (ev) => {
+        capFilter = ev.target.value;
+        if (/^\d{3,9}$/.test(capFilter.trim()) && !(pagerOpts?.capcodes || []).some((c) => capNorm(c.capcode) === capNorm(capFilter))) {
+          // A capcode Pagermon doesn't know yet can still be picked by number.
+          const l = document.getElementById('flCapList');
+          if (l) { l.innerHTML = capList() + `<div class="al-tg-more"><button class="btn btn-secondary" id="flCapAddNum">Add capcode ${esc(capNorm(capFilter))}</button></div>`; wireLists(); }
+          on('flCapAddNum', 'click', () => { e.capcodes.add(capNorm(capFilter)); capFilter = ''; document.getElementById('flCapSearch').value = ''; redrawCaps(); });
+          return;
+        }
+        redrawCaps();
+      });
+      on('flCapClear', 'click', () => { e.capcodes.clear(); redrawCaps(); });
+      if (!pagerOpts) {
+        api('GET', `/api/fleets/${fleetId}/pager-options`).catch(() => ({ types: [], capcodes: [] })).then((o) => {
+          pagerOpts = o;
+          if (editing === e) { redrawTypes(); redrawCaps(); }
+        });
+      }
     }
     function tgTag() { const t = document.getElementById('flTgTag'); if (t) t.textContent = `(${editing.talkgroups.size ? editing.talkgroups.size + ' picked' : 'all'})`; }
     function wireTg() {
@@ -1008,11 +1124,14 @@
       document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
         tab = b.dataset.tab; panel = null; history.replaceState(null, '', `${location.pathname}${location.search}#${tab}`); render();
       }));
-      on('flNewPreset', 'click', () => { editing = { id: null, name: '', enabled: true, mode: 'any', presets: new Set(), keywords: [], talkgroups: new Set(), drivers: new Set() }; tgFilter = ''; render(); document.getElementById('flPresets')?.scrollIntoView(); });
+      on('flNewPreset', 'click', () => { editing = { kind: 'radio', id: null, name: '', enabled: true, mode: 'any', presets: new Set(), keywords: [], talkgroups: new Set(), drivers: new Set() }; tgFilter = ''; render(); document.getElementById('flPresets')?.scrollIntoView(); });
+      on('flNewPager', 'click', () => { editing = { kind: 'pager', id: null, name: '', enabled: true, capcodes: new Set(), types: new Set(), drivers: new Set() }; capFilter = ''; typeFilter = ''; render(); document.getElementById('flPagerPresets')?.scrollIntoView(); });
       document.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
         const p = data.presets.find((x) => x.id === Number(b.dataset.edit));
-        editing = { id: p.id, name: p.name, enabled: p.enabled, mode: p.mode, presets: new Set(p.presets), keywords: p.keywords.map((k) => ({ keyword: k.keyword, exact: !!k.exact })), talkgroups: new Set(p.talkgroups), drivers: new Set(p.drivers) };
-        tgFilter = ''; render(); document.getElementById('flPresets')?.scrollIntoView();
+        editing = p.kind === 'pager'
+          ? { kind: 'pager', id: p.id, name: p.name, enabled: p.enabled, capcodes: new Set(p.pager_capcodes), types: new Set(p.pager_types), drivers: new Set(p.drivers) }
+          : { kind: 'radio', id: p.id, name: p.name, enabled: p.enabled, mode: p.mode, presets: new Set(p.presets), keywords: p.keywords.map((k) => ({ keyword: k.keyword, exact: !!k.exact })), talkgroups: new Set(p.talkgroups), drivers: new Set(p.drivers) };
+        tgFilter = ''; capFilter = ''; typeFilter = ''; render(); document.getElementById(p.kind === 'pager' ? 'flPagerPresets' : 'flPresets')?.scrollIntoView();
       }));
       wirePresetEditor();
       document.querySelectorAll('[data-route]').forEach((b) => b.addEventListener('click', () => {

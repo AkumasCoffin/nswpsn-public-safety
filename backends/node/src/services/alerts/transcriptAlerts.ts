@@ -26,7 +26,8 @@
  * Fleet presets (fleets.ts) ride the same loop as pseudo-subscribers keyed
  * `fleet:<presetId>`, so they share the baselines, cooldown and caps; a match
  * becomes a fleet job (routed to the coordinator or the drivers) instead of a
- * push. The loop also times out open fleet jobs every tick.
+ * push. The loop also times out open fleet jobs every tick, and runs the
+ * fleet pager presets (pagerJobs.ts) off the in-memory pager feed.
  *
  * Start-up: receptions already in the window when the process starts are
  * never pushed, and neither are receptions from before a subscriber first
@@ -48,6 +49,7 @@ import {
   type Rule,
 } from './matcher.js';
 import { createJob, sweepExpiredJobs } from './fleets.js';
+import { runPagerJobsOnce } from './pagerJobs.js';
 import { isNtfyConfigured, publish, type Push } from './ntfy.js';
 import { loadAlertConfig, markSent, type AlertConfig } from './store.js';
 
@@ -429,6 +431,8 @@ export async function runTranscriptAlertsOnce(): Promise<void> {
     await sweepExpiredJobs().catch((err) =>
       log.warn({ err: (err as Error).message }, 'fleet job sweep failed'),
     );
+    // Fleet pager presets read the pager feed, not rdio.
+    await runPagerJobsOnce();
     const rdio = await getRdioPool();
     if (!rdio) return;
     const cfg = await loadAlertConfig();

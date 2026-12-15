@@ -76,6 +76,9 @@ import {
 import { getSubscriber, loadAlertConfig } from '../services/alerts/store.js';
 import { ntfyPublicUrl } from '../services/alerts/ntfy.js';
 import { allowHit, cleanKeywords, talkgroupOptions } from './alerts.js';
+import { normalizeCapcode, pagerTypeKey } from '../services/alerts/pagerJobs.js';
+import type { PagerCapcodeEntry, FacetCount } from '../services/pagerFilterOptions.js';
+import { getPool } from '../db/pool.js';
 
 export const fleetsRouter = new Hono();
 
@@ -434,6 +437,9 @@ const presetSchema = z.object({
     .max(200)
     .default([]),
   talkgroups: z.array(z.number().int().min(1).max(2_147_483_647)).max(1000).default([]),
+  kind: z.enum(['radio', 'pager']).default('radio'),
+  pager_capcodes: z.array(z.string().max(16)).max(500).default([]),
+  pager_types: z.array(z.string().max(80)).max(200).default([]),
   drivers: z.array(z.string().max(64)).max(500).default([]),
 });
 
@@ -445,6 +451,33 @@ async function savePresetRoute(c: Context, presetId: number | null) {
   if (!parsed.success) return c.json({ error: 'invalid preset', issues: parsed.error.issues }, 400);
   try {
     const body = parsed.data;
+    // A preset keeps the kind it was made with.
+    let kind = body.kind;
+    if (presetId !== null) {
+      const existing = (await listPresets(m.fleetId)).find((p) => p.id === presetId);
+      if (!existing) return c.json({ error: 'preset not found' }, 404);
+      kind = existing.kind;
+    }
+    if (kind === 'pager') {
+      const capcodes = [...new Set(body.pager_capcodes.map(normalizeCapcode).filter(Boolean))];
+      const types = [...new Set(body.pager_types.map(pagerTypeKey).filter(Boolean))];
+      if (capcodes.length === 0 && types.length === 0) {
+        return c.json({ error: 'pick at least one capcode or incident type' }, 400);
+      }
+      const id = await savePreset(m.fleetId, presetId, {
+        name: body.name,
+        enabled: body.enabled,
+        mode: 'any',
+        presets: [],
+        keywords: [],
+        talkgroups: [],
+        kind,
+        pager_capcodes: capcodes,
+        pager_types: types,
+        drivers: [...new Set(body.drivers)],
+      });
+      return c.json({ ok: true, id });
+    }
     const kw = cleanKeywords(body.keywords, config.ALERTS_MAX_KEYWORDS);
     if ('error' in kw) return c.json({ error: kw.error }, 400);
     const cfg = await loadAlertConfig();
@@ -462,6 +495,9 @@ async function savePresetRoute(c: Context, presetId: number | null) {
       presets,
       keywords: kw.keywords,
       talkgroups,
+      kind,
+      pager_capcodes: [],
+      pager_types: [],
       drivers: [...new Set(body.drivers)],
     });
     return c.json({ ok: true, id });
@@ -469,6 +505,27 @@ async function savePresetRoute(c: Context, presetId: number | null) {
     return fail(c, err, 'save');
   }
 }
+
+// Choices for a pager preset: incident types seen in the last 14 days (most
+// common first) and every capcode Pagermon knows. Cached for ten minutes.
+let pagerOptsCache: { at: number; body: { types: FacetCount[]; capcodes: PagerCapcodeEntry[] } } | null = null;
+fleetsRouter.get('/api/fleets/:id{[0-9]+}/pager-options', async (c) => {
+  const m = await member(c);
+  if (m instanceof Response) return m;
+  if (!isManager(m.me)) return c.json({ error: 'only the owner or a coordinator can edit presets' }, 403);
+  if (pagerOptsCache && Date.now() - pagerOptsCache.at < 10 * 60_000) return c.json(pagerOptsCache.body);
+  const pool = await getPool();
+  if (!pool) return c.json({ types: [], capcodes: [] });
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    const { pagerFilterOptions, pagerCapcodeList } = await import('../services/pagerFilterOptions.js');
+    const [opts, capcodes] = await Promise.all([pagerFilterOptions(pool, now - 14 * 86400, now), pagerCapcodeList(pool)]);
+    pagerOptsCache = { at: Date.now(), body: { types: opts.types, capcodes } };
+    return c.json(pagerOptsCache.body);
+  } catch (err) {
+    return fail(c, err, 'load');
+  }
+});
 
 fleetsRouter.post('/api/fleets/:id{[0-9]+}/presets', (c) => savePresetRoute(c, null));
 fleetsRouter.put('/api/fleets/:id{[0-9]+}/presets/:presetId{[0-9]+}', (c) =>

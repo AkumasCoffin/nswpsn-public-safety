@@ -22,6 +22,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased] — Fleet accounts
 
 ### Added
+- **alerts:** fleet pager presets: jobs from pager messages, filtered by
+  capcode and incident type, in their own list next to the radio presets with
+  their own drivers. Every page of an incident joins one job, and a stop
+  message is pushed to its drivers as an update. Migration 153.
 - **alerts:** fleet coordinators can assign a job to several drivers, either
   "All go" (everyone who accepts is on it) or "First to accept", add drivers
   to a job under way, add job notes (pushed to the drivers and shown on their

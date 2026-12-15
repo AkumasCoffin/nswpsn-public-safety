@@ -370,6 +370,22 @@ vehicles (`api/fleet.ts`, `wire?tab=fleet`), which are unrelated. Code:
   `fleet:<presetId>`, so they share the start-up baseline, the per talkgroup and
   keyword cooldown and the per-minute cap. A match creates a job instead of a
   push.
+- **Pager presets** (`fleet_presets.kind = 'pager'`, migration 153). Kept
+  apart from the radio presets (their own list and editor, their own drivers):
+  capcodes (no leading zeros) and incident types (upper-case, single-spaced).
+  A page matches any picked capcode and any picked type; with both set it must
+  match both. `services/alerts/pagerJobs.ts` runs at the start of each alerts
+  tick and reads the in-memory pager feed (`pagerSnapshot()`, Pagermon polled
+  every 60s), so it adds no upstream load; pages already in the feed at start-up
+  never make jobs. One job per incident per preset (`fleet_jobs.incident_key`,
+  pager incident id, within 12 hours): later pages join it with no new push, and
+  a stop message adds an "Update on Job" note pushed to its drivers. A stop on
+  its own makes no job. Only pages with incident coordinates pin the job
+  (FRNSW station positions don't). Routing, timeouts and Accept / Decline are
+  the same as radio jobs; job cards and pushes are tagged Pager. The editor's
+  choices come from `GET /api/fleets/:id/pager-options` (types seen in 14 days
+  and every Pagermon capcode; owner or coordinator). Pager presets still need
+  the alert loop running (`TRANSCRIPT_ALERTS_ENABLED`, rdio and ntfy set).
 - **Roles.** The owner is not a coordinator or driver by default; they tick
   those for themselves, and for each member, in the Members list. Owner and
   coordinators manage presets, see the job board and a Job routing card with
