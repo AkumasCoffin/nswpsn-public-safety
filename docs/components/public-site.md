@@ -76,6 +76,44 @@ with no login — on a host this repo does not configure. See
 [`../architecture.md`](../architecture.md) step 8 before writing anything that
 describes the public surface as audio-free.
 
+### Map deep links
+
+`map.html` reads these query parameters on load (`handleUrlParams`):
+
+| Param | Effect |
+|---|---|
+| `layer` | Turns layers on. One slug or a comma list (`?layer=rfs,adsb`). Works with or without `lat`/`lng`. Unknown slugs are ignored. A layer that is already on stays on |
+| `lat`, `lng`, `zoom` | Pans there after 800 ms (`zoom` defaults to 15). Both `lat` and `lng` are needed |
+| `icao` | Turns on Aircraft and pins that aircraft (`?icao=7c6b2d`) |
+
+Layer slugs are the `toggleMapLayer` keys, and the button for slug `x` is
+`#btn-x`. Each goes through the same function its button calls, so a link
+does exactly what a click does, panel included.
+
+| Slug | Button |
+|---|---|
+| `user` | User |
+| `rfs` | Fires |
+| `pager` | Pager |
+| `outages` | Outages (opens panel) |
+| `hazards` | Hazards (opens panel). Alias `incidents` |
+| `roadwork` | Roadwork |
+| `floods` | Floods |
+| `cameras` | Cameras (opens panel) |
+| `beachwatch` | Beaches (opens panel). Alias `beaches` |
+| `sharksmart` | SharkSmart (opens panel) |
+| `weather` | Weather (opens panel and turns on station pins) |
+| `firms` | Hotspots |
+| `nswpsn` | Repeaters |
+| `ais` | Ships |
+| `adsb` | Aircraft |
+| `transport` | Transport |
+| `actambulance` | ACT Ambo |
+
+To add a layer, add its entry to `DEEP_LINK_LAYERS` in `map.html` and a row
+here. The Discord bot builds these links in `build_map_url`
+(`discord-bot/embeds.py`).
+
 ## Shared files
 
 | File | Purpose |

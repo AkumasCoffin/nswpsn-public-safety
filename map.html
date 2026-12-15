@@ -3805,139 +3805,87 @@
     document.getElementById('map').classList.add('map-dark-mode');
     L.control.zoom({ position: 'topright' }).addTo(map);
 
-    // Handle URL parameters for deep linking to specific location
+    // ---------- Deep links: ?layer= ----------
+    //
+    // ?layer=<slug> turns a map layer on. Slugs are the toggleMapLayer keys,
+    // so the button for slug X is always #btn-X. Several can be given at once
+    // (?layer=rfs,adsb,weather), and they work with or without lat/lng: with
+    // a position the map also pans there, without one the view is left alone.
+    //
+    // Each slug goes through the same function its button calls, so a deep
+    // link can't drift from what the button does (filter button, loader,
+    // refresh timers, panel stacking). Every entry is "turn on if off", never
+    // a plain toggle: a layer that is on by default (user, rfs, pager) must
+    // stay on, not get switched off by the link meant to show it.
+    //
+    // Aliases keep older links working: `incidents` was the Discord bot's
+    // name for traffic hazards, and `beaches` is the Beaches button's analytics
+    // name for the beachwatch layer.
+    const DEEP_LINK_ALIASES = { incidents: 'hazards', beaches: 'beachwatch' };
+
+    function _panelOpen(id) {
+      const el = document.getElementById(id);
+      return !!(el && el.classList.contains('open'));
+    }
+    function _layerOn(l) {
+      return typeof l !== 'undefined' && l && map.hasLayer(l);
+    }
+
+    const DEEP_LINK_LAYERS = {
+      // Plain layer buttons
+      user:         () => { if (!_layerOn(userLayer)) toggleMapLayer('user'); },
+      rfs:          () => { if (!_layerOn(rfsLayer)) toggleMapLayer('rfs'); },
+      roadwork:     () => { if (!_layerOn(roadworkLayer)) toggleMapLayer('roadwork'); },
+      floods:       () => { if (!_layerOn(floodsLayer)) toggleMapLayer('floods'); },
+      firms:        () => { if (!_layerOn(firmsLayer)) toggleMapLayer('firms'); },
+      nswpsn:       () => { if (!_layerOn(nswpsnLayer)) toggleMapLayer('nswpsn'); },
+      ais:          () => { if (!_layerOn(aisLayer)) toggleMapLayer('ais'); },
+      adsb:         () => { if (!_layerOn(adsbLayer)) toggleMapLayer('adsb'); },
+      transport:    () => { if (!_layerOn(transportLayer)) toggleMapLayer('transport'); },
+      actambulance: () => { if (!_layerOn(actAmbulanceLayer)) toggleMapLayer('actambulance'); },
+      // Buttons that open a filter panel with the layer
+      pager:        () => { if (!_layerOn(pagerLayer)) togglePagerPanel(); },
+      outages:      () => { if (!_panelOpen('outages-panel')) toggleOutagesPanel(); },
+      hazards:      () => { if (!_panelOpen('hazards-panel')) toggleHazardsPanel(); },
+      cameras:      () => { if (!_panelOpen('cameras-panel')) toggleCamerasPanel(); },
+      beachwatch:   () => { if (!_panelOpen('beaches-panel')) toggleBeachesPanel(); },
+      sharksmart:   () => { if (!_panelOpen('sharksmart-panel')) toggleSharkSmartPanel(); },
+      // The Weather button only opens the panel; the link also turns on the
+      // station pins (as it always has), ticking their box so the panel agrees.
+      weather: () => {
+        if (!_panelOpen('weather-panel')) toggleWeatherPanel();
+        const chk = document.getElementById('chk-weather-pins');
+        if (chk && !chk.checked) { chk.checked = true; toggleWeatherPins(true); }
+      },
+    };
+
+    /** Parse ?layer= into known slugs: comma separated, case-insensitive,
+     *  aliases resolved, unknown and repeated entries dropped. */
+    function parseLayerParam(raw) {
+      const out = [];
+      for (const part of String(raw || '').split(',')) {
+        let slug = part.trim().toLowerCase();
+        slug = DEEP_LINK_ALIASES[slug] || slug;
+        if (DEEP_LINK_LAYERS[slug] && !out.includes(slug)) out.push(slug);
+      }
+      return out;
+    }
+
+    // Handle URL parameters for deep linking (?layer=, ?lat=&lng=&zoom=).
     // This is called after layers are defined - see bottom of script
     function handleUrlParams() {
       const params = new URLSearchParams(window.location.search);
       const lat = parseFloat(params.get('lat'));
       const lng = parseFloat(params.get('lng'));
       const zoom = parseInt(params.get('zoom')) || 15;
-      const layer = params.get('layer'); // e.g., 'beachwatch', 'outages', 'incidents'
-      
+
+      for (const slug of parseLayerParam(params.get('layer'))) {
+        // One bad layer must not stop the rest, or the pan below.
+        try { DEEP_LINK_LAYERS[slug](); }
+        catch (e) { console.warn('[deep-link] layer failed:', slug, e); }
+      }
+
       if (!isNaN(lat) && !isNaN(lng)) {
-        // Enable the specified layer if provided
-        if (layer) {
-          const layerMap = {
-            beachwatch: { layer: beachwatchLayer, btn: 'btn-beachwatch', loader: loadBeachwatchData },
-            hazards: { layer: hazardsLayer, btn: 'btn-hazards', loader: loadHazardsData },
-            roadwork: { layer: roadworkLayer, btn: 'btn-roadwork', loader: loadRoadworkData },
-            floods: { layer: floodsLayer, btn: 'btn-floods', loader: loadFloodsData },
-            cameras: { layer: camerasLayer, btn: 'btn-cameras', loader: loadCamerasData },
-            actambulance: { layer: actAmbulanceLayer, btn: 'btn-actambulance', loader: loadActAmbulanceData },
-          };
-          
-          // Special handling for outages — opens the panel
-          if (layer === 'outages') {
-            const panel = document.getElementById('outages-panel');
-            const btn = document.getElementById('btn-outages');
-            if (!panel.classList.contains('open')) {
-              panel.classList.add('open');
-              btn.classList.add('active');
-              map.addLayer(outagesLayer);
-              if (outagesLayer.getLayers().length === 0) loadOutageData();
-              updateFilterPanelPositions();
-              updateSettingsBackdrop();
-            }
-          }
-
-          // Special handling for cameras — opens the panel
-          if (layer === 'cameras') {
-            const panel = document.getElementById('cameras-panel');
-            const btn = document.getElementById('btn-cameras');
-            if (!panel.classList.contains('open')) {
-              panel.classList.add('open');
-              btn.classList.add('active');
-              map.addLayer(camerasLayer);
-              if (camerasLayer.getLayers().length === 0) loadCamerasData();
-              startCameraRefresh();
-              updateFilterPanelPositions();
-              updateSettingsBackdrop();
-            }
-          }
-
-          // Special handling for SharkSmart — opens the panel. Delegated to
-          // the toggle rather than reproduced inline, so the deep link can't
-          // drift from what the button does (filter button, loader, stacking).
-          if (layer === 'sharksmart') {
-            const panel = document.getElementById('sharksmart-panel');
-            if (panel && !panel.classList.contains('open')) toggleSharkSmartPanel();
-          }
-
-          // Special handling for incidents (traffic) — opens the hazards panel
-          if (layer === 'incidents') {
-            const panel = document.getElementById('hazards-panel');
-            const btn = document.getElementById('btn-hazards');
-            if (!panel.classList.contains('open')) {
-              panel.classList.add('open');
-              btn.classList.add('active');
-              map.addLayer(hazardsLayer);
-              if (hazardsLayer.getLayers().length === 0) loadHazardsData();
-              updateFilterPanelPositions();
-              updateSettingsBackdrop();
-            }
-          }
-
-          // Ensure RFS layer is active (on by default, but confirm for deep links)
-          if (layer === 'rfs') {
-            if (!map.hasLayer(rfsLayer)) {
-              map.addLayer(rfsLayer);
-              document.getElementById('btn-rfs').classList.add('active');
-            }
-          }
-
-          // Pager — re-enable layer + open the pager panel for context.
-          if (layer === 'pager') {
-            const panel = document.getElementById('pager-panel');
-            const btn = document.getElementById('btn-pager');
-            if (!map.hasLayer(pagerLayer)) {
-              map.addLayer(pagerLayer);
-              btn.classList.add('active');
-            }
-            if (panel && !panel.classList.contains('open')) {
-              panel.classList.add('open');
-              updateFilterPanelPositions();
-              updateSettingsBackdrop();
-            }
-          }
-
-          // User-submitted incidents — on by default, confirm enabled.
-          if (layer === 'user') {
-            if (!map.hasLayer(userLayer)) {
-              map.addLayer(userLayer);
-              document.getElementById('btn-user').classList.add('active');
-            }
-          }
-
-          // Weather (radar / temperature stations) — open panel + load data.
-          if (layer === 'weather') {
-            const panel = document.getElementById('weather-panel');
-            const btn = document.getElementById('btn-weather');
-            if (!map.hasLayer(weatherLayer)) {
-              map.addLayer(weatherLayer);
-              if (btn) btn.classList.add('active');
-            }
-            if (weatherLayer.getLayers().length === 0) loadWeatherData();
-            if (panel && !panel.classList.contains('open')) {
-              panel.classList.add('open');
-              updateFilterPanelPositions();
-              updateSettingsBackdrop();
-            }
-          }
-
-          const layerConfig = layerMap[layer];
-          if (layerConfig) {
-            // Add layer to map if not already added
-            if (!map.hasLayer(layerConfig.layer)) {
-              map.addLayer(layerConfig.layer);
-              document.getElementById(layerConfig.btn).classList.add('active');
-            }
-            // Load data if layer is empty
-            if (layerConfig.layer.getLayers().length === 0) {
-              layerConfig.loader();
-            }
-          }
-        }
-        
         // Pan to the location after a short delay to allow layer data to load
         setTimeout(() => {
           map.setView([lat, lng], zoom);
