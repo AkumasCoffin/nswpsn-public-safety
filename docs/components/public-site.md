@@ -157,7 +157,7 @@ be served while blocking most other paths.
 ## The cache-busting rule
 
 **If `map-editor-module.js` changes, bump the `?v=` on its script tag in
-`map.html` in the same commit.** The tag is at `map.html:21414`:
+`map.html` in the same commit.** The tag is at `map.html:21518`:
 
 ```html
 <script src="map-editor-module.js?v=46"></script>
