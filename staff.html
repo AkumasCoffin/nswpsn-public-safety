@@ -1491,6 +1491,18 @@
     span.nt-av { display: inline-flex; align-items: center; justify-content: center;
       color: var(--text-soft); font-size: 0.7rem; font-weight: 700; }
     .nt-chip .nt-av { width: 18px; height: 18px; }
+    /* Live preview beside the compose form: the bell panel, drawn with the
+       same inline styles auth-common.js uses, so it looks like the real one. */
+    .nt-wrap { display: grid; grid-template-columns: minmax(0, 860px) 340px; gap: 1.2rem; align-items: start; }
+    .nt-preview { position: sticky; top: 1rem; }
+    .nt-preview-h { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-soft); font-weight: 700; margin-bottom: 0.5rem; }
+    .nt-preview-h span { text-transform: none; letter-spacing: 0; font-weight: 400; opacity: 0.8; margin-left: 0.3rem; }
+    .nt-preview-bell { display: flex; justify-content: flex-start; margin: 0 0 6px 0.6rem; }
+    .nt-preview-bell .b { position: relative; width: 28px; height: 28px; background: rgba(148,163,184,0.1); border: 1px solid rgba(148,163,184,0.2); border-radius: 6px; color: #cbd5e1; font-size: 0.75rem; display: flex; align-items: center; justify-content: center; }
+    .nt-preview-bell .n { position: absolute; top: -5px; right: -5px; min-width: 15px; height: 15px; padding: 0 3px; box-sizing: border-box; background: #ef4444; color: #fff; border-radius: 999px; font-size: 0.6rem; font-weight: 700; line-height: 15px; text-align: center; }
+    .nt-preview-link { font-size: 0.7rem; margin-top: 0.45rem; color: var(--text-soft); }
+    .nt-preview-link.bad { color: #f87171; }
+    @media (max-width: 1250px) { .nt-wrap { grid-template-columns: minmax(0, 1fr); } .nt-wrap > .dev-card { max-width: none !important; } .nt-preview { position: static; max-width: 340px; } }
     .nt-reach { font-size: 0.85rem; color: var(--text-primary); margin: 0.9rem 0; }
     .nt-reach b { color: #7dd3fc; }
     .nt-reach.nt-everyone b { color: #fbbf24; }
@@ -3664,6 +3676,7 @@
              gate is staff roles, not Discord's "Manage Channels". -->
         <div id="requests-notices-view" style="display:none;">
           <div class="dev-section-h">Notify users</div>
+          <div class="nt-wrap">
           <div class="dev-card" style="max-width:860px;">
             <p style="color:var(--text-soft); font-size:0.88rem; line-height:1.6; margin-bottom:1rem;">
               Send a notification straight to someone&rsquo;s account. It appears in their
@@ -3675,6 +3688,12 @@
             <div id="nt-body">
               <div class="loading"><i class="fas fa-spinner"></i></div>
             </div>
+          </div>
+          <aside class="nt-preview" aria-label="Preview">
+            <div class="nt-preview-h">Preview <span>how it shows in their bell</span></div>
+            <div class="nt-preview-bell"><span class="b"><i class="fas fa-bell"></i><span class="n">1</span></span></div>
+            <div id="nt-preview"></div>
+          </aside>
           </div>
 
           <div class="dev-section-h" style="margin-top:1.6rem;">Sent</div>
@@ -18222,13 +18241,16 @@
     const NT_AUDIENCES = [
       ['users', 'Specific people'],
       ['role', 'By role'],
+      ['fleet', 'Fleet members'],
       ['all', 'Everyone'],
     ];
+    const NT_FLEET_ROLES = [['owner', 'Owners', 1], ['coordinator', 'Coordinators', 2], ['driver', 'Drivers', 4]];
+    let _ntFleetRoles = new Set(['owner', 'coordinator', 'driver']);
     let _ntAudience = 'users';
     let _ntPicked = [];        // [{id, username, email}]
     let _ntSearchResults = [];
     let _ntSearchT = null;
-    let _ntTargets = { all: 0, byRole: [] };
+    let _ntTargets = { all: 0, byRole: [], fleets: [], fleetsAll: {} };
     let _ntSending = false;
 
     async function _ntApi(path, opts) {
@@ -18293,6 +18315,25 @@
           </label>
         </div>
 
+        <div id="nt-aud-fleet" style="display:${_ntAudience === 'fleet' ? 'block' : 'none'};">
+          <div class="nt-fld">
+            <span>Who in each fleet</span>
+            <div style="display:flex; gap:1rem; flex-wrap:wrap; margin-top:0.35rem;">${NT_FLEET_ROLES.map(([k, label]) => `
+              <label style="display:inline-flex; gap:0.4rem; align-items:center; font-size:0.86rem; cursor:pointer;">
+                <input type="checkbox" data-ntfrole="${k}" ${_ntFleetRoles.has(k) ? 'checked' : ''} onchange="_ntFleetRole(this)"> ${label}
+              </label>`).join('')}
+            </div>
+          </div>
+          <label class="nt-fld">
+            <span>Fleet</span>
+            <select id="nt-fleet" onchange="_ntRenderReach()">
+              <option value="">All fleets (${(_ntTargets.fleets || []).length})</option>
+              ${(_ntTargets.fleets || []).map((f) => `<option value="${f.id}">${escapeHtml(f.name)}</option>`).join('')}
+            </select>
+            <div class="nt-hint">Active members of approved fleets. Someone with more than one of these roles, or in more than one fleet, gets it once.</div>
+          </label>
+        </div>
+
         <label class="nt-fld">
           <span>Title</span>
           <input type="text" id="nt-title" maxlength="120" placeholder="What this is about" oninput="_ntRenderReach()">
@@ -18304,7 +18345,7 @@
         </label>
         <label class="nt-fld">
           <span>Link <span style="text-transform:none; letter-spacing:0; opacity:0.7;">(optional)</span></span>
-          <input type="text" id="nt-link" maxlength="500" placeholder="/feeder">
+          <input type="text" id="nt-link" maxlength="500" placeholder="/feeder" oninput="_ntRenderPreview()">
           <div class="nt-hint">A page on this site (starting with /) or an https:// address.</div>
         </label>
 
@@ -18322,12 +18363,32 @@
       const show = (id, on) => { const el = document.getElementById(id); if (el) el.style.display = on ? 'block' : 'none'; };
       show('nt-aud-users', kind === 'users');
       show('nt-aud-role', kind === 'role');
+      show('nt-aud-fleet', kind === 'fleet');
       _ntRenderReach();
+    }
+
+    function _ntFleetRole(el) {
+      if (el.checked) _ntFleetRoles.add(el.dataset.ntfrole); else _ntFleetRoles.delete(el.dataset.ntfrole);
+      _ntRenderReach();
+    }
+    function _ntFleetMask() {
+      return NT_FLEET_ROLES.reduce((m, [k, , bit]) => m | (_ntFleetRoles.has(k) ? bit : 0), 0);
+    }
+    function _ntFleetGroupText(roles) {
+      const names = NT_FLEET_ROLES.filter(([k]) => roles.includes(k)).map(([, l]) => l.toLowerCase());
+      return names.length === 3 ? 'all members' : names.join(' and ');
     }
 
     /** How many people this will reach, said before the send rather than after. */
     function _ntReachCount() {
       if (_ntAudience === 'all') return _ntTargets.all || 0;
+      if (_ntAudience === 'fleet') {
+        const mask = _ntFleetMask();
+        if (!mask) return 0;
+        const id = Number(document.getElementById('nt-fleet')?.value || 0);
+        const reach = id ? ((_ntTargets.fleets || []).find((f) => f.id === id) || {}).reach : _ntTargets.fleetsAll;
+        return (reach || {})[String(mask)] || 0;
+      }
       if (_ntAudience === 'role') {
         const role = document.getElementById('nt-role')?.value || '';
         return (_ntTargets.byRole || []).find((r) => r.role === role)?.count || 0;
@@ -18344,6 +18405,7 @@
       const n = _ntReachCount();
       const who = _ntAudience === 'all' ? 'every account on the site'
         : _ntAudience === 'role' ? 'everyone holding that role'
+        : _ntAudience === 'fleet' ? `fleet ${_ntFleetGroupText([..._ntFleetRoles])}, ${document.getElementById('nt-fleet')?.value ? 'in ' + (document.getElementById('nt-fleet').selectedOptions[0]?.textContent || 'that fleet') : 'in every fleet'}`
         : n === 1 ? 'the person selected' : 'the people selected';
       el.className = 'nt-reach' + (_ntAudience === 'all' ? ' nt-everyone' : '');
       el.innerHTML = n
@@ -18351,6 +18413,45 @@
         : `<span style="color:var(--text-soft);">Nobody selected yet.</span>`;
       const btn = document.getElementById('nt-send');
       if (btn) btn.disabled = _ntSending || n === 0;
+      _ntRenderPreview();
+    }
+
+    /** The same allowlist the API applies (safeNoticeLink): /path or https://. */
+    function _ntLinkOk(link) {
+      if (!link) return true;
+      if (link.startsWith('//')) return false;
+      if (link.startsWith('/')) return true;
+      try { return new URL(link).protocol === 'https:'; } catch (e) { return false; }
+    }
+
+    /** The bell panel as the recipient will see it, with this notice on top.
+     *  Styles copied from toggleNotifications in auth-common.js. */
+    function _ntRenderPreview() {
+      const el = document.getElementById('nt-preview');
+      if (!el) return;
+      const title = (document.getElementById('nt-title')?.value || '').trim();
+      const msg = (document.getElementById('nt-message')?.value || '').trim();
+      const link = (document.getElementById('nt-link')?.value || '').trim();
+      const linkOk = _ntLinkOk(link);
+      const head = `<div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; padding:0.45rem 0.6rem 0.6rem; border-bottom:1px solid rgba(148,163,184,0.15);">
+          <span style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.1em; color:#94a3b8; font-weight:700;">Notifications</span>
+          <span style="display:flex; gap:0.6rem; align-items:center;"><span style="font-size:0.72rem; color:#f97316;">Mark all read</span><span style="font-size:0.72rem; color:#94a3b8;">Clear</span></span>
+        </div>`;
+      const item = (t, b, ago, unread, isLink) => `<div style="display:block; padding:0.6rem; border-radius:8px; background:${unread ? 'rgba(249,115,22,0.09)' : 'transparent'};${isLink ? ' cursor:pointer;' : ''}">
+          <div style="font-size:0.8rem; font-weight:600; color:#e2e8f0; overflow-wrap:anywhere;">${t}</div>
+          ${b ? `<div style="font-size:0.75rem; color:#94a3b8; margin-top:0.15rem; overflow-wrap:anywhere;">${b}</div>` : ''}
+          <div style="font-size:0.68rem; color:#64748b; margin-top:0.2rem;">${ago}</div>
+        </div>`;
+      const mine = item(
+        title ? escapeHtml(title) : '<span style="color:#64748b; font-weight:400;">Your title</span>',
+        msg ? escapeHtml(msg) : '<span style="color:#475569;">Your message</span>',
+        'just now', true, !!link && linkOk,
+      );
+      const older = `<div style="opacity:0.45;">${item('Your node request was approved', 'You can now set up your node.', '2d ago', false, false)}</div>`;
+      el.innerHTML = `<div style="width:min(320px, 100%); background:#1e293b; border:1px solid rgba(148,163,184,0.25); border-radius:10px; box-shadow:0 20px 40px -12px rgba(0,0,0,0.7); padding:0.5rem; box-sizing:border-box;">${head}${mine}${older}</div>
+        <div class="nt-preview-link${linkOk ? '' : ' bad'}">${!link ? 'No link: tapping it only marks it read.'
+          : linkOk ? `Tapping it opens <b>${escapeHtml(link)}</b>.`
+          : 'This link will be refused: use a path on this site (/somewhere) or an https:// address.'}</div>`;
     }
 
     /** A face if there is one, the initial if there is not. The same shape the
@@ -18443,6 +18544,11 @@
       if (link) payload.link = link;
       if (_ntAudience === 'role') payload.role = document.getElementById('nt-role')?.value || '';
       if (_ntAudience === 'users') payload.userIds = _ntPicked.map((u) => u.id);
+      if (_ntAudience === 'fleet') {
+        payload.fleetRoles = [..._ntFleetRoles];
+        const fid = Number(document.getElementById('nt-fleet')?.value || 0);
+        payload.fleetId = fid || null;
+      }
 
       // Held for the whole request so a second click cannot send it twice.
       _ntSending = true;
@@ -18493,6 +18599,10 @@
     function _ntAudienceLabel(x) {
       if (x.audience === 'all') return 'Everyone';
       if (x.audience === 'role') return ROLE_LABELS[x.targetRole] || x.targetRole || 'a role';
+      if (x.audience === 'fleet') {
+        const g = _ntFleetGroupText(x.fleetRoles || []);
+        return `Fleet ${g || 'members'} · ${x.fleetId ? (x.fleetName || 'one fleet') : 'all fleets'}`;
+      }
       return x.recipients === 1 ? 'One person' : 'Selected people';
     }
 

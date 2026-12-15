@@ -370,6 +370,11 @@ vehicles (`api/fleet.ts`, `wire?tab=fleet`), which are unrelated. Code:
   `fleet:<presetId>`, so they share the start-up baseline, the per talkgroup and
   keyword cooldown and the per-minute cap. A match creates a job instead of a
   push.
+- **Telling fleets things.** Staff page Moderation › Notify users has a
+  "Fleet members" audience: owners, coordinators and/or drivers (any mix,
+  each person once), of all approved fleets or one; active members only
+  (`staff_notices.target_fleet_id` / `target_fleet_roles`, migration 154).
+  It lands in the site bell like any notice, not ntfy.
 - **Pager presets** (`fleet_presets.kind = 'pager'`, migration 153). Kept
   apart from the radio presets (their own list and editor, their own drivers):
   capcodes (no leading zeros) and incident types (upper-case, single-spaced).

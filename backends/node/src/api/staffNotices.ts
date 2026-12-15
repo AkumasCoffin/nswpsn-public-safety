@@ -15,6 +15,7 @@ import { log } from '../lib/log.js';
 import { canSendNotices, isKnownRole, requireRole } from '../services/auth/roles.js';
 import { avatarMap } from '../services/wireComments.js';
 import {
+  FLEET_ROLES,
   MAX_NAMED_RECIPIENTS,
   listNotices,
   resolveRecipients,
@@ -81,7 +82,9 @@ export function safeNoticeLink(raw: string): string | null {
 }
 
 const SendSchema = z.object({
-  audience: z.enum(['user', 'users', 'role', 'all']),
+  audience: z.enum(['user', 'users', 'role', 'all', 'fleet']),
+  fleetRoles: z.array(z.enum(FLEET_ROLES)).max(3).optional(),
+  fleetId: z.number().int().positive().nullable().optional(),
   userIds: z.array(z.string().trim().min(1).max(64)).max(MAX_NAMED_RECIPIENTS).optional(),
   role: z.string().trim().min(1).max(64).optional(),
   title: z.string().trim().min(1).max(120),
@@ -122,6 +125,10 @@ staffNoticesRouter.post('/api/staff/notices', requireRole(canSendNotices), async
     return c.json({ error: 'pick at least one person' }, 400);
   }
 
+  if (audience === 'fleet' && !(parsed.data.fleetRoles ?? []).length) {
+    return c.json({ error: 'pick owners, coordinators or drivers' }, 400);
+  }
+
   if (!sendRateOk(userId)) {
     return c.json({ error: 'too many notices sent in the last hour' }, 429);
   }
@@ -130,6 +137,9 @@ staffNoticesRouter.post('/api/staff/notices', requireRole(canSendNotices), async
     audience,
     userIds: parsed.data.userIds,
     role: parsed.data.role ?? null,
+    ...(audience === 'fleet'
+      ? { fleetRoles: [...new Set(parsed.data.fleetRoles)], fleetId: parsed.data.fleetId ?? null }
+      : {}),
   };
 
   try {
@@ -152,7 +162,7 @@ staffNoticesRouter.post('/api/staff/notices', requireRole(canSendNotices), async
       recipients,
     );
     log.info(
-      { noticeId: sent.noticeId, audience, role: target.role, recipients: sent.recipients, by: userId },
+      { noticeId: sent.noticeId, audience, role: target.role, fleetId: target.fleetId, fleetRoles: target.fleetRoles, recipients: sent.recipients, by: userId },
       'staff notice sent',
     );
     return c.json({ ok: true, ...sent });

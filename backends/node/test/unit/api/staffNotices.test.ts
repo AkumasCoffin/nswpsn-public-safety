@@ -237,7 +237,19 @@ describe('GET /api/staff/notices/targets', () => {
       { role: 'feeder:radio', user_id: 'a' },
     ] }];
     const body = await (await app().request('/api/staff/notices/targets')).json();
-    expect(body).toEqual({ all: 2, byRole: [{ role: 'feeder:radio', count: 1 }] });
+    expect(body).toMatchObject({ all: 2, byRole: [{ role: 'feeder:radio', count: 1 }], fleets: [] });
+  });
+
+  it('a fleet send needs at least one group and records the fleet', async () => {
+    const send = (b: unknown) => app().request('/api/staff/notices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+    const base = { audience: 'fleet', title: 'Fleet update', body: 'New pager presets' };
+    expect((await send({ ...base, fleetRoles: [] })).status).toBe(400);
+    expect((await send({ ...base, fleetRoles: ['captain'] })).status).toBe(400);
+    resultQueue = [{ rows: [{ user_id: 'd1' }] }, { rows: [{ id: '7' }] }];
+    const r = await send({ ...base, fleetRoles: ['driver', 'driver'], fleetId: 4 });
+    expect(r.status).toBe(200);
+    const ins = calls.find((x) => x.sql.includes('INSERT INTO staff_notices'))!;
+    expect(ins.params?.slice(-2)).toEqual([4, ['driver']]);
   });
 });
 

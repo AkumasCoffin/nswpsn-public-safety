@@ -22,6 +22,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased] — Fleet accounts
 
 ### Added
+- **staff:** Moderation › Notify users can send to fleet members: owners,
+  coordinators and/or drivers, of every approved fleet or one. The form also
+  shows a live preview of the notification as it will look in the bell.
+  Migration 154.
 - **alerts:** fleet pager presets: jobs from pager messages, filtered by
   capcode and incident type, in their own list next to the radio presets with
   their own drivers. Every page of an incident joins one job, and a stop

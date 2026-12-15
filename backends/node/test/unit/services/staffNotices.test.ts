@@ -28,7 +28,7 @@ const fakePool = {
 };
 
 const {
-  resolveRecipients, sendNotice, listNotices, targetCounts, NOTICE_TYPE,
+  resolveRecipients, sendNotice, listNotices, targetCounts, fleetReach, NOTICE_TYPE,
 } = await import('../../../src/services/staffNotices.js');
 
 const rows = (ids: string[]) => ({ rows: ids.map((user_id) => ({ user_id })) });
@@ -175,7 +175,40 @@ describe('targetCounts', () => {
 
   it('is empty rather than broken with no roles at all', async () => {
     resultQueue = [{ rows: [] }];
-    expect(await targetCounts(fakePool as never)).toEqual({ all: 0, byRole: [] });
+    const empty = { '1': 0, '2': 0, '3': 0, '4': 0, '5': 0, '6': 0, '7': 0 };
+    expect(await targetCounts(fakePool as never)).toEqual({ all: 0, byRole: [], fleets: [], fleetsAll: empty });
+  });
+
+  it('counts fleet groups per fleet and across fleets, each person once', async () => {
+    resultQueue = [{ rows: [] }, { rows: [
+      { fleet_id: 1, name: 'A Tow', user_id: 'o', is_owner: true, is_coordinator: true, is_driver: false },
+      { fleet_id: 1, name: 'A Tow', user_id: 'd', is_owner: false, is_coordinator: false, is_driver: true },
+      { fleet_id: 2, name: 'B Tow', user_id: 'd', is_owner: false, is_coordinator: false, is_driver: true },
+      { fleet_id: 3, name: 'Empty', user_id: null, is_owner: null, is_coordinator: null, is_driver: null },
+    ] }];
+    const out = await targetCounts(fakePool as never);
+    expect(out.fleets.map((f) => [f.id, f.reach['4'], f.reach['7']])).toEqual([[1, 1, 2], [2, 1, 1], [3, 0, 0]]);
+    expect(out.fleetsAll).toMatchObject({ '1': 1, '2': 1, '3': 1, '4': 1, '5': 2, '7': 2 });
+  });
+
+  it('fleetReach is a union, not a sum', () => {
+    expect(fleetReach([{ user_id: 'x', is_owner: true, is_coordinator: true, is_driver: true }])['7']).toBe(1);
+  });
+});
+
+describe('resolveRecipients: fleet', () => {
+  it('asks for active members of approved fleets in any picked group', async () => {
+    resultQueue = [rows(['o', 'd'])];
+    const out = await resolveRecipients(fakePool as never, { audience: 'fleet', fleetRoles: ['owner', 'driver'], fleetId: 3 });
+    expect(out).toEqual(['o', 'd']);
+    const q = sqlOf('FROM fleet_members')!;
+    expect(q.sql).toContain("fm.status = 'active'");
+    expect(q.sql).toContain("f.status = 'approved'");
+    expect(q.params).toEqual([3, true, false, true]);
+  });
+  it('no groups is nobody, without a query', async () => {
+    expect(await resolveRecipients(fakePool as never, { audience: 'fleet', fleetRoles: [] })).toEqual([]);
+    expect(sqlOf('FROM fleet_members')).toBeUndefined();
   });
 });
 
