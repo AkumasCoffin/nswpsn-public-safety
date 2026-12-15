@@ -82,7 +82,7 @@ describes the public surface as audio-free.
 
 | Param | Effect |
 |---|---|
-| `layer` | Turns layers on. One slug or a comma list (`?layer=rfs,adsb`). Works with or without `lat`/`lng`. Unknown slugs are ignored. A layer that is already on stays on |
+| `layer` | Shows only the listed layers. One slug or a comma list (`?layer=rfs,adsb`). The default User, Fires and Pager layers are turned off unless listed. Works with or without `lat`/`lng`. Unknown slugs are ignored, and if none are valid the map loads as normal |
 | `lat`, `lng`, `zoom` | Pans there after 800 ms (`zoom` defaults to 15). Both `lat` and `lng` are needed |
 | `icao` | Turns on Aircraft and pins that aircraft (`?icao=7c6b2d`) |
 

@@ -3811,6 +3811,7 @@
     // so the button for slug X is always #btn-X. Several can be given at once
     // (?layer=rfs,adsb,weather), and they work with or without lat/lng: with
     // a position the map also pans there, without one the view is left alone.
+    // Only the listed layers end up on; the default ones are turned off.
     //
     // Each slug goes through the same function its button calls, so a deep
     // link can't drift from what the button does (filter button, loader,
@@ -3879,7 +3880,22 @@
       const lng = parseFloat(params.get('lng'));
       const zoom = parseInt(params.get('zoom')) || 15;
 
-      for (const slug of parseLayerParam(params.get('layer'))) {
+      const slugs = parseLayerParam(params.get('layer'));
+
+      // A link names exactly what to show: the layers that are on by default
+      // (User, Fires, Pager) are switched off unless the link lists them.
+      // Done by clicking the button, so it is the same as a person turning it
+      // off. Skipped when no slug is valid, so a typo leaves the normal map.
+      if (slugs.length) {
+        document.querySelectorAll('#layer-toggles .btn-toggle.active').forEach((btn) => {
+          const slug = btn.id.replace(/^btn-/, '');
+          if (slugs.includes(slug)) return;
+          try { btn.click(); }
+          catch (e) { console.warn('[deep-link] layer off failed:', slug, e); }
+        });
+      }
+
+      for (const slug of slugs) {
         // One bad layer must not stop the rest, or the pan below.
         try { DEEP_LINK_LAYERS[slug](); }
         catch (e) { console.warn('[deep-link] layer failed:', slug, e); }
