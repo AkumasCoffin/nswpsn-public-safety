@@ -340,7 +340,9 @@
       const uid = data.session?.user?.id;
       if (!uid) { showGate('Please log in with a Media Feeder account to add fleet vehicles.'); return false; }
       try {
-        const r = await fetch(`${API_BASE}/api/check-editor/${uid}`);
+        const r = await fetch(`${API_BASE}/api/check-editor/${uid}`, {
+          headers: { Authorization: 'Bearer ' + data.session.access_token },
+        });
         const j = await r.json();
         if (!(j.is_owner || j.can_feed_media || j.can_moderate_wire)) {
           $('#comingSoon').style.display = 'block'; $('#form').style.display = 'none'; $('#gate').style.display = 'none'; return false;

@@ -1085,7 +1085,9 @@ async function openProfileModal() {
   loadProfileApiKeys(session);
   // Watermark section: only shown to Wire contributors (it stamps their posts).
   try {
-    const ce = await fetch(`${API_BASE_URL}/api/check-editor/${user.id}`).then((r) => r.json()).catch(() => ({}));
+    const ce = await fetch(`${API_BASE_URL}/api/check-editor/${user.id}`, {
+      headers: { Authorization: 'Bearer ' + session.access_token },
+    }).then((r) => r.json()).catch(() => ({}));
     const sect = document.getElementById('profile-wm-section');
     if (sect && (ce.can_feed_media || ce.is_owner)) {
       sect.style.display = 'block';
@@ -1857,6 +1859,7 @@ async function checkAuthState() {
           const timeoutId = setTimeout(() => controller.abort(), 8000); // 8 second timeout
           
           const roleCheck = await fetch(`${API_BASE_URL}/api/check-editor/${userId}`, {
+            headers: { Authorization: 'Bearer ' + session.access_token },
             signal: controller.signal
           });
           clearTimeout(timeoutId);

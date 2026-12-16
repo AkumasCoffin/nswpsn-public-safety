@@ -139,6 +139,13 @@ Take NSW RFS incidents.
    and bound to the requesting browser, which is why CORS and the token gate
    share one narrow allowlist of exact first-party origins
    (`src/services/auth/firstParty.ts`) rather than a wildcard.
+   "First-party" is read from the Origin/Referer headers, which only a
+   browser is made to tell the truth about: any script can send them and mint
+   a token too. So the token marks a request as *page-shaped*, not as
+   trusted — a route that must not be open to anyone checks for more than
+   passing the gate (the whisper path takes only the static key; role
+   answers at `/api/check-editor` and `/api/check-admin` go only to the
+   account itself or to staff, by Supabase JWT).
 6. **Draw.** `map.html` fetches `/api/rfs/incidents` and adds Leaflet markers.
    For a set of cheap GETs (`CACHEABLE_PATHS` in `src/server.ts`) a 2xx
    answer carries `Cache-Control: public, max-age=30, stale-while-revalidate=300`,

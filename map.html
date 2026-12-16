@@ -18775,7 +18775,11 @@ function initPagerHoursFromStorage() {
           const { data } = await sb.auth.getSession();
           const uid = data && data.session && data.session.user && data.session.user.id;
           if (uid) {
-            const r = await apiFetch(`${PROXY_BASE}/api/check-editor/${uid}`);
+            // A public route: no session token, the user's own JWT instead
+            // (the full role answer goes only to the account itself).
+            const r = await fetch(`${PROXY_BASE}/api/check-editor/${uid}`, {
+              headers: { Authorization: 'Bearer ' + data.session.access_token },
+            });
             if (r.ok) {
               const d = await r.json();
               _rptCanEdit = d.is_owner === true;
@@ -21531,6 +21535,6 @@ function initPagerHoursFromStorage() {
   <!-- Editor mode: dormant for the public; activates only after the
        signed-in user passes the server-side /api/check-editor role check. -->
   <script src="map-weather-module.js?v=15"></script>
-  <script src="map-editor-module.js?v=46"></script>
+  <script src="map-editor-module.js?v=47"></script>
 </body>
 </html>

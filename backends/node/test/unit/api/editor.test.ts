@@ -598,6 +598,27 @@ describe('POST /api/editor-requests/:id/reject', () => {
   });
 });
 
+describe('who may read a role answer', () => {
+  it('refuses a caller with no login (the route is outside the key gate)', async () => {
+    const app = makeApp({ authed: false });
+    expect((await app.request('/api/check-editor/user-1')).status).toBe(401);
+    expect((await app.request('/api/check-admin/user-1')).status).toBe(401);
+  });
+  it("refuses a signed-in user asking about someone else's roles", async () => {
+    vi.mocked(roles.canManageUsers).mockResolvedValue(false);
+    try {
+      const app = makeApp({ userId: 'nosy' });
+      expect((await app.request('/api/check-editor/owner-1')).status).toBe(403);
+      expect((await app.request('/api/check-admin/owner-1')).status).toBe(403);
+      // Their own answer is still theirs.
+      resultQueue = [{ rows: [] }];
+      expect((await app.request('/api/check-editor/nosy')).status).toBe(200);
+    } finally {
+      vi.mocked(roles.canManageUsers).mockResolvedValue(true);
+    }
+  });
+});
+
 describe('GET /api/check-editor/:userId', () => {
   it('returns role booleans + has_access', async () => {
     resultQueue = [{ rows: [{ role: 'map:editor' }, { role: 'feeder:pager' }] }];

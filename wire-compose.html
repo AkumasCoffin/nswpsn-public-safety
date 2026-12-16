@@ -558,7 +558,9 @@
       const uid = data.session?.user?.id;
       if (!uid) { showGate('Please log in with a Media Feeder account to post.'); return false; }
       try {
-        const r = await fetch(`${API_BASE}/api/check-editor/${uid}`);
+        const r = await fetch(`${API_BASE}/api/check-editor/${uid}`, {
+          headers: { Authorization: 'Bearer ' + data.session.access_token },
+        });
         const j = await r.json();
         // Anyone who can post to (or moderate) The Wire bypasses the
         // soft-launch banner — mirrors the server-side wireReadable() gate.

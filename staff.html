@@ -20535,7 +20535,10 @@
       renderRoleCheckboxes('edit-roles-box', 'edit-role-', 'edit-privileged-roles-section');
       const cachedRoles = (user.roles || []).map(r => r.role);
       applyRoleChecks(cachedRoles, 'edit-roles-box', 'edit-privileged-roles-section');
-      fetch(`${API_BASE_URL}/api/check-editor/${encodeURIComponent(userId)}`)
+      sb.auth.getSession()
+        .then(({ data }) => fetch(`${API_BASE_URL}/api/check-editor/${encodeURIComponent(userId)}`, {
+          headers: { Authorization: 'Bearer ' + (data?.session?.access_token || '') },
+        }))
         .then(r => r.ok ? r.json() : null)
         .then(d => {
           // Bail if the modal moved on to a different user meanwhile.

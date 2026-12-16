@@ -2691,7 +2691,9 @@
       const session = data && data.session;
       if (!session) return;
 
-      const res = await fetch(`${API_BASE_URL}/api/check-editor/${session.user.id}`);
+      const res = await fetch(`${API_BASE_URL}/api/check-editor/${session.user.id}`, {
+        headers: { Authorization: 'Bearer ' + session.access_token },
+      });
       if (!res.ok) return;
       const role = await res.json();
       if (!role.has_access) return; // pending / role-less users stay on the public map

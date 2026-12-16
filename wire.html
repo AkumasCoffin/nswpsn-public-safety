@@ -612,7 +612,9 @@
         const uid = data.session?.user?.id;
         if (!uid) return;
         ME.userId = uid;
-        const r = await fetch(`${API_BASE}/api/check-editor/${uid}`);
+        const r = await fetch(`${API_BASE}/api/check-editor/${uid}`, {
+          headers: { Authorization: 'Bearer ' + data.session.access_token },
+        });
         if (r.ok) { const j = await r.json(); ME.canFeed = !!j.can_feed_media; ME.canModerate = !!j.can_moderate_wire; ME.isOwner = !!j.is_owner; }
       } catch (e) {}
       if (ME.canFeed) {

@@ -159,7 +159,9 @@
         const { data } = await window.sb.auth.getSession();
         const uid = data && data.session && data.session.user && data.session.user.id;
         if (!uid) return;
-        const r = await fetch(`${API_BASE_URL}/api/check-editor/${uid}`);
+        const r = await fetch(`${API_BASE_URL}/api/check-editor/${uid}`, {
+          headers: { Authorization: 'Bearer ' + data.session.access_token },
+        });
         if (!r.ok) return;
         const d = await r.json();
         _agencyCanEdit = !!d.can_edit_agency_data;

@@ -569,7 +569,11 @@
     // public map on any error.
     async function roleLandingPage(userId) {
       try {
-        const r = await fetch(`${API_BASE_URL}/api/check-editor/${userId}`);
+        // The full role answer goes only to the account itself (or staff).
+        const token = (await sb.auth.getSession()).data?.session?.access_token || '';
+        const r = await fetch(`${API_BASE_URL}/api/check-editor/${userId}`, {
+          headers: { Authorization: 'Bearer ' + token },
+        });
         if (!r.ok) return 'map';
         const d = await r.json();
         if (d.has_access) return 'map';

@@ -327,7 +327,9 @@
       // roles the backend gives the whole document to). Cosmetic only: the
       // backend already decided what the document holds.
       function checkStaff(session) {
-        return fetch(API + '/api/check-editor/' + encodeURIComponent(session.user.id))
+        return fetch(API + '/api/check-editor/' + encodeURIComponent(session.user.id), {
+          headers: { Authorization: 'Bearer ' + session.access_token },
+        })
           .then(function (r) { return r.ok ? r.json() : null; })
           .then(function (d) { return !!(d && (d.is_owner || d.is_team_member)); })
           .catch(function () { return false; });

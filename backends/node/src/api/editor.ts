@@ -38,7 +38,7 @@
  * them is every email; the roles were silently not granted, and the password
  * went into the request notes and from there into a staff Discord channel.
  */
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import type { Pool } from 'pg';
 import { getPool } from '../db/pool.js';
 import { log } from '../lib/log.js';
@@ -701,8 +701,25 @@ async function isInFleet(pool: NonNullable<Awaited<ReturnType<typeof getPool>>>,
 
 // GET /api/check-editor/:userId  — public, returns role booleans only.
 // ---------------------------------------------------------------------------
+/**
+ * Who may read a user's role answer: the account itself (its own Supabase
+ * JWT), or staff who manage users. /api/check-editor is outside the key gate
+ * (the login page asks before it has anything else), and user ids are not
+ * secret (Wire author links carry them), so without this anyone could list
+ * who holds owner or staff.
+ */
+async function mayReadRoles(c: Context, userId: string): Promise<Response | null> {
+  const caller = c.get('userId');
+  if (!caller) return c.json({ error: 'authentication required' }, 401);
+  if (caller === userId) return null;
+  if (await canManageUsers(caller).catch(() => false)) return null;
+  return c.json({ error: 'forbidden' }, 403);
+}
+
 editorRouter.get('/api/check-editor/:userId', async (c) => {
   const userId = c.req.param('userId');
+  const refused = await mayReadRoles(c, userId);
+  if (refused) return refused;
   try {
     const pool = await getPool();
     if (!pool) return c.json(DB_UNAVAILABLE, 503);
@@ -761,6 +778,8 @@ editorRouter.get('/api/check-editor/:userId', async (c) => {
 // ---------------------------------------------------------------------------
 editorRouter.get('/api/check-admin/:userId', async (c) => {
   const userId = c.req.param('userId');
+  const refused = await mayReadRoles(c, userId);
+  if (refused) return refused;
   try {
     const pool = await getPool();
     if (!pool) return c.json(DB_UNAVAILABLE, 503);
