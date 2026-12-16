@@ -48,3 +48,41 @@ describe('ntfy admin calls', () => {
     expect(ntfy.newNtfyUsername()).toMatch(/^[-_.+@a-zA-Z0-9]+$/);
   });
 });
+
+/**
+ * ntfy's simple Actions format, as server/actions.go parses it: ';' ends an
+ * action, ',' ends a term, and only the first three terms of a view/http
+ * action may go without a "key=". Anything else is refused with
+ * 400 "term '…' unknown" — and the whole notification with it.
+ */
+function ntfyActionTermsOk(header: string): boolean {
+  return header.split(';').every((action) => {
+    const terms = action.split(',').map((t) => t.trim());
+    return terms.slice(3).every((t) => /^[-.\w]+\s*=/.test(t)) && terms.length >= 3;
+  });
+}
+
+describe('ntfy action URLs', () => {
+  it('percent-encodes the characters that end a term or an action', () => {
+    expect(ntfy.actionUrl('https://x.example/q?a=1,2;3')).toBe('https://x.example/q?a=1%2C2%3B3');
+  });
+  it('keeps a map pin link to one term (offers with a location used to be refused)', async () => {
+    const { mapsUrl } = await import('../../../../src/services/alerts/fleets.js');
+    const url = mapsUrl({ location_lat: -33.8688, location_lng: 151.2093, location_address: '' })!;
+    expect(url).not.toContain(',');
+    const header = [
+      `http, Accept, ${ntfy.actionUrl('https://api.example/api/fleet-jobs/respond?t=abc&a=accept')}, method=POST, clear=true`,
+      `view, Map, ${url}`,
+    ].join('; ');
+    expect(ntfyActionTermsOk(header)).toBe(true);
+    // The bug, for the record: the raw comma adds a keyless fourth term.
+    expect(ntfyActionTermsOk('view, Map, https://m.example/?query=-33.8,151.2')).toBe(false);
+  });
+  it('sends the reception button through the same encoding', async () => {
+    fetchMock.mockResolvedValue(ok);
+    await ntfy.publish('aa-t', { title: 't', body: 'b', priority: 'default', tags: [], click: 'https://s.example/r?ids=1,2' });
+    const actions = fetchMock.mock.calls[0]![1].headers.Actions as string;
+    expect(actions).toBe('view, Open reception, https://s.example/r?ids=1%2C2');
+    expect(ntfyActionTermsOk(actions)).toBe(true);
+  });
+});

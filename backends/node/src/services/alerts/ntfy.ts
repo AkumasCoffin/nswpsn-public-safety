@@ -180,13 +180,25 @@ export interface Push {
 }
 
 /** ntfy needs ASCII header values; strip to one safe line. */
-export function asciiHeader(s: string): string {
+export function asciiHeader(s: string, max = 250): string {
   return s
     .replace(/[\r\n]+/g, ' ')
     // eslint-disable-next-line no-control-regex
     .replace(/[^\x20-\x7E]/g, '')
     .trim()
-    .slice(0, 250);
+    .slice(0, max);
+}
+
+/**
+ * A URL made safe to stand as one term of an ntfy Actions header. ntfy's
+ * simple action format ends a term at every ',' and an action at every ';'
+ * (server/actions.go, parseValue), so a bare comma in a URL — a Google Maps
+ * "query=lat,lng" — became an extra keyless term, which ntfy refuses with
+ * 400 "term '…' unknown", dropping the WHOLE notification. Percent-encoding
+ * them leaves the URL meaning the same to every browser.
+ */
+export function actionUrl(u: string): string {
+  return u.replace(/,/g, '%2C').replace(/;/g, '%3B');
 }
 
 /**
@@ -210,7 +222,7 @@ export async function publish(topic: string, n: Push, actions?: string): Promise
   // Opening the reception is an explicit action button, which also works on
   // mobile where markdown links in the body don't.
   if (actions) headers['Actions'] = actions;
-  else if (n.click) headers['Actions'] = `view, Open reception, ${asciiHeader(n.click)}`;
+  else if (n.click) headers['Actions'] = `view, Open reception, ${actionUrl(asciiHeader(n.click, 1000))}`;
   try {
     const res = await fetch(`${base()}/${topic}`, { method: 'POST', headers, body: n.body });
     if (!res.ok) {

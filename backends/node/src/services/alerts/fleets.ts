@@ -23,7 +23,7 @@ import { z } from 'zod';
 import { config } from '../../config.js';
 import { getPool } from '../../db/pool.js';
 import { log } from '../../lib/log.js';
-import { asciiHeader, grantTopic, newJobsTopicName, publish, revokeTopic, type Push } from './ntfy.js';
+import { actionUrl, asciiHeader, grantTopic, newJobsTopicName, publish, revokeTopic, type Push } from './ntfy.js';
 import { invalidateAlertConfig } from './store.js';
 
 /** off = Off duty, on = Available (the only state offered jobs), at_job = At job (auto on accept), busy = Busy (by hand). */
@@ -776,17 +776,18 @@ function jobBody(j: Pick<JobRow, 'preset_name' | 'talkgroup' | 'talkgroup_name' 
 }
 
 function jobUrl(jobId: number): string {
-  return `${siteBase()}/fleet-account?job=${jobId}`;
+  return actionUrl(`${siteBase()}/fleet-account?job=${jobId}`);
 }
 
 function respondUrl(token: string, action: 'accept' | 'decline'): string {
-  return `${apiBase()}/api/fleet-jobs/respond?t=${encodeURIComponent(token)}&a=${action}`;
+  return actionUrl(`${apiBase()}/api/fleet-jobs/respond?t=${encodeURIComponent(token)}&a=${action}`);
 }
 
 /** A maps link for the job's pin (or address alone); opens the maps app on a phone. */
 export function mapsUrl(j: Pick<JobRow, 'location_lat' | 'location_lng' | 'location_address'>): string | null {
   if (j.location_lat != null && j.location_lng != null) {
-    return `https://www.google.com/maps/search/?api=1&query=${j.location_lat.toFixed(6)},${j.location_lng.toFixed(6)}`;
+    // %2C, not ',': this URL goes into an ntfy Actions header (see actionUrl).
+    return `https://www.google.com/maps/search/?api=1&query=${j.location_lat.toFixed(6)}%2C${j.location_lng.toFixed(6)}`;
   }
   if (j.location_address) return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(j.location_address)}`;
   return null;
@@ -832,8 +833,11 @@ async function pushToDrivers(topics: Topic[], j: JobRow, title: string, body: st
 }
 
 async function publishWithActions(topic: string, push: Push, actions: string[]): Promise<boolean> {
-  // asciiHeader caps each action at 250 chars; a respond URL is ~120.
-  return publish(topic, { ...push, click: null }, actions.length ? actions.map((a) => asciiHeader(a)).join('; ') : undefined);
+  // Every URL in `actions` went through actionUrl, so any ',' or ';' left is
+  // the format's own. Up to 1000 chars an action: a maps link for a long
+  // encoded address runs past the 250 a Title gets, and a cut URL is a broken
+  // button.
+  return publish(topic, { ...push, click: null }, actions.length ? actions.map((a) => asciiHeader(a, 1000)).join('; ') : undefined);
 }
 
 async function notify(topics: Topic[], title: string, body: string, jobId: number | null, priority: Push['priority'] = 'default'): Promise<void> {
