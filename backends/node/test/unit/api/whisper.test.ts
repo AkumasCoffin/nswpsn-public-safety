@@ -115,7 +115,9 @@ async function setup(backends = `pc=${PC},vm=${VM}`, gated = false) {
     app.use('*', requireApiKey);
   } else {
     app.use('*', async (c, next) => {
+      // rdio's transcripts plugin authenticates with the site key.
       c.set('userId', 'u1');
+      c.set('authClass', 'static');
       await next();
     });
   }
@@ -232,6 +234,45 @@ describe('POST /api/whisper/v1/audio/transcriptions', () => {
     });
     expect(res.status).toBe(413);
     expect(pc.hits).toBe(0);
+  });
+
+  it('refuses an oversize body that never said how big it was', async () => {
+    const { app, svc } = await setup();
+    await probeOnce(svc);
+    const chunk = new Uint8Array(1024 * 1024);
+    let sent = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(ctl) {
+        if (sent++ >= 30) ctl.close();
+        else ctl.enqueue(chunk);
+      },
+    });
+    const res = await app.request('/api/whisper/v1/audio/transcriptions', {
+      method: 'POST',
+      body: stream,
+      headers: { 'Content-Type': 'multipart/form-data' },
+      // @ts-expect-error undici needs this for a streamed request body
+      duplex: 'half',
+    });
+    expect(res.status).toBe(413);
+    expect(pc.hits).toBe(0);
+    expect(sent).toBeLessThan(30);
+  });
+
+  it('is for the site key only: a session token or a signed-in user cannot transcribe', async () => {
+    const { whisperRouter } = await import('../../../src/api/whisper.js');
+    for (const authClass of ['static', 'browser', 'jwt', 'apikey'] as const) {
+      const app = new Hono();
+      app.use('*', async (c, next) => {
+        c.set('authClass', authClass);
+        await next();
+      });
+      app.route('/', whisperRouter);
+      const res = await app.request('/api/whisper/v1/models');
+      expect(res.status, authClass).toBe(authClass === 'static' ? 200 : 403);
+      const tx = await app.request('/api/whisper/v1/audio/transcriptions', post());
+      if (authClass !== 'static') expect(tx.status, authClass).toBe(403);
+    }
   });
 });
 
@@ -525,6 +566,7 @@ async function setupWithDb(backends = `pc=${PC},vm=${VM}`) {
   const app = new Hono();
   app.use('*', async (c, next) => {
     c.set('userId', 'u1');
+    c.set('authClass', 'static');
     await next();
   });
   app.route('/', whisperRouter);

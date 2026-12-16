@@ -35,6 +35,7 @@ import { createHash } from 'node:crypto';
 import type { BodyData } from 'hono/utils/body';
 import { config } from '../config.js';
 import { log } from '../lib/log.js';
+import { secretEquals } from '../lib/safeEqual.js';
 import { describeRelayError } from '../lib/relayError.js';
 import { getPool } from '../db/pool.js';
 import { recordScannerCall } from '../services/nodeEvents.js';
@@ -176,7 +177,7 @@ scannerIngestRouter.post('/api/scanner-ingest/api/call-upload', async (c) => {
 
   // rdio sends the key as a form field; there is no header to read.
   const key = formFirstString(form, 'key');
-  if (!key || key !== expected) {
+  if (!key || !secretEquals(key, expected)) {
     log.warn('scanner ingest: rejected upload with bad key');
     return c.json({ error: 'unauthorised' }, 401);
   }
@@ -396,7 +397,7 @@ scannerIngestRouter.post('/api/scanner-ingest/api/call-transcript', async (c) =>
     return c.json({ error: 'invalid json' }, 400);
   }
 
-  if (typeof body['key'] !== 'string' || body['key'] !== expected) {
+  if (typeof body['key'] !== 'string' || !secretEquals(body['key'], expected)) {
     log.warn('scanner ingest: rejected transcript push with bad key');
     return c.json({ error: 'unauthorised' }, 401);
   }

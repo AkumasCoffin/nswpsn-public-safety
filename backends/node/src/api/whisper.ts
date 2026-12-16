@@ -29,7 +29,7 @@
  * answers 200 with configured:false so the panel hides its card rather than
  * showing a failure for a feature that was never turned on.
  */
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { config } from '../config.js';
 import { log } from '../lib/log.js';
 import { requireRole, canViewNodeData } from '../services/auth/roles.js';
@@ -40,6 +40,7 @@ import {
   whisperStatus,
 } from '../services/whisperRouter.js';
 import { getPool } from '../db/pool.js';
+import { readBodyCapped, secretEquals } from '../lib/safeEqual.js';
 
 export const whisperRouter = new Hono();
 
@@ -52,20 +53,34 @@ export const whisperRouter = new Hono();
 const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 
 function adminAuthorised(c: { req: { header: (n: string) => string | undefined } }): boolean {
-  const expected = config.WHISPER_ADMIN_TOKEN;
-  return Boolean(expected) && c.req.header('x-whisper-token') === expected;
+  return secretEquals(c.req.header('x-whisper-token'), config.WHISPER_ADMIN_TOKEN);
 }
 
 // ---------------------------------------------------------------------------
 // The transcription path — rdio's side.
 // ---------------------------------------------------------------------------
 
+/**
+ * Only the site key may spend GPU time. requireApiKey lets four credential
+ * classes through, and two of them are open to anyone: a browser session token
+ * is minted for any client that sends our Origin header, and any signed-in
+ * account carries a JWT. This route is on the public API host, so without this
+ * check it was a free transcription service. rdio's transcripts plugin sends
+ * NSWPSN_API_KEY (backends/env.sample), which is the 'static' class.
+ */
+function isRdioCaller(c: Context): boolean {
+  return c.get('authClass') === 'static';
+}
+function notRdio(c: Context): Response {
+  return c.json({ error: 'forbidden', message: 'This route is for the radio scanner only' }, 403);
+}
+
 whisperRouter.post('/api/whisper/v1/audio/transcriptions', async (c) => {
   // No backends = the feature is off. 404 rather than 403, so an
   // unconfigured deployment gives nothing away about the endpoint existing —
-  // the same posture as scanner-ingest. The CALLER has already been checked by
-  // requireApiKey; there is no second key here.
+  // the same posture as scanner-ingest.
   if (!whisperConfigured()) return c.notFound();
+  if (!isRdioCaller(c)) return notRdio(c);
 
   // Checked BEFORE the body is read, so an oversize push costs nothing.
   const len = Number(c.req.header('content-length') ?? '');
@@ -73,7 +88,8 @@ whisperRouter.post('/api/whisper/v1/audio/transcriptions', async (c) => {
     return c.json({ error: 'body too large' }, 413);
   }
 
-  const body = await c.req.arrayBuffer();
+  const body = await readBodyCapped(c.req.raw, MAX_AUDIO_BYTES);
+  if (body === null) return c.json({ error: 'body too large' }, 413);
   const result = await whisperForward(body, c.req.header('content-type') ?? null);
 
   if (result.backend === null) {
@@ -98,6 +114,7 @@ whisperRouter.post('/api/whisper/v1/audio/transcriptions', async (c) => {
  */
 whisperRouter.get('/api/whisper/v1/models', (c) => {
   if (!whisperConfigured()) return c.notFound();
+  if (!isRdioCaller(c)) return notRdio(c);
   return c.json({ data: [{ id: 'whisper-router', object: 'model' }] });
 });
 

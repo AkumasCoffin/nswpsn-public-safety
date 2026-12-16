@@ -95,7 +95,13 @@ turned on.
   login, but it does have an API key field for its whisper provider, so
   `NSWPSN_API_KEY` goes in there and no new secret has to exist. This route is
   deliberately **not** in the public-endpoint list — it is the one that spends GPU
-  time.
+  time. Passing the gate is not enough on its own: `/api/whisper/v1/*` accepts
+  **only** the static `NSWPSN_API_KEY` (`authClass` `static`). A browser session
+  token, a signed-in user's JWT or a named API key gets 403, because the first
+  two are open to anyone (a session token is minted for any client that sends
+  the site's Origin header) and the route is on the public API host. The audio
+  body is cut off at 25 MB while it streams in, with or without a
+  `Content-Length`.
 - **`/status` and `/drain` are public to that gate**, because the PC's watcher is
   a headless script with no session and no reason to hold the site key. They
   verify their own credential instead: the panel authenticates as a user with a
