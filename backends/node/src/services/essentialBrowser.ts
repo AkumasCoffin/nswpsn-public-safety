@@ -181,11 +181,15 @@ class EssentialBrowser {
       this.displaySource = 'env';
       return env;
     }
-    if (this.xvfb && this.xvfb.exitCode === null && this.display) return this.display;
-
     const num = config.ESSENTIAL_XVFB_DISPLAY.replace(/^:/, '');
+    const want = `:${num}`;
     const socket = `/tmp/.X11-unix/X${num}`;
-    const child = spawn('Xvfb', [config.ESSENTIAL_XVFB_DISPLAY, '-screen', '0', '1366x900x24', '-nolisten', 'tcp'], {
+    // Ours and still running, or one we found already there and still is.
+    if (this.display === want && this.displaySource === 'xvfb') {
+      if (this.xvfb ? this.xvfb.exitCode === null : existsSync(socket)) return want;
+    }
+
+    const child = spawn('Xvfb', [want, '-screen', '0', '1366x900x24', '-nolisten', 'tcp'], {
       stdio: 'ignore',
     });
     const started = await new Promise<'running' | 'exited' | Error>((resolve) => {
@@ -201,8 +205,8 @@ class EssentialBrowser {
     if (started === 'exited') {
       // Usually "server already active": an Xvfb left from an earlier run
       // still owns the display. Use it.
-      if (!existsSync(socket)) throw new Error(`essential: Xvfb exited at once on ${config.ESSENTIAL_XVFB_DISPLAY}`);
-      log.info({ display: config.ESSENTIAL_XVFB_DISPLAY }, 'essential: reusing the Xvfb already on this display');
+      if (!existsSync(socket)) throw new Error(`essential: Xvfb exited at once on ${want}`);
+      log.info({ display: want }, 'essential: reusing the Xvfb already on this display');
     } else {
       this.xvfb = child;
       child.unref();
@@ -210,11 +214,11 @@ class EssentialBrowser {
         if (this.xvfb === child) this.xvfb = null;
         if (!this.shuttingDown) log.warn({ code }, 'essential: Xvfb exited');
       });
-      log.info({ display: config.ESSENTIAL_XVFB_DISPLAY }, 'essential: started Xvfb for the browser');
+      log.info({ display: want }, 'essential: started Xvfb for the browser');
     }
-    this.display = config.ESSENTIAL_XVFB_DISPLAY;
+    this.display = want;
     this.displaySource = 'xvfb';
-    return config.ESSENTIAL_XVFB_DISPLAY;
+    return want;
   }
 
   private async ensureContext(): Promise<PwContext> {
@@ -252,6 +256,18 @@ class EssentialBrowser {
     return this.context;
   }
 
+  /**
+   * An in-page GET that never throws: if the page navigates away (or dies)
+   * mid-call, that read fails and the current feed already in hand is kept.
+   */
+  private async evaluateSafely(p: PwPage, path: string): Promise<InPageResult> {
+    try {
+      return await p.evaluate<InPageResult>(inPageGet(path));
+    } catch (err) {
+      return { status: 0, mitigated: null, body: '', error: (err as Error).message.split('\n')[0] };
+    }
+  }
+
   private async loadOnce(opts: { localities: boolean }): Promise<EssentialPageLoad> {
     if (this.isDisabled()) throw new Error('essential: browser disabled (ESSENTIAL_BROWSER_DISABLED=true)');
     if (this.shuttingDown) throw new Error('essential: shutting down');
@@ -268,13 +284,15 @@ class EssentialBrowser {
 
       p.on('response', (r) => {
         let url: URL;
+        let isPage = false;
         try {
           url = new URL(r.url());
+          if (!url.hostname.endsWith('essentialenergy.com.au')) return;
+          // frame() throws for a service worker's responses; those are never the page.
+          isPage = r.request().isNavigationRequest() && r.frame() === p.mainFrame();
         } catch {
           return;
         }
-        if (!url.hostname.endsWith('essentialenergy.com.au')) return;
-        const isPage = r.request().isNavigationRequest() && r.frame() === p.mainFrame();
         const why = challengeFrom(r.status(), r.headers(), isPage);
         if (why) {
           challenged ??= `${why} ${url.pathname}`;
@@ -320,14 +338,14 @@ class EssentialBrowser {
 
       // The map's Planned view reads this; ask for it the way the page would.
       const bucket = Math.floor(Date.now() / 120_000);
-      const fut = await p.evaluate<InPageResult>(inPageGet(`/api/outagedata/future?v=${bucket}`));
+      const fut = await this.evaluateSafely(p, `/api/outagedata/future?v=${bucket}`);
       if (fut.mitigated) throw new EssentialChallengeError(`${fut.status} cf-mitigated=${fut.mitigated} /api/outagedata/future`);
       const futureOk = fut.status === 200 && fut.body.trimStart().startsWith('[');
       const futureError = futureOk ? null : fut.error ?? `future feed HTTP ${fut.status}`;
 
       let localities: string | null = null;
       if (opts.localities) {
-        const loc = await p.evaluate<InPageResult>(inPageGet('/Assets/kmz/cache/locations-api.txt'));
+        const loc = await this.evaluateSafely(p, '/Assets/kmz/cache/locations-api.txt');
         if (loc.status === 200 && loc.body.includes('|')) localities = loc.body;
         else log.warn({ status: loc.status, err: loc.error }, 'essential: locality list read failed');
       }

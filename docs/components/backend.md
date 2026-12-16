@@ -323,7 +323,8 @@ report on day eight. The map asks for `?hours=168` explicitly.
   registry sources; `/api/essential/outages/raw` answers the last load and
   never loads the page. A Cloudflare challenge (a `cf-mitigated` header, a
   403 on the page, or a challenge title) is not retried: the next load waits
-  15, 30, 60, then 120 minutes, and both sources fail their polls meanwhile.
+  at least 15, 30, 60, then 120 minutes (the poller's own failure backoff can
+  stretch these), and both sources fail their polls meanwhile.
   The browser and context are kept between loads (so the clearance cookie
   carries over) and replaced every 6 hours or after any failure. State is
   `checks.essential_browser` in `/api/status` and the Essential Browser card

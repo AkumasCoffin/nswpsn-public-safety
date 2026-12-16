@@ -26,8 +26,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   page in a plain headed Chromium, once every 5 minutes, and taking the JSON
   the page uses (`services/essentialBrowser.ts`). Cloudflare refuses plain
   requests from the web host and challenges headless browsers. No stealth
-  plugin and no proxies. When Cloudflare challenges, the next load waits 15,
-  30, 60, then 120 minutes. With `DISPLAY` unset the backend starts its own
+  plugin and no proxies. When Cloudflare challenges, the next load waits at
+  least 15, 30, 60, then 120 minutes. With `DISPLAY` unset the backend starts its own
   Xvfb, so the host needs the `xvfb` package. State shows as
   `checks.essential_browser` in `/api/status` and on the staff dev status.
   Kill switch `ESSENTIAL_BROWSER_DISABLED`.

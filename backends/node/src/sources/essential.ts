@@ -28,8 +28,8 @@
  * feeds are read through one load of Essential's public outage page in a
  * headed browser (services/essentialBrowser.ts). One load serves both
  * sources: the first poll in a cycle loads the page, the other reuses it.
- * When Cloudflare challenges, nothing retries: the next load waits 15 min,
- * then 30, 60, and 2 h at most, and both sources fail their polls meanwhile
+ * When Cloudflare challenges, nothing retries: the next load waits at least
+ * 15 min, then 30, 60, and 2 h (the poller's failure backoff can add more), and both sources fail their polls meanwhile
  * so the status page shows them as down.
  *
  * register() binds two LiveStore keys:
