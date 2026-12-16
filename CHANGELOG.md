@@ -69,7 +69,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   lastmod from git; it now lists `/feeds`, `/wire` and `/join`. Bare `/agency`
   lists every agency instead of "Agency not found", and agency pages set their
   own canonical (no static `/agency` one). Account, staff and dashboard pages
-  carry `noindex`, and `robots.txt` no longer disallows pages (it hid their
+  carry `noindex` (as does `/feeder`, which is for accounts with a `feeder:*`
+  role and has no link-preview tags), and `robots.txt` no longer disallows pages (it hid their
   `noindex` from crawlers). `/fleet-accounts` has canonical and OG tags.
 
 ### Changed (fleet jobs channel)

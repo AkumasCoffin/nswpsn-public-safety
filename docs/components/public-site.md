@@ -126,8 +126,8 @@ here. The Discord bot builds these links in `build_map_url`
   Twitter tags. `agency.html` has no static canonical: its script adds one for
   the `?slug=` it shows (or `/agency` for the index), and adds `noindex` for an
   unknown slug. Bare `/agency` lists every agency by category.
-- **Private pages** (dashboard, staff, account and token pages, editors,
-  compose pages, alerts, profile, API reference, contact, QR) carry
+- **Private pages** (dashboard, staff, feeder, account and token pages,
+  editors, compose pages, alerts, profile, API reference, contact, QR) carry
   `<meta name="robots" content="noindex">` and stay out of the sitemap.
 - **`robots.txt` does not disallow pages.** A crawler blocked there never reads
   the page's `noindex`, so a linked private URL could still be indexed. It only
