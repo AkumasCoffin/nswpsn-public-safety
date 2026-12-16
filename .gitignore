@@ -125,5 +125,3 @@ external-data/boundaries/source/
 # Written by the V8 OOM hook in backends/ecosystem.config.js (~2 GB each).
 *.heapsnapshot
 
-# Proxy lists for sources the web host is blocked from (ESSENTIAL_PROXY_FILE).
-backends/data/*proxies*.txt

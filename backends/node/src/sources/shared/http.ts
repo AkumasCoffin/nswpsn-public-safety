@@ -11,7 +11,7 @@
  * a fetcher returning a thrown error trips the source's failure counter
  * and the poller schedules the next attempt with backoff.
  */
-import { fetch, type Dispatcher, type RequestInit } from 'undici';
+import { fetch, type RequestInit } from 'undici';
 
 const DEFAULT_UA =
   'Mozilla/5.0 (compatible; NswPsnBackend/2.4-node; +https://forcequit.xyz)';
@@ -120,8 +120,6 @@ export interface FetchOptions {
   body?: string;
   /** Treat non-2xx as success (return raw response anyway). Default false. */
   allow_non_2xx?: boolean;
-  /** Route this request through a specific dispatcher (a proxy, say). */
-  dispatcher?: Dispatcher;
 }
 
 async function doFetch(
@@ -144,7 +142,6 @@ async function doFetch(
       signal: ac.signal,
     };
     if (opts.body !== undefined) init.body = opts.body;
-    if (opts.dispatcher) init.dispatcher = opts.dispatcher;
     const res = await fetch(url, init);
     const body = await res.text();
     if (!res.ok && !opts.allow_non_2xx) {
