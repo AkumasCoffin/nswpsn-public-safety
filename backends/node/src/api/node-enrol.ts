@@ -44,8 +44,20 @@ const ATTEMPT_WINDOW_MS = 60 * 60 * 1000;
 const MAX_ATTEMPTS = 20;
 const attempts = new Map<string, { count: number; resetAt: number }>();
 
+/** Unauthenticated route: drop finished windows so the map stays small. */
+const MAX_ATTEMPT_KEYS = 10_000;
+function sweepAttempts(now: number): void {
+  if (attempts.size < 1000) return;
+  for (const [k, v] of attempts) if (now > v.resetAt) attempts.delete(k);
+  for (const k of attempts.keys()) {
+    if (attempts.size < MAX_ATTEMPT_KEYS) break;
+    attempts.delete(k);
+  }
+}
+
 function attemptOk(ip: string): boolean {
   const now = Date.now();
+  sweepAttempts(now);
   const cur = attempts.get(ip);
   if (!cur || now > cur.resetAt) {
     attempts.set(ip, { count: 1, resetAt: now + ATTEMPT_WINDOW_MS });

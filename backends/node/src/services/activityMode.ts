@@ -42,6 +42,17 @@ const STALE_AFTER_MS = 120_000;
 const DEFAULT_SWEEP_INTERVAL_MS = 30_000;
 
 const _sessions = new Map<string, PageSession>();
+
+/**
+ * /api/heartbeat is public (no key), so what it stores is bounded: a page id
+ * is what the site's pages actually send ("session-<uuid>", "logs_<id>"), at
+ * most 80 characters, and the map holds at most MAX_SESSIONS open pages. Past
+ * that a NEW id is not recorded (known ones still refresh) — without the cap
+ * one client could fill memory with made-up ids and pin collection in active
+ * mode, since every open page counts as a viewer.
+ */
+const PAGE_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
+export const MAX_SESSIONS = 5000;
 let _sweepTimer: NodeJS.Timeout | null = null;
 
 /** Internal: prune stale sessions. Returns count removed. */
@@ -75,25 +86,25 @@ export function recordHeartbeat(
 } {
   const now = Date.now();
 
-  if (pageId) {
+  // Always prune before counting so the values we report are accurate
+  // even between sweeper ticks (and so the cap below counts live pages).
+  pruneStale(now);
+
+  if (pageId && PAGE_ID_RE.test(pageId)) {
     if (action === 'close') {
       _sessions.delete(pageId);
-    } else {
+    } else if (_sessions.has(pageId) || _sessions.size < MAX_SESSIONS) {
       const existing = _sessions.get(pageId);
       const session: PageSession = {
         lastSeen: now,
         openedAt: existing?.openedAt ?? now,
-        pageType: opts.pageType ?? existing?.pageType ?? 'unknown',
+        pageType: (opts.pageType ?? existing?.pageType ?? 'unknown').slice(0, 32),
         isDataPage: opts.isDataPage ?? existing?.isDataPage ?? false,
-        ip: opts.ip ?? existing?.ip ?? '',
+        ip: (opts.ip ?? existing?.ip ?? '').slice(0, 64),
       };
       _sessions.set(pageId, session);
     }
   }
-
-  // Always prune before counting so the values we report are accurate
-  // even between sweeper ticks.
-  pruneStale(now);
 
   let total = 0;
   let dataPages = 0;

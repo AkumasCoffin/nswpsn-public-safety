@@ -77,8 +77,29 @@ const staffGate = requireRole(canManageUsers);
 // Small in-memory throttle for the routes that touch ntfy.
 // ---------------------------------------------------------------------------
 const throttles = new Map<string, number[]>();
+/**
+ * Keys include per-IP ones from the PUBLIC /api/fleet-jobs/respond, so the map
+ * is swept: keys idle past the longest window any caller uses (1 hour) go,
+ * at most once a minute, and it never holds more than MAX_THROTTLE_KEYS
+ * (oldest-inserted dropped first).
+ */
+const THROTTLE_IDLE_MS = 60 * 60_000;
+const MAX_THROTTLE_KEYS = 20_000;
+let lastThrottleSweep = 0;
+function sweepThrottles(now: number): void {
+  if (now - lastThrottleSweep < 60_000 && throttles.size < MAX_THROTTLE_KEYS) return;
+  lastThrottleSweep = now;
+  for (const [k, list] of throttles) {
+    if (list.length === 0 || now - list[list.length - 1]! > THROTTLE_IDLE_MS) throttles.delete(k);
+  }
+  for (const k of throttles.keys()) {
+    if (throttles.size < MAX_THROTTLE_KEYS) break;
+    throttles.delete(k);
+  }
+}
 /** True if `key` has had fewer than `max` hits in the last `windowMs`; records this one. */
 export function allowHit(key: string, max: number, windowMs: number, now = Date.now()): boolean {
+  sweepThrottles(now);
   const list = (throttles.get(key) ?? []).filter((t) => now - t < windowMs);
   if (list.length >= max) {
     throttles.set(key, list);
@@ -88,8 +109,12 @@ export function allowHit(key: string, max: number, windowMs: number, now = Date.
   throttles.set(key, list);
   return true;
 }
+export function _alertThrottleKeys(): number {
+  return throttles.size;
+}
 export function _resetAlertThrottles(): void {
   throttles.clear();
+  lastThrottleSweep = 0;
 }
 
 // Single words too common on air to be a useful alert on their own.

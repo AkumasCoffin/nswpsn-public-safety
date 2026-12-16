@@ -13,6 +13,7 @@ import {
   dataViewerCount,
   listSessions,
   _resetForTests,
+  MAX_SESSIONS,
 } from '../../../src/services/activityMode.js';
 
 describe('activityMode', () => {
@@ -70,5 +71,24 @@ describe('activityMode', () => {
     recordHeartbeat('p', 'open', { isDataPage: true, pageType: 'live' });
     const r = recordHeartbeat('p', 'ping', {});
     expect(r.dataViewers).toBe(1);
+  });
+
+  it('ignores page ids the site never sends (public route, bounded memory)', () => {
+    recordHeartbeat('x'.repeat(81), 'open');
+    recordHeartbeat('<script>', 'open');
+    recordHeartbeat('session-0b6f3c7e-8a8d-4f7e-9d0a-1c2b3d4e5f60', 'open', { pageType: 'p'.repeat(500) });
+    expect(activeViewerCount()).toBe(1);
+    expect(listSessions()[0]!.session.pageType.length).toBe(32);
+  });
+
+  it('stops taking NEW pages at the cap, but keeps refreshing known ones', () => {
+    for (let i = 0; i < MAX_SESSIONS + 50; i++) recordHeartbeat(`p${i}`, 'open');
+    expect(activeViewerCount()).toBe(MAX_SESSIONS);
+    recordHeartbeat('p1', 'ping');
+    recordHeartbeat('brand-new', 'open');
+    expect(listSessions().some((s) => s.id === 'brand-new')).toBe(false);
+    recordHeartbeat('p1', 'close');
+    recordHeartbeat('brand-new', 'open');
+    expect(listSessions().some((s) => s.id === 'brand-new')).toBe(true);
   });
 });

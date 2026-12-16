@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { allowHit, cleanKeywords, _resetAlertThrottles } from '../../../src/api/alerts.js';
+import { allowHit, cleanKeywords, _resetAlertThrottles, _alertThrottleKeys } from '../../../src/api/alerts.js';
 
 describe('cleanKeywords', () => {
   it('trims, de-duplicates by normalised form and keeps the first spelling', () => {
@@ -40,5 +40,11 @@ describe('allowHit', () => {
     expect(allowHit('k', 2, 1000, 10)).toBe(true);
     expect(allowHit('k', 2, 1000, 20)).toBe(false);
     expect(allowHit('k', 2, 1000, 1500)).toBe(true);
+  });
+  it('forgets keys idle for over an hour (per-IP keys come from a public route)', () => {
+    for (let i = 0; i < 100; i++) allowHit(`fleet-respond:10.0.0.${i}`, 60, 60_000, 1_000);
+    expect(_alertThrottleKeys()).toBe(100);
+    allowHit('later', 1, 60_000, 1_000 + 61 * 60_000);
+    expect(_alertThrottleKeys()).toBe(1);
   });
 });
