@@ -48,7 +48,42 @@ async function appliedSet(): Promise<Set<string>> {
   return new Set(res.rows.map((r) => r.filename));
 }
 
+/**
+ * How the last migration run ended, for /api/health. The server keeps
+ * serving after a failure (a pm2 restart would only loop on the same SQL),
+ * so this is what makes a half-migrated database visible from outside:
+ * health answers 503 "degraded" and names the file. The error text itself
+ * stays in the log — it can carry schema details the public need not see.
+ */
+export type MigrationState =
+  | { ok: true }
+  | { ok: false; failed: string | null; at: string };
+let state: MigrationState = { ok: true };
+export function migrationState(): MigrationState {
+  return state;
+}
+export function _setMigrationStateForTests(s: MigrationState): void {
+  state = s;
+}
+
 export async function runMigrations(): Promise<{
+  applied: string[];
+  skipped: string[];
+}> {
+  let current: string | null = null;
+  try {
+    const r = await runMigrationsInner((f) => {
+      current = f;
+    });
+    state = { ok: true };
+    return r;
+  } catch (err) {
+    state = { ok: false, failed: current, at: new Date().toISOString() };
+    throw err;
+  }
+}
+
+async function runMigrationsInner(onFile: (f: string) => void): Promise<{
   applied: string[];
   skipped: string[];
 }> {
@@ -78,6 +113,7 @@ export async function runMigrations(): Promise<{
       skipped.push(f);
       continue;
     }
+    onFile(f);
     const sql = await readFile(join(MIGRATIONS_DIR, f), 'utf8');
     const noTx = /^\s*--\s*noTransaction/m.test(sql.split('\n')[0] ?? '');
 

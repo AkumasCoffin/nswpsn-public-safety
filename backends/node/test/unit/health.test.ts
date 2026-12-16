@@ -58,3 +58,23 @@ describe('W1 endpoints', () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe('health after a failed migration', () => {
+  it('answers 503 degraded and names the file, until a clean run', async () => {
+    const { _setMigrationStateForTests } = await import('../../src/db/migrate.js');
+    const app = createApp();
+    _setMigrationStateForTests({ ok: false, failed: '155_example.sql', at: '2026-12-16T00:00:00Z' });
+    try {
+      const res = await app.request('/api/health');
+      expect(res.status).toBe(503);
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(body['status']).toBe('degraded');
+      expect(body['migrations']).toEqual({ ok: false, failed: '155_example.sql' });
+    } finally {
+      _setMigrationStateForTests({ ok: true });
+    }
+    const res = await app.request('/api/health');
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as Record<string, unknown>)['migrations']).toEqual({ ok: true, failed: null });
+  });
+});

@@ -68,8 +68,9 @@ purpose: the description must not depend on whose machine generated it.
 `preflight()` in `src/index.ts` runs before the port is bound:
 
 1. Hydrate LiveStore from `STATE_DIR/*.json`.
-2. Run migrations. A failure is logged but boot continues so `/api/health` stays
-   observable.
+2. Run migrations. A failure is logged at `fatal` and boot continues, but
+   `/api/health` answers **503** `degraded` with `migrations.failed` naming the
+   file, so a monitor sees it.
 3. Register every source (`src/sources/registerAll.ts`,
    `src/sources/registerPower.ts`). Nothing fetches yet.
 4. Start the persist loop, ensure this month's and next month's archive

@@ -87,7 +87,11 @@
         "properties": {
           "status": {
             "type": "string",
-            "const": "ok"
+            "enum": [
+              "ok",
+              "degraded"
+            ],
+            "description": "degraded (with HTTP 503) when the last database migration failed"
           },
           "mode": {
             "type": "string",
@@ -108,13 +112,35 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
             "description": "Pages open on the site right now"
+          },
+          "migrations": {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean"
+              },
+              "failed": {
+                "description": "The migration file that failed, when one did",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "ok",
+              "failed"
+            ],
+            "additionalProperties": false,
+            "description": "Whether the database schema is fully migrated"
           }
         },
         "required": [
           "status",
           "mode",
           "cache_keys",
-          "active_viewers"
+          "active_viewers",
+          "migrations"
         ],
         "additionalProperties": false
       },
@@ -6469,6 +6495,25 @@
         "responses": {
           "200": {
             "description": "The API is up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Health"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The API is up but DEGRADED: the last database migration failed (same body, status \"degraded\")",
             "content": {
               "application/json": {
                 "schema": {

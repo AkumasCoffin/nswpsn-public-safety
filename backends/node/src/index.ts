@@ -127,7 +127,9 @@ async function preflight(): Promise<void> {
     // Migration failure is more serious — log but still start the
     // server so /api/health stays observable. Subsequent boot will
     // retry; persistent failure shows up loudly in logs.
-    log.error({ err }, 'migration failed');
+    // /api/health now answers 503 "degraded" naming the file (db/migrate.ts
+    // migrationState), so a monitor sees it rather than only this log line.
+    log.fatal({ err }, 'migration failed — serving DEGRADED; /api/health reports 503 until a clean boot');
   }
 
   // Register every source with the source registry. The poller walks

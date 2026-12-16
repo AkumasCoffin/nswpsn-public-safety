@@ -63,8 +63,10 @@ port is bound, in this order:
 
 1. `liveStore.hydrateFromDisk()` — repopulate the live cache from
    `STATE_DIR/<source>.json` so a restart does not serve empty data.
-2. `runMigrations()` — `src/db/migrate.ts`, idempotent. A failure is logged but
-   startup continues, so `/api/health` stays observable.
+2. `runMigrations()` — `src/db/migrate.ts`, idempotent. A failure is logged at
+   `fatal` and startup continues, but `/api/health` then answers **503** with
+   `status: "degraded"` and `migrations.failed` naming the file, until a boot
+   whose migrations all apply.
 3. `registerAllSources()` + `registerAllPowerSources()` — every upstream
    declares itself in the registry. Nothing fetches yet.
 4. `liveStore.startPersistLoop()`, `ensureArchivePartitions()`,
