@@ -72,6 +72,18 @@ export interface StatusData {
   /** The gain the agent's autogain loop has settled on (dB), when gain is set
    *  to "auto". Absent on fixed gain. */
   adsbGainNow?: number;
+  // Poll nodes (kind 'poll'): counters since the agent started. The server
+  // dispatches each poll; these only describe how the node answered.
+  /** Polls fetched and returned (any HTTP status). */
+  pollsOk?: number;
+  /** Polls that failed in transport (timeout, DNS, TLS, body too big). */
+  pollsFailed?: number;
+  /** Polls the agent refused on its own checks (host, scheme, too soon). */
+  pollsRefused?: number;
+  /** Whether the poller is switched on (capture and feed both on). */
+  pollEnabled?: boolean;
+  /** The last transport error text, if any. */
+  pollLastError?: string;
 }
 
 export interface EventData {

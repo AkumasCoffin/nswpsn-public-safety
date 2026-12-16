@@ -582,6 +582,12 @@ to be mid-transmission at the instant of a poll.
    they visited longest ago, anywhere in Australia.
    Serves `/api/adsb/aircraft` and prebuilt `/api/adsb/trails`. Kill switch:
    `ADSB_DISABLED`.
+   **Poll nodes** (`kind: 'poll'`, `feeder-nodes/poll-node`) add more IPs:
+   each connected one is another rotation upstream that the server sends
+   `poll { url }` frames over the node WebSocket, one circle at a time. The
+   node makes the one GET and returns the raw body; the server parses and
+   plausibility-checks it. See `docs/components/poll-node.md`. Kill switch:
+   `POLL_NODES_DISABLED`.
 2. **AusAware's own aircraft nodes.** The aircraft agent supervises
    `dump1090-fa`, reads its `aircraft.json`/`stats.json`
    (`internal/decoderjson`) and POSTs snapshots to

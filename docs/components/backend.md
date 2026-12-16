@@ -766,8 +766,9 @@ Kill switches that stay off while the credential remains configured:
 
 ADS-B upstream tuning: `ADSB_UPSTREAMS` (default `adsb_fi,adsb_lol`) picks which
 free aggregators are polled, and `ADSB_LOL_DAILY_LIMIT` (default 500, 0 = put
-adsb.lol back in the full rotation) paces adsb.lol to its daily quota. See
-docs/architecture.md, Path 4.
+adsb.lol back in the full rotation) paces adsb.lol to its daily quota.
+`POLL_NODES_DISABLED` (default false) stops circles being dealt to poll nodes
+(docs/components/poll-node.md). See docs/architecture.md, Path 4.
 
 `backends/env.sample` is the annotated template. **`backends/ecosystem.config.js`
 is stale and unused — never cite it for a port or an environment variable.**

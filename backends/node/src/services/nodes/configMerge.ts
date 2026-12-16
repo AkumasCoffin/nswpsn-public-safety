@@ -25,6 +25,7 @@ import { rawLoggingActive } from './rawLogs.js';
 import { config } from '../../config.js';
 import { log } from '../../lib/log.js';
 import type { NodeRow } from './registry.js';
+import { notePollNodeState } from './pollNodes.js';
 import {
   ConfigOverrideSchema,
   type ConfigOverride,
@@ -377,6 +378,26 @@ function buildAdsbPayload(node: NodeRow): ConfigPayload {
   return { configVersion, ...payloadNoVersion };
 }
 
+/**
+ * A poll node's payload is just its two switches: it polls only while both
+ * are on. Building it is also how the server learns the switches (hello and
+ * every push, including staff and owner toggles), so the scheduler in
+ * services/nodes/pollNodes.ts never asks a node that has been switched off.
+ */
+function buildPollPayload(node: NodeRow): ConfigPayload {
+  notePollNodeState(node.id, node.enabled && node.feed_enabled);
+  const payloadNoVersion = {
+    channels: [] as ChannelPlan[],
+    tuners: [] as TunerSettings[],
+    aliases: [] as Alias[],
+    rdioConfig: {} as Record<string, unknown>,
+    streamTargets: [] as StreamTarget[],
+    captureEnabled: node.enabled,
+    feedEnabled: node.feed_enabled,
+  };
+  const configVersion = sha256Hex(JSON.stringify(canonicalize(payloadNoVersion)));
+  return { configVersion, ...payloadNoVersion };
+}
 
 interface RdioSystem {
   id?: number;
@@ -529,6 +550,7 @@ export async function buildConfigPayload(
   // on a deployment with no radio presets configured.
   if (node.kind === 'pager') return buildPagerPayload(node);
   if (node.kind === 'adsb') return buildAdsbPayload(node);
+  if (node.kind === 'poll') return buildPollPayload(node);
 
   const presets = loadPresets();
   const globalCfg = global ?? (await getGlobalConfig());

@@ -200,6 +200,7 @@ function loadManifest(): Manifest {
 const PER_KIND_AGENTS: Record<string, string> = {
   pager: 'pager-agent',
   adsb: 'adsb-agent',
+  poll: 'poll-agent',
 };
 
 /**

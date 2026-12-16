@@ -11407,6 +11407,19 @@
       if (!st) {
         return '<div class="node-ready-row nd-health"><span class="nd-ready unknown">no status yet</span></div>';
       }
+      if (kind === 'poll') {
+        // A poll node has no radio: its health is whether the polls the
+        // server hands it come back. Counters run since the agent started.
+        const ok = Number(st.pollsOk || 0);
+        const failed = Number(st.pollsFailed || 0);
+        const refused = Number(st.pollsRefused || 0);
+        const last = st.pollLastError ? ` title="Last error: ${escapeHtml(String(st.pollLastError))}"` : '';
+        return `<div class="node-ready-row nd-health">`
+          + `<span class="nd-ready ${ok > 0 ? 'ok' : 'unknown'}" title="Polls answered since the agent started">${ok.toLocaleString()} answered</span>`
+          + (failed ? `<span class="nd-ready warn"${last}>${failed.toLocaleString()} failed</span>` : '')
+          + (refused ? `<span class="nd-ready bad" title="Polls refused by the agent's own safety checks (host not allowed, too soon)">${refused.toLocaleString()} refused</span>` : '')
+          + `</div>`;
+      }
       if (kind === 'adsb') {
         // Messages, not aircraft: a receiver under a quiet sky is healthy at 0,
         // so 0 is unknown-grey rather than red.
@@ -11504,6 +11517,8 @@
       const looping = st.includes('crash');
       // A pager node's frequencies share one reader, so it is one decoder too.
       if (kind === 'pager' || kind === 'adsb') return looping ? 'Decoder crash-looping' : 'Decoder down';
+      // A poll node has no decoder, only its poller.
+      if (kind === 'poll') return 'Poller stopped';
       return looping ? 'SDR-Trunk crash-looping' : 'SDR-Trunk down';
     }
 
@@ -11529,7 +11544,7 @@
         // Pager: name which frequencies are decoding (RFS / FR / both) so staff
         // AND owners can see coverage at a glance; fall back to a generic label.
         const labels = Array.isArray(decodedLabels) ? decodedLabels.map(_pagerFreqShort) : [];
-        dec = chip('ok', isPager ? 'Decoding ' + (labels.length ? labels.join(' + ') : 'POCSAG') : 'Decoding');
+        dec = chip('ok', isPager ? 'Decoding ' + (labels.length ? labels.join(' + ') : 'POCSAG') : (kind === 'poll' ? 'Polling' : 'Decoding'));
       } else dec = chip('unknown', 'Idle');
       let feed;
       // Testing mode keeps every page out of Pagermon, whatever the feed toggle
@@ -11559,6 +11574,10 @@
       const kind = node.kind || 'radio';
       const isPager = kind === 'pager';
       const isAdsb = kind === 'adsb';
+      // Poll nodes run no radio: one poller fetches what the server asks for.
+      const isPoll = kind === 'poll';
+      const pollerUp = !!(st && st.components
+        && String(st.components.poller || '').toLowerCase().includes('run'));
       const owner = node.ownerUsername ? escapeHtml(node.ownerUsername) : userShort;
       // Decoding: radio = SDR-Trunk up AND following the trunk (control lock or a
       // live call); pager = one or more POCSAG readers running. Feeding: uploads
@@ -11574,18 +11593,24 @@
       // Whichever component IS this kind's decoder, so a down chip can say what
       // actually happened to it rather than just that something is wrong.
       const decoderState = st && st.components
-        ? (isAdsb
+        ? (isPoll
+            ? st.components.poller
+            : isAdsb
             ? st.components.dump1090
             : isPager
               ? (Object.entries(st.components).find(([k]) => k.startsWith('reader')) || [])[1]
               : st.components.sdrtrunk)
         : null;
-      const sdrUp = isPager
+      const sdrUp = isPoll
+        ? pollerUp
+        : isPager
         ? readersUp > 0
         : isAdsb
           ? dump1090Up
           : !!(st && st.components && st.components.sdrtrunk === 'running');
-      const decoding = isPager
+      const decoding = isPoll
+        ? (online && pollerUp)
+        : isPager
         ? (online && readersUp > 0)
         : isAdsb
           ? (online && dump1090Up && Number((st && st.adsbMsgRate) || 0) > 0)
@@ -11594,7 +11619,9 @@
             (Array.isArray(st.channels) && st.channels.some(c =>
               c && (c.processing || ['CONTROL', 'CALL', 'ACTIVE', 'DATA'].includes(String(c.state || '').toUpperCase()))))
           ));
-      const uploading = (isPager || isAdsb)
+      const uploading = isPoll
+        ? Number((st && st.pollsOk) || 0) > 0
+        : (isPager || isAdsb)
         ? Number(node.messagesLast10m || 0) > 0
         : !!(st && st.uploadsPerMin != null && st.uploadsPerMin > 0);
 
@@ -11634,7 +11661,7 @@
       // that said "no region". Zone survives only as the fallback for nodes
       // saved before the change and never re-saved.
       const place = [node.suburb, node.lga, node.state].filter(Boolean).join(' · ')
-        || (isPager || isAdsb ? '' : (node.zone || ''));
+        || (isPager || isAdsb || isPoll ? '' : (node.zone || ''));
       const pinned = typeof node.lat === 'number' && typeof node.lon === 'number';
       let placeHtml;
       if (place) {
@@ -11661,7 +11688,7 @@
           </div>
           <div class="nd-vers">${[
             ['agent', node.agentVersion],
-            ...((isPager || isAdsb) ? [] : [['sdrtrunk', node.sdrtrunkVersion], ['rdio', node.rdioVersion]]),
+            ...((isPager || isAdsb || isPoll) ? [] : [['sdrtrunk', node.sdrtrunkVersion], ['rdio', node.rdioVersion]]),
             // os on every kind — already in the API, and it stops the
             // pager/adsb version line being a single lonely value. arch was
             // here too and was cut on review: nobody triages a node by amd64.
@@ -11766,6 +11793,7 @@
       switch (kind) {
         case 'pager': return { short: 'Pagermon', long: 'central Pagermon' };
         case 'adsb': return { short: 'the map', long: 'the live map' };
+        case 'poll': return { short: 'the map', long: 'the live map (aircraft polls)' };
         default: return { short: 'rdio', long: 'central rdio' };
       }
     }
@@ -12841,6 +12869,8 @@
       const feedTarget = _feedTarget(n.kind || 'radio');
       const feedTitle = isPager
         ? 'Forward decoded pages to central Pagermon. Off keeps the node decoding (reception still counts) but stops uploading.'
+        : (n.kind === 'poll')
+        ? "Let the server use this node to fetch aircraft positions for the live map. Off stops it answering polls; it stays connected."
         : (n.kind === 'adsb')
         ? "Contribute this receiver's aircraft to the live map. Off keeps it decoding — its own statistics still accrue — but nothing it hears reaches the map."
         : "Forward calls to central rdio. Off disables the node's rdio downstream (rdio keeps running, stops uploading).";
@@ -15881,7 +15911,7 @@
       // "reference about this box" register, and it is what staff need when
       // a node has to be found on its own network.
       const ipVer = n.localIp ? _nodeVer('ip', n.localIp) : '';
-      if (['pager', 'adsb'].includes(n.kind || 'radio')) {
+      if (['pager', 'adsb', 'poll'].includes(n.kind || 'radio')) {
         el.innerHTML = _nodeVer('agent', agent) + ipVer;
         return;
       }

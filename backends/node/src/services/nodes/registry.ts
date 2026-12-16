@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { notifyStaff } from '../staffNotify.js';
 
 /** Feeder node types. Each has its own Go agent under feeder-nodes/. */
-export const NODE_KINDS = ['radio', 'pager', 'adsb'] as const;
+export const NODE_KINDS = ['radio', 'pager', 'adsb', 'poll'] as const;
 export type NodeKind = (typeof NODE_KINDS)[number];
 export function isNodeKind(v: unknown): v is NodeKind {
   return typeof v === 'string' && (NODE_KINDS as readonly string[]).includes(v);
@@ -33,7 +33,9 @@ export type FeederRole = 'feeder:radio' | 'feeder:pager' | 'feeder:adsb';
  */
 export function roleForKind(kind: string): FeederRole {
   if (kind === 'pager') return 'feeder:pager';
-  if (kind === 'adsb') return 'feeder:adsb';
+  // A poll node contributes aircraft positions, so it is an ADS-B
+  // contributor's node: no separate role to grant.
+  if (kind === 'adsb' || kind === 'poll') return 'feeder:adsb';
   return 'feeder:radio';
 }
 

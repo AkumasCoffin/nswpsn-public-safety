@@ -38,6 +38,7 @@ import {
   type StatusData,
 } from '../services/nodes/protocol.js';
 import { buildConfigPayload } from '../services/nodes/configMerge.js';
+import { notePollNodeOffline, resolvePoll } from '../services/nodes/pollNodes.js';
 import { shapeNodeLive } from '../services/nodeLive.js';
 import { liveCallWindow } from '../services/nodeCallWindow.js';
 import { parseLocalListen } from '../services/nodes/localListen.js';
@@ -446,6 +447,10 @@ function setupAgentConnection(ws: Alive, ctx: AgentCtx): void {
     // disconnect would only resurrect them if it reconnected inside the hang.
     liveCallWindow.dropNode(ctx.nodeId);
     hub.unregisterAgent(ctx.nodeId, ws);
+    // A poll node that dropped must not be dealt circles, and anything it was
+    // asked is answered now rather than left to time out. Only when THIS
+    // socket was the live one: a reconnect can land before the old close.
+    if (!hub.isOnline(ctx.nodeId)) notePollNodeOffline(ctx.nodeId);
   });
   ws.on('error', (err) => log.debug({ err, nodeId: ctx.nodeId }, 'agent ws error'));
 }
@@ -564,6 +569,12 @@ async function handleAgentMessage(
     }
     case 'configError': {
       hub.relayEvent(ctx.nodeId, { kind: 'configError', ...(data as object) });
+      return;
+    }
+    case 'pollResult': {
+      // A poll node's answer to one server-scheduled request. resolvePoll
+      // ignores an id that this node was not asked for.
+      resolvePoll(ctx.nodeId, id, data);
       return;
     }
     case 'cmdResult': {

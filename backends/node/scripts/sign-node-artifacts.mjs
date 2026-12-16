@@ -14,7 +14,7 @@
  *   ausaware-node-update-v1|<component>|<version>|<platform>|<sha256 lower hex>
  *
  * <component> is the key in node-versions.json ("agent", "pager-agent",
- * "adsb-agent", "sdrtrunk", "rdio"), so a radio agent's signature can't be
+ * "adsb-agent", "poll-agent", "sdrtrunk", "rdio"), so a radio agent's signature can't be
  * replayed for a pager node even though both are served as "agent".
  *
  * The sha256 is the hash of the file in the downloads dir when one is there

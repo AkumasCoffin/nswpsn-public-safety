@@ -405,6 +405,14 @@ const Schema = z.object({
   // can take that.
   ADSB_LOL_DAILY_LIMIT: z.coerce.number().int().min(0).default(500),
 
+  // Kill switch for poll nodes (volunteer machines that fetch adsb.fi from
+  // their own connection when asked; services/nodes/pollNodes.ts). When true
+  // no poll node is asked for anything; they stay connected and idle.
+  POLL_NODES_DISABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((s) => s === 'true'),
+
   // Kill switch for the Dorsal Watch shark-report feed. When true the source
   // still registers but serves an empty snapshot, so /api/dorsal/reports and
   // the beaches map layer go quiet without a redeploy.

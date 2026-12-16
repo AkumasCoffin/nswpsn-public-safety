@@ -95,12 +95,15 @@ npm run build
 AGENT_SRC="$REPO_ROOT/feeder-nodes/radio-node"
 PAGER_SRC="$REPO_ROOT/feeder-nodes/pager-node"
 ADSB_SRC="$REPO_ROOT/feeder-nodes/aircraft-node"
+POLL_SRC="$REPO_ROOT/feeder-nodes/poll-node"
 DOWNLOADS_DIR="$REPO_ROOT/downloads"
 EXPECTED_AGENTS="nodeagent-linux-amd64 nodeagent-windows-amd64.exe nodeagent-linux-arm64"
 # Pager agent: Linux only (rtl_fm | multimon-ng stack), amd64 + arm64 (Pi).
 PAGER_AGENTS="nodeagent-pager-linux-amd64 nodeagent-pager-linux-arm64"
 # ADS-B agent: Linux only (dump1090 stack), amd64 + arm64 (Pi).
 ADSB_AGENTS="nodeagent-adsb-linux-amd64 nodeagent-adsb-linux-arm64"
+# Poll agent: no radio, so Windows too. Linux amd64 + arm64 (Pi), Windows amd64.
+POLL_AGENTS="nodeagent-poll-linux-amd64 nodeagent-poll-linux-arm64 nodeagent-poll-windows-amd64.exe"
 export PATH="$PATH:/snap/bin"
 
 # Update signing. The publisher's ed25519 key lives root-only on this host
@@ -220,6 +223,35 @@ if command -v go >/dev/null 2>&1 && [ -d "$AGENT_SRC" ]; then
     fi
   fi
 
+  # ---- Poll node agent (separate module + binary, Linux + Windows) ----------
+  if [ -d "$POLL_SRC" ]; then
+    POLL_VERSION="$(node -e 'process.stdout.write(String((require(process.argv[1])["poll-agent"]||{}).version||"0.0.0"))' "$NODE_DIR/assets/node-versions.json" 2>/dev/null || echo 0.0.0)"
+    POLL_BUILT=""
+    POLL_KEY="none"
+    if [ -x "$DOWNLOADS_DIR/nodeagent-poll-linux-amd64" ]; then
+      POLL_BUILT="$("$DOWNLOADS_DIR/nodeagent-poll-linux-amd64" version 2>/dev/null | sed -nE 's/^poll-node ([^ ]+).*/\1/p')"
+      POLL_KEY="$(built_key "$DOWNLOADS_DIR/nodeagent-poll-linux-amd64")"
+    fi
+    if [ -n "$POLL_VERSION" ] && [ "$POLL_BUILT" = "$POLL_VERSION" ] && [ "$POLL_KEY" = "$WANT_KEY" ]; then
+      echo "[deploy] poll-agent v$POLL_VERSION already built — skipping rebuild."
+    else
+      OLDFLAGS="-s -w -X github.com/AkumasCoffin/nswpsn-node/poll-node/internal/version.Version=$POLL_VERSION$(sign_ldflag github.com/AkumasCoffin/nswpsn-node/poll-node)"
+      echo "[deploy] building poll-agent v$POLL_VERSION (was '${POLL_BUILT:-none}')…"
+      (
+        cd "$POLL_SRC"
+        GOOS=linux   GOARCH=amd64 go build -ldflags "$OLDFLAGS" -o "$DOWNLOADS_DIR/nodeagent-poll-linux-amd64"       ./cmd/nodeagent
+        GOOS=linux   GOARCH=arm64 go build -ldflags "$OLDFLAGS" -o "$DOWNLOADS_DIR/nodeagent-poll-linux-arm64"       ./cmd/nodeagent
+        GOOS=windows GOARCH=amd64 go build -ldflags "$OLDFLAGS" -o "$DOWNLOADS_DIR/nodeagent-poll-windows-amd64.exe" ./cmd/nodeagent
+      )
+      for b in $POLL_AGENTS; do
+        if [ -f "$DOWNLOADS_DIR/$b" ]; then
+          ( cd "$DOWNLOADS_DIR" && sha256sum "$b" | awk '{print $1}' > "$b.sha256" )
+        fi
+      done
+      echo "[deploy] poll-agent binaries + sha256 sidecars updated in $DOWNLOADS_DIR"
+    fi
+  fi
+
   # Remove any stale agent binaries no longer in the built set (e.g. an arch we
   # stopped shipping) so downloads/ never serves an orphaned old build. A
   # `<name>.sha256` sidecar is kept iff its base binary is still expected.
@@ -227,7 +259,7 @@ if command -v go >/dev/null 2>&1 && [ -d "$AGENT_SRC" ]; then
     [ -e "$f" ] || continue
     base="$(basename "$f")"
     check="${base%.sha256}"
-    case " $EXPECTED_AGENTS $PAGER_AGENTS $ADSB_AGENTS " in
+    case " $EXPECTED_AGENTS $PAGER_AGENTS $ADSB_AGENTS $POLL_AGENTS " in
       *" $check "*) ;;
       *) echo "[deploy] removing stale $base"; rm -f "$f" ;;
     esac

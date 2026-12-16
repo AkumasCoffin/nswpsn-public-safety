@@ -72,6 +72,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **aircraft:** upstream pause lines in the log now name the source and the
   error.
 
+### Added (poll nodes)
+- **nodes:** a new node kind, the poll node ("Poller (no radio)" on the feeder
+  page), for Windows x64 and Linux x64/arm64. It runs on a volunteer's home
+  connection and fetches aircraft from adsb.fi when the server asks, one
+  circle at a time, so each node adds its own per-IP allowance. The server
+  schedules every request, parses the raw answer itself, drops impossible
+  positions and pauses a node that keeps sending them. The agent only talks to
+  adsb.fi and adsb.lol, at most once a second each. The public snapshot shows
+  all poll nodes as one `poll_nodes` entry. Kill switch: `POLL_NODES_DISABLED`.
+  Agent `poll-agent` 0.1.0.
+
 ### Changed (frontend scripts)
 - **site:** the 17 first-party scripts moved from the repo root into `js/`
   (`config.js` stays at the root). Every script tag now carries `?v=N`, so a

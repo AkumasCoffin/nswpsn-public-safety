@@ -70,6 +70,7 @@ import { config } from '../config.js';
 import { log } from '../lib/log.js';
 import { nodeAdsbRecords, nodeAdsbFeedCount } from '../services/nodes/adsbNodeStore.js';
 import { noteNetworkAircraft } from '../services/nodes/adsbLightcone.js';
+import { pollNodesAvailable, pollNodeFetchJson } from '../services/nodes/pollNodes.js';
 // One-way, like the node store above: this module hands the archive the
 // positions it observed, the archive never reaches back for them.
 import {
@@ -134,6 +135,13 @@ interface Upstream {
   url: (c: Circle) => string;
   /** Extra request headers (an API key). */
   headers?: () => Record<string, string>;
+  /** The aggregator the data comes from, when it is not `id` (a poll node
+   *  fetching adsb.fi is health-tracked as itself but credited to adsb.fi). */
+  sourceId?: string;
+  /** Fetch through something other than the server's own connection. */
+  fetchBody?: (url: string) => Promise<ReadsbPointResponse>;
+  /** Set for a poll node: its answers are checked before they are used. */
+  pollNode?: string;
 }
 const UPSTREAM_POOL: readonly Upstream[] = [
   {
@@ -187,9 +195,34 @@ function adsbLolIntervalMs(): number {
   return Math.ceil(86_400_000 / (adsbLolDailyLimit() * 0.9));
 }
 
-/** This poll's rotation upstreams: the enabled ones that are not paced. */
+/** This poll's rotation upstreams: the enabled ones that are not paced, then
+ *  one per poll node that is connected and switched on. */
 function rotationUpstreams(): Upstream[] {
-  return enabledUpstreams().filter((u) => !(u.id === 'adsb_lol' && adsbLolDailyLimit() > 0));
+  const own = enabledUpstreams().filter((u) => !(u.id === 'adsb_lol' && adsbLolDailyLimit() > 0));
+  return [...own, ...pollNodeUpstreams()];
+}
+
+// --- Poll nodes -------------------------------------------------------------
+// Volunteer machines on other home connections, each with its own per-IP
+// allowance at adsb.fi. Each is one more rotation upstream: dealt circles
+// like the server's own adsb.fi, staggered STAGGER_MS apart, health-tracked
+// (paused, share-halved, probed) under its own id. The data is credited to
+// adsb.fi. See services/nodes/pollNodes.ts for the request path.
+const ADSB_FI = UPSTREAM_POOL.find((u) => u.id === 'adsb_fi')!;
+/** Prefix of a poll node's upstream id; collapsed into one public entry. */
+const POLL_NODE_PREFIX = 'poll:';
+/** Request timeout handed to a poll node. */
+const POLL_NODE_TIMEOUT_MS = 8_000;
+
+function pollNodeUpstreams(): Upstream[] {
+  if (config.POLL_NODES_DISABLED) return [];
+  return pollNodesAvailable().map((nodeId) => ({
+    id: `${POLL_NODE_PREFIX}${nodeId}`,
+    url: ADSB_FI.url,
+    sourceId: ADSB_FI.id,
+    pollNode: nodeId,
+    fetchBody: (url: string) => pollNodeFetchJson<ReadsbPointResponse>(nodeId, url, POLL_NODE_TIMEOUT_MS),
+  }));
 }
 
 // --- FlyItalyADSB (supplementary, key-gated) ------------------------------
@@ -952,6 +985,77 @@ function noteCircleAnswer(c: Circle, aircraft: number, nowMs: number): void {
   _circleAnsweredMs[i] = nowMs;
 }
 
+// --- Poll node plausibility -------------------------------------------------
+/** Faster than anything civil or military over Australia, with room for an
+ *  MLAT position's scatter: a jump implying more than this is not a flight. */
+const IMPLAUSIBLE_KMH = 3_000;
+/** Position noise allowed on top of the speed limit. */
+const IMPLAUSIBLE_SLACK_KM = 5;
+/** A node whose recent answers hold at least this many implausible
+ *  positions, making up at least QUARANTINE_FRACTION of the aircraft we could
+ *  check, is quarantined (paused for an hour, then probed with one circle).
+ *  Counted across requests, not per answer: one circle often holds only one
+ *  or two aircraft, so a per-answer count would never reach the minimum. */
+const QUARANTINE_MIN = 3;
+const QUARANTINE_FRACTION = 0.2;
+/** Once this many positions have been checked, the tally is halved, so old
+ *  answers fade and a node that was briefly wrong is not marked forever. */
+const QUARANTINE_WINDOW = 200;
+/** Per poll node: positions checked and found implausible, recently. */
+const _pollNodeTally = new Map<string, { checked: number; bad: number }>();
+
+/**
+ * Drop a poll node's positions that could not be true, judged against what we
+ * already hold for the same aircraft from any source. A node is a volunteer's
+ * machine relaying a third party's data, so its answers are checked rather
+ * than trusted; one that is consistently wrong (tampered, or relaying
+ * something else) is quarantined by throwing a 403-shaped error, which the
+ * upstream-health logic turns into an hour's pause and a later probe.
+ */
+function checkPollNodeRecords(nodeId: string, records: AdsbAircraft[], arrivedMs: number): AdsbAircraft[] {
+  const kept: AdsbAircraft[] = [];
+  let checked = 0;
+  let bad = 0;
+  for (const r of records) {
+    const prev = _lastSeen.get(r.hex);
+    if (!prev) {
+      kept.push(r);
+      continue;
+    }
+    const prevAt = prev.atMs - prev.rec.ageSec * 1000;
+    const at = arrivedMs - r.ageSec * 1000;
+    // Older than what we hold: the merge keeps the fresher one anyway.
+    if (at <= prevAt) {
+      kept.push(r);
+      continue;
+    }
+    checked += 1;
+    const km = distanceKm(prev.rec.lat, prev.rec.lon, r.lat, r.lon);
+    const hours = Math.max(at - prevAt, 1_000) / 3_600_000;
+    if (km > IMPLAUSIBLE_SLACK_KM + IMPLAUSIBLE_KMH * hours) {
+      bad += 1;
+      continue;
+    }
+    kept.push(r);
+  }
+  const t = _pollNodeTally.get(nodeId) ?? { checked: 0, bad: 0 };
+  t.checked += checked;
+  t.bad += bad;
+  if (t.bad >= QUARANTINE_MIN && t.bad >= t.checked * QUARANTINE_FRACTION) {
+    _pollNodeTally.delete(nodeId);
+    throw Object.assign(
+      new Error(`poll node ${nodeId} quarantined: ${t.bad} of ${t.checked} recent positions implausible`),
+      { status: 403, retryAfterMs: null },
+    );
+  }
+  if (t.checked >= QUARANTINE_WINDOW) {
+    t.checked = Math.floor(t.checked / 2);
+    t.bad = Math.floor(t.bad / 2);
+  }
+  _pollNodeTally.set(nodeId, t);
+  return kept;
+}
+
 // --- Upstream health ----------------------------------------------------
 // Refused (401/403): the host has decided not to serve us — airplanes.live
 // answers with a "contact us" message, adsb.one with a Cloudflare challenge.
@@ -1391,6 +1495,7 @@ export function _resetAdsbHoldoverForTests(): void {
   _circleAnsweredMs.length = 0;
   _circleHeld = [];
   _paced.clear();
+  _pollNodeTally.clear();
 }
 
 /**
@@ -1434,10 +1539,12 @@ async function fetchUpstream(up: Upstream, circles: readonly Circle[]): Promise<
       if (i > 0) await new Promise((r) => setTimeout(r, i * STAGGER_MS));
       if (halted) return { ok: false as const, error: 'skipped' };
       try {
-        const body = await fetchJson<ReadsbPointResponse>(up.url(c), {
-          timeoutMs: 8_000,
-          ...(up.headers ? { headers: up.headers() } : {}),
-        });
+        const body = up.fetchBody
+          ? await up.fetchBody(up.url(c))
+          : await fetchJson<ReadsbPointResponse>(up.url(c), {
+              timeoutMs: 8_000,
+              ...(up.headers ? { headers: up.headers() } : {}),
+            });
         const ac = Array.isArray(body.ac)
           ? body.ac
           : Array.isArray(body.aircraft)
@@ -1446,13 +1553,14 @@ async function fetchUpstream(up: Upstream, circles: readonly Circle[]): Promise<
         const arrivedMs = Date.now();
         const records: AdsbAircraft[] = [];
         for (const raw of ac) {
-          const norm = normalizeAircraft(raw, up.id);
+          const norm = normalizeAircraft(raw, up.sourceId ?? up.id);
           if (!norm) continue;
           _arrivedMs.set(norm, arrivedMs);
           records.push(norm);
         }
-        noteCircleAnswer(c, records.length, arrivedMs);
-        return { ok: true as const, records };
+        const kept = up.pollNode ? checkPollNodeRecords(up.pollNode, records, arrivedMs) : records;
+        noteCircleAnswer(c, kept.length, arrivedMs);
+        return { ok: true as const, records: kept };
       } catch (err) {
         const e = err as Error & { status?: number | null; retryAfterMs?: number | null };
         if (e.status === 401 || e.status === 403 || e.status === 429) {
@@ -1843,6 +1951,27 @@ export function pickPacedCircle(visitedMs: readonly number[]): number {
   return best;
 }
 
+/**
+ * The per-upstream results as published in the snapshot: every poll node is
+ * folded into ONE `poll_nodes` entry (circles and aircraft summed), so the
+ * public payload never lists individual volunteers' nodes.
+ */
+function publicUpstreamResults(results: readonly UpstreamResult[]): UpstreamResult[] {
+  const own = results.filter((r) => !r.id.startsWith(POLL_NODE_PREFIX));
+  const nodes = results.filter((r) => r.id.startsWith(POLL_NODE_PREFIX));
+  if (nodes.length === 0) return own;
+  const merged: UpstreamResult = {
+    id: 'poll_nodes',
+    ok: nodes.some((r) => r.ok),
+    circlesOk: nodes.reduce((n, r) => n + r.circlesOk, 0),
+    circlesTotal: nodes.reduce((n, r) => n + r.circlesTotal, 0),
+    records: nodes.flatMap((r) => r.records),
+  };
+  const down = nodes.filter((r) => !r.ok).length;
+  if (down > 0) merged.error = `${down} of ${nodes.length} poll nodes not answering`;
+  return [...own, merged];
+}
+
 /** True while a total outage is in progress, so it is logged once. */
 let _allDownLogged = false;
 
@@ -1958,7 +2087,7 @@ export async function fetchAdsbAircraft(): Promise<AdsbSnapshot> {
     count: merged.length,
     emergency_count: merged.filter((a) => a.esTag !== null).length,
     upstreams: [
-      ...results.map((r) => {
+      ...publicUpstreamResults(results).map((r) => {
         const u: AdsbSnapshot['upstreams'][number] = {
           id: r.id,
           ok: r.ok,

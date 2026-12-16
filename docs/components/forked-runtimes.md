@@ -30,8 +30,8 @@ The two a node downloads are the two in the manifest: `sdrtrunk` and `rdio`.
 
 ## How a node gets them
 
-`backends/node/assets/node-versions.json` declares five entries — `agent`,
-`pager-agent`, `adsb-agent`, `sdrtrunk`, `rdio` — each with a per-platform URL and
+`backends/node/assets/node-versions.json` declares six entries — `agent`,
+`pager-agent`, `adsb-agent`, `poll-agent`, `sdrtrunk`, `rdio` — each with a per-platform URL and
 a per-platform sha256. Everything is served as static files; the agent binaries
 come off the site webroot (`NODE_DOWNLOADS_BASE`, default
 `https://ausaware.forcequit.xyz/downloads`), and the two big forked runtimes come
@@ -63,7 +63,7 @@ the file in is the whole operator action.
 The backend serves the manifest at `GET /api/node-updates/manifest`,
 node-token authenticated, and the mapping is **kind-aware**: a pager node is
 served the `pager-agent` entry *as* its `agent` component, an ADS-B node gets
-`adsb-agent`, and neither is offered `sdrtrunk` or `rdio` at all.
+`adsb-agent`, a poll node gets `poll-agent`, and none of them is offered `sdrtrunk` or `rdio` at all.
 
 ### Version comparison ignores pre-release suffixes
 
@@ -87,6 +87,7 @@ The agent compares three numeric parts. `6.14.1-beta.7` therefore reads as
 | `agent` | `0.2.47` | computed at serve time from the `linux-amd64`, `linux-arm64` and `windows-amd64` binaries the deploy cross-builds into `<webroot>/downloads`. The committed values are empty and are never what is served |
 | `pager-agent` | `0.1.27` | the same, for the two Linux builds |
 | `adsb-agent` | `0.1.19` | the same, for the two Linux builds |
+| `poll-agent` | `0.1.0` | the same, for `linux-amd64`, `linux-arm64` and `windows-amd64` |
 
 Both runtimes ship `amd64` only. The deploy also builds a `linux-arm64` radio
 agent, but there is no `arm64` `sdrtrunk` or `rdio` for it to install, so an ARM

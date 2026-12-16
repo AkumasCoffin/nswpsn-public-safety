@@ -1,0 +1,124 @@
+/**
+ * Poll nodes as ADS-B rotation upstreams: each connected, switched-on poll
+ * node is dealt circles like the server's own adsb.fi, its answers are
+ * plausibility-checked (a node relaying impossible positions is paused), and
+ * the public snapshot lists them as one aggregate, never per volunteer.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+const fetchJsonMock = vi.fn();
+const pollFetchMock = vi.fn();
+let available: string[] = [];
+const configMock: Record<string, unknown> = {
+  LOG_LEVEL: 'warn',
+  NODE_ENV: 'test',
+  STATE_DIR: './test/.tmp-state',
+  LIVE_PERSIST_INTERVAL_MS: 30_000,
+  ARCHIVE_FLUSH_INTERVAL_MS: 30_000,
+  NSWPSN_API_KEY: 'test-key',
+  PORT: 3001,
+  ADSB_DISABLED: false,
+  ADSB_UPSTREAMS: 'adsb_fi',
+  ADSB_LOL_DAILY_LIMIT: 0,
+  POLL_NODES_DISABLED: false,
+};
+
+vi.mock('../../../src/sources/shared/http.js', () => ({
+  fetchText: vi.fn(),
+  fetchJson: fetchJsonMock,
+  fetchRaw: vi.fn(),
+  HttpError: class extends Error {},
+  parseRetryAfter: () => null,
+  parseRateLimitReset: () => null,
+}));
+vi.mock('../../../src/config.js', () => ({ config: configMock, modeLabel: () => 'dev' }));
+vi.mock('../../../src/services/nodes/pollNodes.js', () => ({
+  pollNodesAvailable: () => available,
+  pollNodeFetchJson: (nodeId: string, url: string) => pollFetchMock(nodeId, url),
+}));
+
+const T0 = 1_800_000_000_000;
+
+/** One aircraft per circle, at its centre (shifted by `shift` degrees). */
+async function answer(url: string, shift = 0) {
+  const { CIRCLES } = await import('../../../src/sources/adsb.js');
+  const nums = (url.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+  const c = CIRCLES.find((k) => nums.includes(k.lat) && nums.includes(k.lon));
+  if (!c) return { ac: [] };
+  const i = CIRCLES.indexOf(c);
+  return { ac: [{ hex: `a0${String(i).padStart(4, '0')}`, lat: c.lat + shift, lon: c.lon, seen_pos: 1 }] };
+}
+
+async function poll() {
+  const { fetchAdsbAircraft } = await import('../../../src/sources/adsb.js');
+  const p = fetchAdsbAircraft();
+  await vi.runAllTimersAsync();
+  return p;
+}
+
+describe('adsb poll nodes', () => {
+  beforeEach(async () => {
+    vi.resetModules();
+    fetchJsonMock.mockReset();
+    pollFetchMock.mockReset();
+    fetchJsonMock.mockImplementation((url: string) => answer(url));
+    pollFetchMock.mockImplementation((_n: string, url: string) => answer(url));
+    available = [];
+    configMock.POLL_NODES_DISABLED = false;
+    vi.useFakeTimers();
+    vi.setSystemTime(T0);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('deals circles to each poll node and folds them into one public entry', async () => {
+    available = ['node-a', 'node-b'];
+    const snap = await poll();
+    const nodesAsked = new Set(pollFetchMock.mock.calls.map(([n]) => n));
+    expect(nodesAsked).toEqual(new Set(['node-a', 'node-b']));
+    // Every circle asked exactly once between the server and the two nodes.
+    expect(fetchJsonMock.mock.calls.length + pollFetchMock.mock.calls.length).toBe(28);
+    expect(fetchJsonMock.mock.calls.length).toBeGreaterThan(0);
+    const ids = snap.upstreams.map((u) => u.id);
+    expect(ids).toContain('adsb_fi');
+    expect(ids).toContain('poll_nodes');
+    expect(ids.some((id) => id.startsWith('poll:') || id.includes('node-a'))).toBe(false);
+    const pn = snap.upstreams.find((u) => u.id === 'poll_nodes')!;
+    expect(pn.circles_total).toBe(pollFetchMock.mock.calls.length);
+    expect(snap.count).toBe(28);
+  });
+
+  it('uses no poll nodes when switched off by config', async () => {
+    available = ['node-a'];
+    configMock.POLL_NODES_DISABLED = true;
+    const snap = await poll();
+    expect(pollFetchMock).not.toHaveBeenCalled();
+    expect(snap.upstreams.map((u) => u.id)).not.toContain('poll_nodes');
+  });
+
+  it('drops impossible positions from a node and pauses one that keeps sending them', async () => {
+    available = ['node-a'];
+    await poll(); // every aircraft now known at its circle centre
+    pollFetchMock.mockClear();
+    fetchJsonMock.mockClear();
+    // Two seconds later the node claims every aircraft moved 10 degrees.
+    vi.setSystemTime(T0 + 2_000);
+    pollFetchMock.mockImplementation((_n: string, url: string) => answer(url, 10));
+    const snap = await poll();
+    expect(pollFetchMock.mock.calls.length).toBeGreaterThanOrEqual(3);
+    const { CIRCLES } = await import('../../../src/sources/adsb.js');
+    for (const a of snap.aircraft) {
+      const i = Number(a.hex.slice(2));
+      expect(Math.abs(a.lat - CIRCLES[i]!.lat)).toBeLessThan(1);
+    }
+    const pn = snap.upstreams.find((u) => u.id === 'poll_nodes')!;
+    // The circles after the quarantine were not asked or not counted.
+    expect(pn.circles_ok).toBeLessThan(pn.circles_total);
+    // Quarantined: the next poll deals it nothing.
+    pollFetchMock.mockClear();
+    vi.setSystemTime(T0 + 4_000);
+    await poll();
+    expect(pollFetchMock).not.toHaveBeenCalled();
+  });
+});

@@ -104,6 +104,13 @@ function feederNodeView(n: NodeRow, surveying?: Map<string, number>) {
   const callsLast10m = hub.uploadsInWindow(n.id);
   const isPager = n.kind === 'pager';
   const isAdsb = n.kind === 'adsb';
+  const isPoll = n.kind === 'poll';
+  // Poll nodes have no radio: "up" is the poller switched on, and the figures
+  // are the agent's own counters since it started.
+  const pst = st as (typeof st & {
+    pollsOk?: number; pollsFailed?: number; pollsRefused?: number; pollLastError?: string;
+  }) | null;
+  const pollerUp = String(st?.components?.['poller'] ?? '').toLowerCase().includes('run');
 
   // Pager nodes have no SDR-Trunk channels/tuners: their "up/decoding" signal is
   // how many frequencies are being received. The agent reports one component
@@ -120,7 +127,9 @@ function feederNodeView(n: NodeRow, surveying?: Map<string, number>) {
     .toLowerCase()
     .includes('run');
 
-  const sdrUp = isPager
+  const sdrUp = isPoll
+    ? pollerUp
+    : isPager
     ? readersUp > 0
     : isAdsb
       ? dump1090Up
@@ -131,7 +140,9 @@ function feederNodeView(n: NodeRow, surveying?: Map<string, number>) {
             (Array.isArray(st.tuners) && st.tuners.length > 0))
         );
 
-  const decoding = isPager
+  const decoding = isPoll
+    ? online && pollerUp && (pst?.pollsOk ?? 0) > 0
+    : isPager
     ? online && readersUp > 0
     : isAdsb
       // Messages, not aircraft: a receiver on a quiet night with nothing
@@ -210,6 +221,12 @@ function feederNodeView(n: NodeRow, surveying?: Map<string, number>) {
     msgRate: isAdsb ? st?.adsbMsgRate ?? null : null,
     maxRangeKm: isAdsb ? st?.adsbMaxRangeKm ?? null : null,
     gainNow: isAdsb ? st?.adsbGainNow ?? null : null,
+    // Poll node figures (null on other kinds): requests answered, failed, and
+    // declined by the agent itself, since it last started.
+    pollsOk: isPoll ? pst?.pollsOk ?? null : null,
+    pollsFailed: isPoll ? pst?.pollsFailed ?? null : null,
+    pollsRefused: isPoll ? pst?.pollsRefused ?? null : null,
+    pollLastError: isPoll ? pst?.pollLastError || null : null,
     queueDepth: typeof st?.queueDepth === 'number' ? st.queueDepth : null,
     // Calls accepted from the node's local rdio that it could not persist —
     // lost, since rdio does not retry a downstream. queueDepth stays 0 for
@@ -258,7 +275,9 @@ feederRouter.get('/api/feeder/me', async (c) => {
       hasRole(userId, ['feeder:pager']),
       hasRole(userId, ['feeder:adsb']),
     ]);
-    return c.json({ role: true, nodes, canCreate: { radio, pager, adsb } });
+    // A poll node needs the same role as an ADS-B receiver (it contributes
+    // aircraft positions), so it is offered wherever adsb is.
+    return c.json({ role: true, nodes, canCreate: { radio, pager, adsb, poll: adsb } });
   } catch (err) {
     log.error({ err, userId }, 'Error building feeder me');
     return c.json({ error: 'Failed to load feeder info' }, 500);
@@ -289,9 +308,11 @@ const CreateNodeSchema = z
     lon: z.number().min(-180).max(180).optional(),
   })
   .superRefine((v, ctx) => {
-    if (v.kind === 'pager' || v.kind === 'radio') {
+    if (v.kind === 'pager' || v.kind === 'radio' || v.kind === 'poll') {
       // Radio joined the pager model (state + LGA) for the site survey;
-      // zone is accepted but no longer required.
+      // zone is accepted but no longer required. A poll node's area is only
+      // descriptive (it polls the whole country), but the owner's list reads
+      // the same for every kind.
       if (!v.state) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['state'], message: `state required for ${v.kind} nodes` });
       if (!v.lga) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['lga'], message: `lga required for ${v.kind} nodes` });
     } else if (v.kind === 'adsb') {
@@ -319,8 +340,9 @@ feederRouter.post('/api/feeder/nodes', async (c) => {
     const { token, tokenHash, tokenPrefix } = mintNodeToken();
     const isPagerKind = parsed.data.kind === 'pager';
     const isAdsbKind = parsed.data.kind === 'adsb';
+    const isPollKind = parsed.data.kind === 'poll';
     const node = await createNode(userId, name, parsed.data.kind, tokenHash, tokenPrefix, {
-      zone: isPagerKind || isAdsbKind ? null : parsed.data.zone ?? null,
+      zone: isPagerKind || isAdsbKind || isPollKind ? null : parsed.data.zone ?? null,
       state: isAdsbKind ? null : parsed.data.state ?? (isPagerKind ? null : 'NSW'),
       lga: isAdsbKind ? null : parsed.data.lga ?? null,
       suburb: isAdsbKind ? null : parsed.data.suburb ?? null,
@@ -343,6 +365,7 @@ feederRouter.post('/api/feeder/nodes', async (c) => {
 function linuxInstaller(enrolCode: string, kind: string): string {
   if (kind === 'pager') return pagerLinuxInstaller(enrolCode);
   if (kind === 'adsb') return adsbLinuxInstaller(enrolCode);
+  if (kind === 'poll') return pollLinuxInstaller(enrolCode);
   const T = shSingleQuote(enrolCode);
   const S = shSingleQuote(SERVER_URL);
   const D = shSingleQuote(DOWNLOADS_BASE);
@@ -847,14 +870,128 @@ function adsbLinuxInstaller(enrolCode: string): string {
   ].join('\n');
 }
 
+/**
+ * Poll node installer: no radio, no decoder, no USB rules. Just the agent, its
+ * config and a hardened systemd unit. The agent needs nothing but outbound
+ * https, so the unit is locked down further than the radio kinds'.
+ */
+export function _pollLinuxInstaller(enrolCode: string): string {
+  return pollLinuxInstaller(enrolCode);
+}
+
+function pollLinuxInstaller(enrolCode: string): string {
+  const T = shSingleQuote(enrolCode);
+  const S = shSingleQuote(SERVER_URL);
+  const D = shSingleQuote(DOWNLOADS_BASE);
+  return [
+    `#!/usr/bin/env bash`,
+    `# AusAware poll node installer. Carries a single-use enrolment code.`,
+    `# Run:  sudo bash install-nswpsn-poll-node.sh    (re-run any time to update)`,
+    `set -euo pipefail`,
+    `ENROL_CODE=${T}`,
+    `SERVER_URL=${S}`,
+    `DOWNLOADS=${D}`,
+    ``,
+    `if [ "$(id -u)" -ne 0 ]; then exec sudo -E ENROL_CODE="$ENROL_CODE" SERVER_URL="$SERVER_URL" DOWNLOADS="$DOWNLOADS" bash "$0" "$@"; fi`,
+    `case "$(uname -m)" in`,
+    `  x86_64) ARCH=amd64;;`,
+    `  aarch64|arm64) ARCH=arm64;;`,
+    `  *) echo "unsupported architecture: $(uname -m) (poll nodes are amd64/arm64)" >&2; exit 1;;`,
+    `esac`,
+    ``,
+    `install -d /opt/nswpsn-node /etc/nswpsn-node /var/lib/nswpsn-node`,
+    `id nswpsn-node >/dev/null 2>&1 || useradd -r -s /usr/sbin/nologin nswpsn-node`,
+    ``,
+    `systemctl stop nswpsn-node 2>/dev/null || true`,
+    `echo "Downloading poll node agent..."`,
+    `AGENT_URL="\${DOWNLOADS%/}/nodeagent-poll-linux-\${ARCH}"`,
+    `TMP_BIN="$(mktemp)"`,
+    `if command -v curl >/dev/null 2>&1; then`,
+    `  curl -fsSL "$AGENT_URL" -o "$TMP_BIN"`,
+    `elif command -v wget >/dev/null 2>&1; then`,
+    `  wget -qO "$TMP_BIN" "$AGENT_URL"`,
+    `else`,
+    `  echo "error: this installer needs curl or wget." >&2; exit 1`,
+    `fi`,
+    `[ -s "$TMP_BIN" ] || { echo "error: downloaded agent is empty (check network / URL)" >&2; exit 1; }`,
+    `if command -v sha256sum >/dev/null 2>&1 && command -v curl >/dev/null 2>&1; then`,
+    `  WANT="$(curl -fsSL "\${AGENT_URL}.sha256" 2>/dev/null | tr -d "[:space:]" || true)"`,
+    `  if [ -n "$WANT" ]; then`,
+    `    GOT="$(sha256sum "$TMP_BIN" | awk "{print \\$1}")"`,
+    `    if [ "$WANT" != "$GOT" ]; then`,
+    `      rm -f "$TMP_BIN"`,
+    `      echo "error: agent checksum mismatch (expected $WANT, got $GOT)" >&2; exit 1`,
+    `    fi`,
+    `  fi`,
+    `fi`,
+    `install -m 0755 "$TMP_BIN" /opt/nswpsn-node/nodeagent`,
+    `rm -f "$TMP_BIN"`,
+    `chown -R nswpsn-node:nswpsn-node /opt/nswpsn-node`,
+    ``,
+    `# Preserve an existing install_id across re-runs (it is bound to this node).`,
+    `INSTALL_ID=""`,
+    `if [ -f /etc/nswpsn-node/agent.yaml ]; then`,
+    `  INSTALL_ID="$(awk '/^install_id:/{print $2; exit}' /etc/nswpsn-node/agent.yaml | tr -d '"')"`,
+    `fi`,
+    `case "$INSTALL_ID" in`,
+    `  ""|*[!A-Za-z0-9._-]*) INSTALL_ID="";;`,
+    `esac`,
+    `cat > /etc/nswpsn-node/agent.yaml <<YAML`,
+    `server_url: "\${SERVER_URL}"`,
+    `node_token: ""`,
+    `enrol_code: "\${ENROL_CODE}"`,
+    `install_id: "\${INSTALL_ID}"`,
+    `kind: "poll"`,
+    `data_dir: "/var/lib/nswpsn-node"`,
+    `YAML`,
+    `chown -R nswpsn-node:nswpsn-node /etc/nswpsn-node /var/lib/nswpsn-node`,
+    `chmod 0750 /etc/nswpsn-node && chmod 0640 /etc/nswpsn-node/agent.yaml`,
+    ``,
+    `cat > /etc/systemd/system/nswpsn-node.service <<UNIT`,
+    `[Unit]`,
+    `Description=AusAware poll node agent`,
+    `After=network-online.target`,
+    `Wants=network-online.target`,
+    `[Service]`,
+    `Type=simple`,
+    `User=nswpsn-node`,
+    `ExecStart=/opt/nswpsn-node/nodeagent run --config /etc/nswpsn-node/agent.yaml`,
+    `Restart=always`,
+    `RestartSec=5`,
+    `RestartPreventExitStatus=66`,
+    `NoNewPrivileges=true`,
+    `ProtectSystem=strict`,
+    `ReadWritePaths=/opt/nswpsn-node /var/lib/nswpsn-node /etc/nswpsn-node`,
+    `ProtectHome=true`,
+    `PrivateTmp=true`,
+    `PrivateDevices=true`,
+    `ProtectKernelTunables=true`,
+    `ProtectKernelModules=true`,
+    `ProtectControlGroups=true`,
+    `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX`,
+    `[Install]`,
+    `WantedBy=multi-user.target`,
+    `UNIT`,
+    `systemctl daemon-reload`,
+    `systemctl enable --now nswpsn-node.service`,
+    `echo "Done. The poll node is installed and starting. Check: systemctl status nswpsn-node"`,
+    ``,
+  ].join('\n');
+}
+
 // ---- Windows: one self-contained PowerShell installer, token baked in -------
 function windowsInstaller(enrolCode: string, kind: string): string {
   const T = psSingleQuote(enrolCode);
   const S = psSingleQuote(SERVER_URL);
   const D = psSingleQuote(DOWNLOADS_BASE);
   const K = psSingleQuote(kind);
+  // Radio and poll nodes have Windows agents. Each kind has its own binary.
+  const isPoll = kind === 'poll';
+  const agentFile = isPoll ? 'nodeagent-poll-windows-amd64.exe' : 'nodeagent-windows-amd64.exe';
   return [
-    `# AusAware radio feeder node installer. A single-use enrolment code is baked`,
+    isPoll
+      ? `# AusAware poll node installer. A single-use enrolment code is baked`
+      : `# AusAware radio feeder node installer. A single-use enrolment code is baked`,
     `# in below; the agent trades it for its own key the first time it runs.`,
     `# Right-click this file -> Run with PowerShell (it will elevate).`,
     `# Re-run any time to update.`,
@@ -876,7 +1013,25 @@ function windowsInstaller(enrolCode: string, kind: string): string {
     `New-Item -ItemType Directory -Force -Path $dir, $data | Out-Null`,
     ``,
     `Write-Host 'Downloading node agent...'`,
-    `Invoke-WebRequest -Uri "$Downloads/nodeagent-windows-amd64.exe" -OutFile (Join-Path $dir 'nodeagent.exe') -UseBasicParsing`,
+    // The poll installer verifies the download and stops a running agent
+    // before replacing it; the radio installer is left exactly as it was.
+    ...(isPoll
+      ? [
+      `$agentUrl = "$Downloads/${agentFile}"`,
+      `$agentTmp = Join-Path $env:TEMP ('nswpsn-nodeagent-' + [guid]::NewGuid() + '.exe')`,
+      `Invoke-WebRequest -Uri $agentUrl -OutFile $agentTmp -UseBasicParsing`,
+      `# Verify against the published hash when one is available, so a corrupted or`,
+      `# substituted download is caught before it is ever run.`,
+      `try { $c = (Invoke-WebRequest -Uri "$agentUrl.sha256" -UseBasicParsing).Content; if ($c -is [byte[]]) { $c = [Text.Encoding]::ASCII.GetString($c) }; $want = ([string]$c).Trim().ToLower() } catch { $want = '' }`,
+      `if ($want) {`,
+      `  $got = (Get-FileHash -Algorithm SHA256 -Path $agentTmp).Hash.ToLower()`,
+      `  if ($want -ne $got) { Remove-Item $agentTmp -Force; throw "agent checksum mismatch (expected $want, got $got)" }`,
+      `}`,
+      `$svc = Get-Service -Name 'nswpsn-node' -ErrorAction SilentlyContinue`,
+      `if ($svc -and $svc.Status -eq 'Running') { Stop-Service -Name 'nswpsn-node' -Force }`,
+      `Move-Item -Force -Path $agentTmp -Destination (Join-Path $dir 'nodeagent.exe')`,
+        ]
+      : [`Invoke-WebRequest -Uri "$Downloads/${agentFile}" -OutFile (Join-Path $dir 'nodeagent.exe') -UseBasicParsing`]),
     ``,
     `# Preserve an existing install_id across re-runs.`,
     `$cfgPath = Join-Path $data 'agent.yaml'`,
@@ -897,6 +1052,7 @@ function windowsInstaller(enrolCode: string, kind: string): string {
     `Set-Content -Path $cfgPath -Value $yaml -Encoding UTF8`,
     ``,
     `& (Join-Path $dir 'nodeagent.exe') install --config $cfgPath`,
+    ...(isPoll ? [`& (Join-Path $dir 'nodeagent.exe') start --config $cfgPath`] : []),
     `Write-Host 'Installed. The NSWPSN Node service is registered and starting.'`,
     ``,
   ].join('\r\n');
@@ -1314,11 +1470,11 @@ async function serveInstaller(c: import('hono').Context, os: 'linux' | 'windows'
   // not a secret — is all the caller needs to supply.
   const node = await ownedNodeById(c, parsed.data.nodeId);
   if (!node) return c.json({ error: 'not your node' }, 404);
-  // Only radio nodes have a Windows agent. Pager (rtl_fm | multimon-ng) and
-  // ADS-B (dump1090 + a bash launcher) are both Linux-only stacks, so this
+  // Radio and poll nodes have a Windows agent. Pager (rtl_fm | multimon-ng)
+  // and ADS-B (dump1090 + a bash launcher) are both Linux-only stacks, so this
   // gate is stated as an allowlist — a future kind is Linux-only by default
   // rather than silently handed a PowerShell script that cannot work.
-  if (node.kind !== 'radio' && os === 'windows') {
+  if (node.kind !== 'radio' && node.kind !== 'poll' && os === 'windows') {
     return c.json({ error: node.kind + ' nodes are Linux only' }, 400);
   }
   const code = await issueEnrolCode(node.id);
