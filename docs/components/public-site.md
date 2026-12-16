@@ -114,6 +114,28 @@ To add a layer, add its entry to `DEEP_LINK_LAYERS` in `map.html` and a row
 here. The Discord bot builds these links in `build_map_url`
 (`discord-bot/embeds.py`).
 
+## Search engines
+
+- **`sitemap.xml` is generated.** Run `node scripts/build-sitemap.mjs` from the
+  repo root after adding, removing or renaming a public page, and commit the
+  result. The page list lives in the script; agency URLs come from
+  `agency-data.json`. `lastmod` is the date of the last commit that touched the
+  page's files, so Google can trust it. It is not run on deploy because the
+  server's working tree has to stay clean for `git pull --ff-only`.
+- **Public pages** carry a `<link rel="canonical">`, a description, and OG and
+  Twitter tags. `agency.html` has no static canonical: its script adds one for
+  the `?slug=` it shows (or `/agency` for the index), and adds `noindex` for an
+  unknown slug. Bare `/agency` lists every agency by category.
+- **Private pages** (dashboard, staff, account and token pages, editors,
+  compose pages, alerts, profile, API reference, contact, QR) carry
+  `<meta name="robots" content="noindex">` and stay out of the sitemap.
+- **`robots.txt` does not disallow pages.** A crawler blocked there never reads
+  the page's `noindex`, so a linked private URL could still be indexed. It only
+  disallows `/backends/`, `/data/` and `/external-data/`, and has a single
+  `User-agent: *` group so rules can't drift between crawlers. The block between
+  the Cloudflare markers is Cloudflare's managed AI-crawler list; it does not
+  affect Google Search.
+
 ## Shared files
 
 | File | Purpose |
@@ -170,10 +192,10 @@ be served while blocking most other paths.
 ## The cache-busting rule
 
 **If `map-editor-module.js` changes, bump the `?v=` on its script tag in
-`map.html` in the same commit.** The tag is at `map.html:21518`:
+`map.html` in the same commit.** The tag is at `map.html:21538`:
 
 ```html
-<script src="map-editor-module.js?v=46"></script>
+<script src="map-editor-module.js?v=47"></script>
 ```
 
 `.htaccess` sets `no-cache, must-revalidate` on `.html`, `.css` and `.js`, which
@@ -419,7 +441,10 @@ through anyway.
 2. Confirm the inline scripts still parse — CI runs exactly that check.
 3. If you touched `map-editor-module.js`, bump the `?v=` in `map.html` in the
    same commit.
-4. Commit on `dev-beta`. Changes are live when the **owner** deploys. You do not
+4. If you added, removed or renamed a public page, run
+   `node scripts/build-sitemap.mjs` and commit `sitemap.xml`. A private page
+   gets `<meta name="robots" content="noindex">` instead.
+5. Commit on `dev-beta`. Changes are live when the **owner** deploys. You do not
    deploy, and you do not restart anything.
 
 ## Vocabulary

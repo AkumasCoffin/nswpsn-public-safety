@@ -8,10 +8,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0" />
   <meta name="theme-color" content="#0f172a">
 
-  <meta name="description" content="NSW Public Safety Network agency talkgroup IDs and aliases.">
+  <meta name="description" content="Talkgroup IDs, radio aliases and reference data for NSW emergency services, transport, utilities and other agencies.">
   <meta name="author" content="Forcequit">
 
-  <link rel="canonical" href="https://ausaware.forcequit.xyz/agency">
+  <!-- No static canonical: loadAgency() adds one for the agency in ?slug= (or
+       /agency for the index). A fixed /agency canonical here would tell Google
+       that all 46 agency pages are copies of the index. -->
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32x32.png">
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/ausaware-icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/ausaware-icon-180.png">
@@ -393,9 +395,61 @@
       return false;
     }
 
+    // Canonical + description for search engines. Set once per load, after the
+    // page knows which agency (or the index) it is showing.
+    function setPageSeo(canonicalUrl, description) {
+      let link = document.querySelector('link[rel="canonical"]');
+      if (!link) {
+        link = document.createElement('link');
+        link.rel = 'canonical';
+        document.head.appendChild(link);
+      }
+      link.href = canonicalUrl;
+      const metaDesc = document.querySelector('meta[name="description"]');
+      if (metaDesc && description) metaDesc.content = description;
+    }
+
+    // An unknown slug must not be indexed as a page of its own.
+    function setNoindex() {
+      if (document.querySelector('meta[name="robots"]')) return;
+      const m = document.createElement('meta');
+      m.name = 'robots';
+      m.content = 'noindex';
+      document.head.appendChild(m);
+    }
+
+    // Bare /agency: list every agency by category, so the page has content and
+    // search engines can reach each agency page from a plain link.
+    function renderIndex(data) {
+      setPageSeo('https://ausaware.forcequit.xyz/agency',
+        'Talkgroup IDs, radio aliases and reference data for NSW emergency services, transport, utilities and other agencies.');
+      document.getElementById('agency-breadcrumb').textContent = 'Agencies';
+      document.getElementById('agency-title').textContent = 'Agency Reference';
+      const cats = Array.isArray(data.categories) ? data.categories : [];
+      const total = cats.reduce((n, c) => n + (c.agencies ? c.agencies.length : 0), 0);
+      document.getElementById('agency-meta').textContent =
+        `${total} agencies. Pick one to see its talkgroup IDs and reference tables.`;
+      document.getElementById('agency-tgid-card').style.display = 'none';
+      const grid = document.getElementById('agency-content');
+      grid.insertAdjacentHTML('beforeend', cats.map((cat) => `
+        <article class="card">
+          <div class="card-header">
+            <div class="card-title">${escapeHtml(cat.name)}</div>
+            <div class="card-tag">${(cat.agencies || []).length}</div>
+          </div>
+          <div class="card-body">
+            <ul class="agency-index-list" style="list-style:none; margin:0; padding:0; display:grid; gap:0.35rem;">
+              ${(cat.agencies || []).map((a) => {
+                const count = data.agencies && data.agencies[a.slug] ? data.agencies[a.slug].count : 0;
+                return `<li><a href="agency?slug=${encodeURIComponent(a.slug)}"><i class="${escapeHtml(a.icon || 'fa-solid fa-building')}" aria-hidden="true" style="width:1.2em;"></i> ${escapeHtml(a.name)}</a>${count > 0 ? ` <span style="color:var(--text-soft); font-size:0.78rem;">${count} TGIDs</span>` : ''}</li>`;
+              }).join('')}
+            </ul>
+          </div>
+        </article>`).join(''));
+    }
+
     async function loadAgency() {
       const slug = getSlug();
-      if (!slug) { setNotFound(''); return; }
       let data;
       try {
         // Shared cache from agencies.js — avoids a duplicate fetch.
@@ -407,17 +461,16 @@
         document.getElementById('agency-meta').textContent = 'Failed to load agency data: ' + e.message;
         return;
       }
+      if (!slug) { renderIndex(data); return; }
       const agency = data.agencies && data.agencies[slug];
-      if (!agency) { setNotFound(slug); return; }
+      if (!agency) { setNoindex(); setNotFound(slug); return; }
 
       document.title = `AusAware – ${agency.name}`;
 
       // Per-agency SEO: point the canonical at this slug and describe the page
       // by agency name so each of the 46 agency pages indexes distinctly.
-      const canonical = document.querySelector('link[rel="canonical"]');
-      if (canonical) canonical.href = `https://ausaware.forcequit.xyz/agency?slug=${encodeURIComponent(slug)}`;
-      const metaDesc = document.querySelector('meta[name="description"]');
-      if (metaDesc) metaDesc.content = `${agency.name} talkgroup IDs, radio reference and NSW PSN monitoring info.`;
+      setPageSeo(`https://ausaware.forcequit.xyz/agency?slug=${encodeURIComponent(slug)}`,
+        `${agency.name} talkgroup IDs, radio aliases and reference data, on AusAware.`);
 
       document.getElementById('agency-breadcrumb').textContent = agency.category;
       document.getElementById('agency-title').textContent = agency.name;

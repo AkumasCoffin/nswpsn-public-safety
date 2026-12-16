@@ -54,42 +54,17 @@ Disallow: /
 
 # END Cloudflare Managed Content
 
-User-agent: Googlebot
-Allow: /
-# Token-bound pages — would 404 / show stale state without the token.
-Disallow: /reset-password
-Disallow: /verify-email
-# Authenticated-only pages.
-Disallow: /change-password
-Disallow: /dashboard
-Disallow: /map-editor
-Disallow: /staff
-Disallow: /contact
-# Internal data + backend artefacts.
-Disallow: /backends/
-Disallow: /data/
-Disallow: /external-data/
-Disallow: /api/
-
-User-agent: Googlebot-Image
-Allow: /
-
+# Search engines: everything public may be crawled. Private pages (dashboard,
+# staff, account and token pages, editors, compose pages) are NOT disallowed
+# here on purpose: they carry <meta name="robots" content="noindex">, and a
+# crawler blocked by robots.txt never sees that tag, so a linked URL could
+# still be indexed. Keep one group for all crawlers so the rules can't drift.
 User-agent: *
 Content-Signal: search=yes,ai-train=no
 Allow: /
-# Token-bound pages — would 404 / show stale state without the token.
-Disallow: /reset-password
-Disallow: /verify-email
-# Authenticated-only pages.
-Disallow: /change-password
-Disallow: /dashboard
-Disallow: /map-editor
-Disallow: /staff
-Disallow: /contact
-# Internal data + backend artefacts.
+# Repo internals that are not pages.
 Disallow: /backends/
 Disallow: /data/
 Disallow: /external-data/
-Disallow: /api/
 
 Sitemap: https://ausaware.forcequit.xyz/sitemap.xml
