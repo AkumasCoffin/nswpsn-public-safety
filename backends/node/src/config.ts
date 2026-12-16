@@ -393,6 +393,12 @@ const Schema = z.object({
   // Unset: the source is simply not polled.
   FLYITALY_ADSB_KEY: z.string().optional(),
 
+  // A file of proxy URLs (one per line: http://, https://, socks4://,
+  // socks5://, socks5h://) that Essential Energy's outage feed is fetched
+  // through while Cloudflare refuses the web host. Keep it out of git. Unset:
+  // the feed is fetched directly (sources/shared/proxyPool.ts).
+  ESSENTIAL_PROXY_FILE: z.string().optional(),
+
   // Which free ADS-B aggregators to poll, comma-separated, from adsb_fi,
   // adsb_lol, airplanes_live, adsb_one. airplanes.live went feeder-only in
   // Aug 2026 and adsb.one refuses us too, so they are opt-in (for an IP that

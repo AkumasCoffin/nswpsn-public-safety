@@ -171,7 +171,8 @@ describe('through the proxy pool', () => {
     const path = await import('node:path');
     const file = path.join(await fs.mkdtemp(path.join(os.tmpdir(), 'ee-')), 'proxies.txt');
     await fs.writeFile(file, 'http://10.9.0.1:8080\n');
-    process.env['ESSENTIAL_PROXY_FILE'] = file;
+    const { config } = await import('../../../src/config.js');
+    (config as { ESSENTIAL_PROXY_FILE?: string }).ESSENTIAL_PROXY_FILE = file;
     try {
       fetchTextMock.mockRejectedValue(new Error('HTTP 403'));
       fetchRawMock.mockImplementation(async (url: string) => ({
@@ -188,7 +189,7 @@ describe('through the proxy pool', () => {
       const { essentialProxyStats } = await import('../../../src/sources/essential.js');
       expect(essentialProxyStats()).toMatchObject({ configured: true, direct_ok: false, total: 1, healthy: 1 });
     } finally {
-      delete process.env['ESSENTIAL_PROXY_FILE'];
+      delete (config as { ESSENTIAL_PROXY_FILE?: string }).ESSENTIAL_PROXY_FILE;
     }
   });
 });

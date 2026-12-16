@@ -21,7 +21,7 @@
  *     changed on disk) and re-tests benched proxies whose bench has run out,
  *     and dead ones every DEAD_RECHECK_MS, against the caller's check URL.
  *
- * The list is a file outside git (path from the environment), one proxy URL
+ * The list is a file outside git (its path comes from config.ts), one proxy URL
  * per line: http://, https://, socks4://, socks5:// or socks5h://. Lines
  * starting with # are ignored.
  */
@@ -159,8 +159,8 @@ function scrub(msg: string, proxyUrl: string): string {
 export interface ProxyPoolOptions {
   /** Short name for logs. */
   name: string;
-  /** Environment variable holding the list file's path. */
-  fileEnv: string;
+  /** The list file's path, read on every use (unset or blank: no pool). */
+  file: () => string | null | undefined;
   /** What the background recheck fetches through each proxy. */
   checkUrl: string;
   /** Headers for every request (no credentials). */
@@ -187,7 +187,7 @@ export class ProxyPool {
   constructor(private readonly opts: ProxyPoolOptions) {}
 
   private get file(): string | null {
-    const f = process.env[this.opts.fileEnv];
+    const f = this.opts.file();
     return f && f.trim() ? f.trim() : null;
   }
 

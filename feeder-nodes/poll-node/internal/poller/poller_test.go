@@ -110,3 +110,20 @@ func TestFetchDoesNotFollowRedirects(t *testing.T) {
 		t.Fatalf("a redirect must come back as-is, not be followed: %+v", res)
 	}
 }
+
+// The answer goes back in one WebSocket frame and the backend closes an agent
+// socket whose frame passes 1 MB, so an oversized body must fail here, as an
+// ordinary failed request, and never be sent on.
+func TestFetchRefusesABodyOverTheCap(t *testing.T) {
+	big := strings.Repeat("a", maxBody+1)
+	res := fetchVia(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(big))
+	})
+	if res.Body != "" || !strings.Contains(res.Error, "discarded") || res.Refused {
+		t.Fatalf("want a failure with no body, got status=%d err=%q bodyLen=%d", res.Status, res.Error, len(res.Body))
+	}
+	if maxBody*2 > 1<<20 {
+		// Worst case JSON escaping roughly doubles a body; keep it inside 1 MB.
+		t.Fatalf("maxBody %d leaves no room under the backend's 1 MB frame limit", maxBody)
+	}
+}

@@ -22,7 +22,7 @@ beforeEach(async () => {
   process.env['PP_TEST_FILE'] = file;
   pool = new ProxyPool({
     name: 'test',
-    fileEnv: 'PP_TEST_FILE',
+    file: () => process.env['PP_TEST_FILE'],
     checkUrl: 'https://example.test/check',
     headers: {},
     validate: (b) => b.startsWith('['),
@@ -123,7 +123,7 @@ describe('ProxyPool', () => {
   });
 
   it('is not configured without the environment variable', () => {
-    const p = new ProxyPool({ name: 'x', fileEnv: 'PP_TEST_UNSET', checkUrl: 'https://e/', headers: {}, validate: () => true });
+    const p = new ProxyPool({ name: 'x', file: () => undefined, checkUrl: 'https://e/', headers: {}, validate: () => true });
     expect(p.isConfigured()).toBe(false);
     expect(p.stats()).toMatchObject({ configured: false, total: 0 });
   });

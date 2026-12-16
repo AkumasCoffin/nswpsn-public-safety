@@ -43,7 +43,9 @@ asks:
 - Host must be `opendata.adsb.fi` or `api.adsb.lol` (compiled in), `https`,
   port 443, no user info.
 - At most one request per host every 950 ms.
-- Redirects are not followed. Bodies over 8 MB are cut off as an error.
+- Redirects are not followed. Bodies over 480 KB are refused as an error, so the
+  reply always fits the backend's 1 MB limit on one agent message (a bigger
+  message would close the whole connection).
 - Timeout is clamped to 1 to 15 s.
 - Starts switched off. It only polls while the node's capture and feed
   switches are both on.
@@ -61,6 +63,9 @@ A node is a volunteer's machine, so its answers are checked, not trusted:
   aircraft. A jump faster than 3,000 km/h (plus 5 km) is dropped. A node whose
   recent answers hold at least 3 such positions, and at least 20% of the ones
   that could be checked, is quarantined: paused for an hour, then probed.
+- Only aircraft the server already holds can be checked this way. An aircraft
+  first seen in a poll node's answer is taken as given, so a node could add
+  made-up aircraft. Only `feeder:adsb` holders can run a poll node.
 - The public snapshot (`/api/adsb/aircraft` `upstreams`) lists all poll nodes
   as one `poll_nodes` entry, so no volunteer's node is named publicly.
 
@@ -71,10 +76,17 @@ and council area like the other kinds. Installers:
 
 - Linux x64 and arm64: a bash installer that downloads
   `nodeagent-poll-linux-<arch>`, checks its `.sha256`, and runs it as the
-  unprivileged `nswpsn-node` user under a hardened systemd unit.
+  unprivileged `nswpsn-poll` user under a hardened systemd unit,
+  `nswpsn-poll-node.service`.
 - Windows x64: a PowerShell installer that downloads
   `nodeagent-poll-windows-amd64.exe`, checks its `.sha256` and installs the
-  service.
+  `nswpsn-poll-node` service.
+
+A poll node has its own service name, user and folders (`/opt`, `/etc` and
+`/var/lib/nswpsn-poll-node` on Linux; `AusAware Poll Node` under Program Files
+and ProgramData on Windows). The radio, pager and ADS-B agents all use
+`nswpsn-node`, so a poll node can run beside one of them on the same machine
+without replacing it or taking its install id.
 
 The deploy (`backends/node/scripts/deploy.sh`) cross-builds the three
 binaries into `<webroot>/downloads`. Updates come through the manifest entry

@@ -126,8 +126,9 @@ function sanitizeReply(data: unknown): PollReply {
   const r: PollReply = {
     status: typeof d['status'] === 'number' && Number.isFinite(d['status']) ? d['status'] : 0,
   };
-  // The agent caps a body at 8 MB; anything beyond is not what was asked for.
-  if (typeof d['body'] === 'string' && d['body'].length <= 8 * 1024 * 1024) r.body = d['body'];
+  // The agent caps a body at 480 KB so its reply fits the 1 MB agent frame
+  // limit (node-ws.ts MAX_PAYLOAD); a frame past that never gets here.
+  if (typeof d['body'] === 'string' && d['body'].length <= 1024 * 1024) r.body = d['body'];
   const ra = str(d['retryAfter'], 64);
   if (ra !== undefined) r.retryAfter = ra;
   const rr = str(d['rateLimitReset'], 64);

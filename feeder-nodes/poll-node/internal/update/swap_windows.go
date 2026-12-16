@@ -18,7 +18,7 @@ import (
 // dev runs). This process then exits so the helper's move can succeed.
 //
 // NOTE: the restart path can only be end-to-end verified on a real machine with
-// the nswpsn-node service installed (or a real staged download). Compile-tested
+// the nswpsn-poll-node service installed (or a real staged download). Compile-tested
 // here; the batch logic is best-effort and documented for the operator.
 func swapAndRestart(exePath, pendingPath string) error {
 	if _, err := os.Stat(pendingPath); err != nil {
@@ -36,7 +36,7 @@ if errorlevel 1 (
   ping -n 2 127.0.0.1 >nul
   goto retry
 )
-sc start nswpsn-node >nul 2>&1
+sc start nswpsn-poll-node >nul 2>&1
 if errorlevel 1 (
   start "" "%%TARGET%%" run
 )

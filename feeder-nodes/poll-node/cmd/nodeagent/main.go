@@ -8,7 +8,7 @@
 // rate limits, so the map gets positions between the server's own polls.
 //
 // It shares the other agents' OS-service integration (github.com/kardianos/
-// service): install/uninstall/start/stop manage a "nswpsn-node" system service,
+// service): install/uninstall/start/stop manage a "nswpsn-poll-node" system service,
 // and "run" works both under a service manager and as a plain foreground
 // process. It only ever self-updates its own binary.
 package main
@@ -37,9 +37,10 @@ import (
 )
 
 // serviceName is the OS service identifier used by install/start/etc. It matches
-// the name the self-update helper restarts. The ADS-B node runs on its own
-// machine, so sharing the radio agent's service name is fine (no conflict).
-const serviceName = "nswpsn-node"
+// the name the self-update helper restarts (update/swap_windows.go). It is NOT
+// the other agents' "nswpsn-node": a poll node is often added to a machine that
+// already runs a radio or ADS-B node, and sharing the name would replace it.
+const serviceName = "nswpsn-poll-node"
 
 func main() {
 	log.SetFlags(log.LstdFlags | log.Lmsgprefix)

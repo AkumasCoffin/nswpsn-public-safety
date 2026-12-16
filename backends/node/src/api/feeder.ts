@@ -899,10 +899,12 @@ function pollLinuxInstaller(enrolCode: string): string {
     `  *) echo "unsupported architecture: $(uname -m) (poll nodes are amd64/arm64)" >&2; exit 1;;`,
     `esac`,
     ``,
-    `install -d /opt/nswpsn-node /etc/nswpsn-node /var/lib/nswpsn-node`,
-    `id nswpsn-node >/dev/null 2>&1 || useradd -r -s /usr/sbin/nologin nswpsn-node`,
+    `# Its own service, user and folders: the radio, pager and ADS-B agents all use`,
+    `# nswpsn-node, and a poll node is often added beside one of them.`,
+    `install -d /opt/nswpsn-poll-node /etc/nswpsn-poll-node /var/lib/nswpsn-poll-node`,
+    `id nswpsn-poll >/dev/null 2>&1 || useradd -r -s /usr/sbin/nologin nswpsn-poll`,
     ``,
-    `systemctl stop nswpsn-node 2>/dev/null || true`,
+    `systemctl stop nswpsn-poll-node 2>/dev/null || true`,
     `echo "Downloading poll node agent..."`,
     `AGENT_URL="\${DOWNLOADS%/}/nodeagent-poll-linux-\${ARCH}"`,
     `TMP_BIN="$(mktemp)"`,
@@ -924,44 +926,44 @@ function pollLinuxInstaller(enrolCode: string): string {
     `    fi`,
     `  fi`,
     `fi`,
-    `install -m 0755 "$TMP_BIN" /opt/nswpsn-node/nodeagent`,
+    `install -m 0755 "$TMP_BIN" /opt/nswpsn-poll-node/nodeagent`,
     `rm -f "$TMP_BIN"`,
-    `chown -R nswpsn-node:nswpsn-node /opt/nswpsn-node`,
+    `chown -R nswpsn-poll:nswpsn-poll /opt/nswpsn-poll-node`,
     ``,
     `# Preserve an existing install_id across re-runs (it is bound to this node).`,
     `INSTALL_ID=""`,
-    `if [ -f /etc/nswpsn-node/agent.yaml ]; then`,
-    `  INSTALL_ID="$(awk '/^install_id:/{print $2; exit}' /etc/nswpsn-node/agent.yaml | tr -d '"')"`,
+    `if [ -f /etc/nswpsn-poll-node/agent.yaml ]; then`,
+    `  INSTALL_ID="$(awk '/^install_id:/{print $2; exit}' /etc/nswpsn-poll-node/agent.yaml | tr -d '"')"`,
     `fi`,
     `case "$INSTALL_ID" in`,
     `  ""|*[!A-Za-z0-9._-]*) INSTALL_ID="";;`,
     `esac`,
-    `cat > /etc/nswpsn-node/agent.yaml <<YAML`,
+    `cat > /etc/nswpsn-poll-node/agent.yaml <<YAML`,
     `server_url: "\${SERVER_URL}"`,
     `node_token: ""`,
     `enrol_code: "\${ENROL_CODE}"`,
     `install_id: "\${INSTALL_ID}"`,
     `kind: "poll"`,
-    `data_dir: "/var/lib/nswpsn-node"`,
+    `data_dir: "/var/lib/nswpsn-poll-node"`,
     `YAML`,
-    `chown -R nswpsn-node:nswpsn-node /etc/nswpsn-node /var/lib/nswpsn-node`,
-    `chmod 0750 /etc/nswpsn-node && chmod 0640 /etc/nswpsn-node/agent.yaml`,
+    `chown -R nswpsn-poll:nswpsn-poll /etc/nswpsn-poll-node /var/lib/nswpsn-poll-node`,
+    `chmod 0750 /etc/nswpsn-poll-node && chmod 0640 /etc/nswpsn-poll-node/agent.yaml`,
     ``,
-    `cat > /etc/systemd/system/nswpsn-node.service <<UNIT`,
+    `cat > /etc/systemd/system/nswpsn-poll-node.service <<UNIT`,
     `[Unit]`,
     `Description=AusAware poll node agent`,
     `After=network-online.target`,
     `Wants=network-online.target`,
     `[Service]`,
     `Type=simple`,
-    `User=nswpsn-node`,
-    `ExecStart=/opt/nswpsn-node/nodeagent run --config /etc/nswpsn-node/agent.yaml`,
+    `User=nswpsn-poll`,
+    `ExecStart=/opt/nswpsn-poll-node/nodeagent run --config /etc/nswpsn-poll-node/agent.yaml`,
     `Restart=always`,
     `RestartSec=5`,
     `RestartPreventExitStatus=66`,
     `NoNewPrivileges=true`,
     `ProtectSystem=strict`,
-    `ReadWritePaths=/opt/nswpsn-node /var/lib/nswpsn-node /etc/nswpsn-node`,
+    `ReadWritePaths=/opt/nswpsn-poll-node /var/lib/nswpsn-poll-node /etc/nswpsn-poll-node`,
     `ProtectHome=true`,
     `PrivateTmp=true`,
     `PrivateDevices=true`,
@@ -973,13 +975,18 @@ function pollLinuxInstaller(enrolCode: string): string {
     `WantedBy=multi-user.target`,
     `UNIT`,
     `systemctl daemon-reload`,
-    `systemctl enable --now nswpsn-node.service`,
-    `echo "Done. The poll node is installed and starting. Check: systemctl status nswpsn-node"`,
+    `systemctl enable --now nswpsn-poll-node.service`,
+    `echo "Done. The poll node is installed and starting. Check: systemctl status nswpsn-poll-node"`,
     ``,
   ].join('\n');
 }
 
 // ---- Windows: one self-contained PowerShell installer, token baked in -------
+/** TEST-ONLY. */
+export function _windowsInstaller(enrolCode: string, kind: string): string {
+  return windowsInstaller(enrolCode, kind);
+}
+
 function windowsInstaller(enrolCode: string, kind: string): string {
   const T = psSingleQuote(enrolCode);
   const S = psSingleQuote(SERVER_URL);
@@ -988,6 +995,10 @@ function windowsInstaller(enrolCode: string, kind: string): string {
   // Radio and poll nodes have Windows agents. Each kind has its own binary.
   const isPoll = kind === 'poll';
   const agentFile = isPoll ? 'nodeagent-poll-windows-amd64.exe' : 'nodeagent-windows-amd64.exe';
+  // A poll node gets its own folders and service (nodeagent-poll registers
+  // "nswpsn-poll-node"), so it can sit beside a radio node without replacing it.
+  const folder = isPoll ? 'AusAware Poll Node' : 'NSWPSN Node';
+  const svcName = isPoll ? 'nswpsn-poll-node' : 'nswpsn-node';
   return [
     isPoll
       ? `# AusAware poll node installer. A single-use enrolment code is baked`
@@ -1008,8 +1019,8 @@ function windowsInstaller(enrolCode: string, kind: string): string {
     `  Start-Process powershell -Verb RunAs -ArgumentList @('-ExecutionPolicy','Bypass','-File',$PSCommandPath); exit`,
     `}`,
     ``,
-    `$dir  = Join-Path $env:ProgramFiles 'NSWPSN Node'`,
-    `$data = Join-Path $env:ProgramData 'NSWPSN Node'`,
+    `$dir  = Join-Path $env:ProgramFiles ${psSingleQuote(folder)}`,
+    `$data = Join-Path $env:ProgramData ${psSingleQuote(folder)}`,
     `New-Item -ItemType Directory -Force -Path $dir, $data | Out-Null`,
     ``,
     `Write-Host 'Downloading node agent...'`,
@@ -1027,8 +1038,8 @@ function windowsInstaller(enrolCode: string, kind: string): string {
       `  $got = (Get-FileHash -Algorithm SHA256 -Path $agentTmp).Hash.ToLower()`,
       `  if ($want -ne $got) { Remove-Item $agentTmp -Force; throw "agent checksum mismatch (expected $want, got $got)" }`,
       `}`,
-      `$svc = Get-Service -Name 'nswpsn-node' -ErrorAction SilentlyContinue`,
-      `if ($svc -and $svc.Status -eq 'Running') { Stop-Service -Name 'nswpsn-node' -Force }`,
+      `$svc = Get-Service -Name '${svcName}' -ErrorAction SilentlyContinue`,
+      `if ($svc -and $svc.Status -eq 'Running') { Stop-Service -Name '${svcName}' -Force }`,
       `Move-Item -Force -Path $agentTmp -Destination (Join-Path $dir 'nodeagent.exe')`,
         ]
       : [`Invoke-WebRequest -Uri "$Downloads/${agentFile}" -OutFile (Join-Path $dir 'nodeagent.exe') -UseBasicParsing`]),
@@ -1053,7 +1064,9 @@ function windowsInstaller(enrolCode: string, kind: string): string {
     ``,
     `& (Join-Path $dir 'nodeagent.exe') install --config $cfgPath`,
     ...(isPoll ? [`& (Join-Path $dir 'nodeagent.exe') start --config $cfgPath`] : []),
-    `Write-Host 'Installed. The NSWPSN Node service is registered and starting.'`,
+    isPoll
+      ? `Write-Host 'Installed. The AusAware Poll Node service is registered and starting.'`
+      : `Write-Host 'Installed. The NSWPSN Node service is registered and starting.'`,
     ``,
   ].join('\r\n');
 }

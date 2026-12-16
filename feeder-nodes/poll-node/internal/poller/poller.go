@@ -45,9 +45,13 @@ const (
 	// host. The aggregators document one request a second; a little over
 	// that absorbs timer jitter at the backend.
 	minHostGap = 950 * time.Millisecond
-	// maxBody caps a response. A 250 nm point query over a busy area is a
-	// few hundred KB; anything near this is not what was asked for.
-	maxBody = 8 << 20
+	// maxBody caps a response. A 250 nm point query is roughly 700 bytes an
+	// aircraft, so even 300 aircraft is about 210 KB. The answer goes back inside one WebSocket frame, and the
+	// backend closes any agent socket whose frame passes 1 MB (node-ws.ts
+	// MAX_PAYLOAD), so the cap leaves room for JSON escaping (at worst about
+	// double, every quote gaining a backslash) and the envelope:
+	// a bigger answer fails this one request instead of the whole connection.
+	maxBody = 480 << 10
 	// Timeout bounds, whatever the backend asks for.
 	minTimeout     = 1 * time.Second
 	maxTimeout     = 15 * time.Second

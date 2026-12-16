@@ -84,10 +84,10 @@ The agent compares three numeric parts. `6.14.1-beta.7` therefore reads as
 |---|---|---|
 | `sdrtrunk` | `0.7.24` | the committed digests for `windows-amd64` and `linux-amd64` — the artifact is a GitHub release asset, so there is no local file to hash |
 | `rdio` | `6.14.1-beta.7` | the committed digests for `windows-amd64` and `linux-amd64`, same reason |
-| `agent` | `0.2.47` | computed at serve time from the `linux-amd64`, `linux-arm64` and `windows-amd64` binaries the deploy cross-builds into `<webroot>/downloads`. The committed values are empty and are never what is served |
-| `pager-agent` | `0.1.27` | the same, for the two Linux builds |
-| `adsb-agent` | `0.1.19` | the same, for the two Linux builds |
-| `poll-agent` | `0.1.0` | the same, for `linux-amd64`, `linux-arm64` and `windows-amd64` |
+| `agent` | `0.2.48` | computed at serve time from the `linux-amd64`, `linux-arm64` and `windows-amd64` binaries the deploy cross-builds into `<webroot>/downloads`. The committed values are empty and are never what is served |
+| `pager-agent` | `0.1.28` | the same, for the two Linux builds |
+| `adsb-agent` | `0.1.20` | the same, for the two Linux builds |
+| `poll-agent` | `0.1.1` | the same, for `linux-amd64`, `linux-arm64` and `windows-amd64` |
 
 Both runtimes ship `amd64` only. The deploy also builds a `linux-arm64` radio
 agent, but there is no `arm64` `sdrtrunk` or `rdio` for it to install, so an ARM
@@ -155,7 +155,7 @@ the update and keeps running what it has.
 - **What is signed**, per component and platform:
   `ausaware-node-update-v1|<component>|<version>|<platform>|<sha256>`, where
   `<component>` is the key in `node-versions.json` (`agent`, `pager-agent`,
-  `adsb-agent`, `sdrtrunk`, `rdio`). Naming the component means a radio agent's
+  `adsb-agent`, `poll-agent`, `sdrtrunk`, `rdio`). Naming the component means a radio agent's
   signature can't pass for a pager node, even though both are served as `agent`.
 - **The key** is `/root/.ausaware/node-signing.key` on the web host (mode 600;
   `NODE_SIGNING_KEY_FILE` overrides the path). Create it once, as root:
@@ -163,7 +163,7 @@ the update and keeps running what it has.
   refuses to overwrite an existing key. **Back it up offline**: agents built with
   a key only accept that key, so losing it means every node needs a manual
   reinstall.
-- **The deploy** (`deploy.sh`) reads the public half and builds it into the three
+- **The deploy** (`deploy.sh`) reads the public half and builds it into the four
   agents (`-ldflags -X …/internal/update.SigningPublicKey=…`). It rebuilds an
   agent whose built-in key differs from the current one even without a version
   bump (`nodeagent version` prints an `update-signing-key` line). After the
@@ -178,9 +178,13 @@ the update and keeps running what it has.
   built unsigned and behave as before: sha256 only. The deploy prints a warning.
   Agents from before this change ignore `sig`.
 
-The first deploy after the key is created rolls the signed agents out to the
-fleet as an ordinary version bump; nodes on older agents take that update on
-sha256 alone, and every update after it is signature-checked.
+Nodes only take an agent whose **version** is newer than the one they run. A
+rebuild of the same version with a new key is published, but no running node
+picks it up. So the first deploy after the key is created must also bump every
+agent's version in `node-versions.json`, or the fleet keeps its unsigned builds
+until the next bump. Nodes on older agents take that update on sha256 alone,
+and every update after it is signature-checked. (Dec 16 2026: radio 0.2.48,
+pager 0.1.28, adsb 0.1.20 and poll 0.1.1 were bumped for this reason.)
 
 ---
 

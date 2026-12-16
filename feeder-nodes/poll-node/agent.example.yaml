@@ -4,8 +4,8 @@
 # baked in — download it from the Feeder page rather than copying this by hand.
 # This exists to document what the fields mean.
 #
-# Installed location: /etc/nswpsn-node/agent.yaml on Linux (0640, owned by
-# nswpsn-node), or beside nodeagent.exe on Windows.
+# Installed location: /etc/nswpsn-poll-node/agent.yaml on Linux (0640, owned by
+# nswpsn-poll), or %ProgramData%\AusAware Poll Node\agent.yaml on Windows.
 
 # Backend base URL. MUST be https: the agent self-updates over this channel.
 server_url: "https://api.forcequit.xyz"
@@ -26,7 +26,7 @@ install_id: ""
 kind: "poll"
 
 # Working directory (the last applied config is kept here).
-data_dir: "/var/lib/nswpsn-node"
+data_dir: "/var/lib/nswpsn-poll-node"
 
 # There is nothing else to set. What the node fetches, and when, comes from
 # the backend one request at a time, and the agent will only ever contact the

@@ -89,7 +89,7 @@ Public Safety Network — it is not the network.
 
 | Term | Meaning |
 |------|---------|
-| Node | A feeder-node receiver (radio, pager, or adsb). Linux box + SDR dongle + agent binary. |
+| Node | A feeder-node agent on a volunteer machine: a receiver (radio, pager, or adsb: Linux box + SDR dongle + agent binary), or a poll node (no radio; fetches aircraft data from its own connection when the server asks). |
 | Agent | The Go binary running on a node. One per kind: `nodeagent`, `nodeagent-pager`, `nodeagent-adsb`. |
 | Component | A supervised sub-process the agent manages (sdrtrunk, rdio, dump1090). Only the radio agent has components; pager and adsb are single-process. |
 | Reception | A single observation (one talkgroup heard by one node at one site). Not a "call" — the word "call" is reserved for rdio's accepted-into-rdio objects. |

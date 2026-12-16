@@ -83,6 +83,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   all poll nodes as one `poll_nodes` entry. Kill switch: `POLL_NODES_DISABLED`.
   Agent `poll-agent` 0.1.0.
 
+### Fixed (review of Dec 16 changes)
+- **nodes:** a poll node installs as its own service (`nswpsn-poll-node`), user
+  and folders on Linux and Windows. It used the radio/pager/ADS-B agents'
+  `nswpsn-node`, so installing one on a machine that already ran a node
+  replaced that node and reused its install id, and enrolment was refused.
+- **nodes:** the poll agent refuses answers over 480 KB. Its reply has to fit
+  the backend's 1 MB limit on one agent message, and a bigger one closed the
+  node's whole connection instead of failing that request.
+- **nodes:** every agent bumped (radio 0.2.48, pager 0.1.28, adsb 0.1.20, poll
+  0.1.1) so the builds carrying the update-signing key reach running nodes:
+  agents only update to a newer version.
+- **backend:** `ESSENTIAL_PROXY_FILE` is read through `config.ts` like every
+  other setting.
+
 ### Changed (frontend scripts)
 - **site:** the 17 first-party scripts moved from the repo root into `js/`
   (`config.js` stays at the root). Every script tag now carries `?v=N`, so a

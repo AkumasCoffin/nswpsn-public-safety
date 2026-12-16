@@ -32,6 +32,7 @@
  */
 import { fetchText } from './shared/http.js';
 import { ProxyPool, type ProxyPoolStats } from './shared/proxyPool.js';
+import { config } from '../config.js';
 import { registerSource } from '../services/sourceRegistry.js';
 import { log } from '../lib/log.js';
 import type { ArchiveRow } from '../store/archive.js';
@@ -60,7 +61,7 @@ const looksLikeJsonArray = (body: string): boolean => body.trimStart().startsWit
 const looksLikeLocalityList = (body: string): boolean => body.includes('|');
 const proxyPool = new ProxyPool({
   name: 'essential',
-  fileEnv: 'ESSENTIAL_PROXY_FILE',
+  file: () => config.ESSENTIAL_PROXY_FILE,
   checkUrl: FEEDS.current,
   headers: REQUEST_HEADERS,
   validate: looksLikeJsonArray,
