@@ -21,11 +21,13 @@ Read [`../../OPERATING-RULES.md`](../../OPERATING-RULES.md) before changing anyt
 
 ## Why it exists when public aggregators already have ADS-B
 
-AusAware already fans out across adsb.lol, adsb.fi, airplanes.live and adsb.one,
-plus FlyItalyADSB when `FLYITALY_ADSB_KEY` is set
-(`backends/node/src/sources/adsb.ts`, 8s). The node fleet is a different thing:
-its own hardware, several times fresher than the aggregators' roughly 15-20s
-effective cadence, and with coverage and range statistics AusAware owns.
+AusAware already polls the free aggregators (adsb.fi in rotation, adsb.lol
+paced to its daily quota, airplanes.live and adsb.one only if listed in
+`ADSB_UPSTREAMS`), plus FlyItalyADSB when `FLYITALY_ADSB_KEY` is set
+(`backends/node/src/sources/adsb.ts`; see docs/architecture.md, Path 4). The
+node fleet is a different thing: its own hardware, several times fresher than
+the aggregators' roughly 20-30s effective cadence, and with coverage and range
+statistics AusAware owns.
 
 Both exist side by side. Do not conflate them — `/api/adsb/aircraft` is the
 aggregator fan-out; the node path is `/api/node-ingest/adsb-upload` and the

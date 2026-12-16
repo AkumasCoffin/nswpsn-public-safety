@@ -388,9 +388,22 @@ const Schema = z.object({
     .transform((s) => s === 'true'),
 
   // FlyItalyADSB API key (free plan: https://flyitalyadsb.com/data/api/).
-  // Adds FlyItalyADSB as a fifth, rate-budgeted ADS-B upstream over NSW
-  // (sources/adsb.ts). Unset: the source is simply not polled.
+  // Adds FlyItalyADSB as a rate-budgeted ADS-B upstream beside the rotation,
+  // one circle at a time over the busiest areas nationwide (sources/adsb.ts).
+  // Unset: the source is simply not polled.
   FLYITALY_ADSB_KEY: z.string().optional(),
+
+  // Which free ADS-B aggregators to poll, comma-separated, from adsb_fi,
+  // adsb_lol, airplanes_live, adsb_one. airplanes.live went feeder-only in
+  // Aug 2026 and adsb.one refuses us too, so they are opt-in (for an IP that
+  // feeds them). FlyItalyADSB is governed by its key, not this list.
+  ADSB_UPSTREAMS: z.string().default('adsb_fi,adsb_lol'),
+
+  // adsb.lol's daily request quota for this IP (500 without a key, Dec 2026).
+  // Above 0, adsb.lol is paced so the quota lasts the day (~1 request every
+  // 192 s at 500). 0 puts it back in the full rotation, for a key whose quota
+  // can take that.
+  ADSB_LOL_DAILY_LIMIT: z.coerce.number().int().min(0).default(500),
 
   // Kill switch for the Dorsal Watch shark-report feed. When true the source
   // still registers but serves an empty snapshot, so /api/dorsal/reports and

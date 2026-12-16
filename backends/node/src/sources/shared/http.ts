@@ -95,6 +95,20 @@ export function parseRetryAfter(value: string | null | undefined, nowMs: number)
   return Number.isFinite(at) ? Math.max(0, at - nowMs) : null;
 }
 
+/**
+ * x-ratelimit-reset as ms from now, for a 429 that has no Retry-After.
+ * adsb.lol sends only this one (seconds until the daily window resets, e.g.
+ * "56010"). Values that look like an epoch timestamp are ignored rather than
+ * read as a pause of fifty years.
+ */
+export function parseRateLimitReset(value: string | null | undefined): number | null {
+  if (!value) return null;
+  const v = value.trim();
+  if (!/^\d+$/.test(v)) return null;
+  const sec = Number(v);
+  return sec > 0 && sec <= 86_400 * 2 ? sec * 1000 : null;
+}
+
 export interface FetchOptions {
   /** Hard timeout in ms. Defaults to 15s. */
   timeoutMs?: number;
@@ -138,7 +152,8 @@ async function doFetch(
         `HTTP ${res.status} for ${safeUrl}`,
         res.status,
         url,
-        parseRetryAfter(res.headers.get('retry-after'), Date.now()),
+        parseRetryAfter(res.headers.get('retry-after'), Date.now()) ??
+          (res.status === 429 ? parseRateLimitReset(res.headers.get('x-ratelimit-reset')) : null),
       );
     }
     // Pass headers through as a vanilla Headers-shaped object so

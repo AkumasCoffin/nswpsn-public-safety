@@ -59,6 +59,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   assigns" keeps the coordinator step. The card also shows who is on duty.
   Migration 147.
 
+### Changed (aircraft polling)
+- **aircraft:** airplanes.live and adsb.one are no longer polled by default
+  (both refuse non-feeders since Aug 2026); `ADSB_UPSTREAMS` turns them back on.
+- **aircraft:** adsb.lol is paced to its 500-a-day quota instead of using it
+  up by early afternoon (`ADSB_LOL_DAILY_LIMIT`), and a 429 now rests it until
+  its daily window resets (`x-ratelimit-reset`).
+- **aircraft:** circles are weighted by their own traffic, not by state: busy
+  circles every sweep, empty ones every third sweep and at least once a minute.
+  The fixed 8 s wait between sweeps is now 2 s. FlyItalyADSB now asks for the
+  busiest circles nationwide instead of the four NSW quadrants.
+- **aircraft:** upstream pause lines in the log now name the source and the
+  error.
+
 ### Changed (frontend scripts)
 - **site:** the 17 first-party scripts moved from the repo root into `js/`
   (`config.js` stays at the root). Every script tag now carries `?v=N`, so a

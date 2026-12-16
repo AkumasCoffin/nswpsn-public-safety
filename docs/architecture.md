@@ -568,11 +568,18 @@ to be mid-transmission at the instant of a poll.
 
 ## Path 4 — ADS-B, which is two different things
 
-1. **Public aggregators.** `src/sources/adsb.ts` fans out across adsb.lol,
-   adsb.fi, airplanes.live and adsb.one every 8s — the fastest source in the
-   registry. With `FLYITALY_ADSB_KEY` set, FlyItalyADSB is polled beside them
-   over NSW only, one request every 12 s at most (free plan budget; its data
-   is CC BY-SA 4.0 and credited on data-sources.html and the map).
+1. **Public aggregators.** `src/sources/adsb.ts` polls the aggregators named
+   in `ADSB_UPSTREAMS` (default `adsb_fi,adsb_lol`; airplanes.live went
+   feeder-only in Aug 2026 and adsb.one refuses us, so both are opt-in). The
+   rotation hosts share the 28 circles at ~1.1 s per request, re-arming 2 s
+   after each sweep. Circles are weighted by their own traffic, never by
+   state: one with aircraft (or holding one we are carrying) is fetched every
+   sweep, an empty one every 3rd sweep and at least once a minute. adsb.lol
+   has a 500-a-day quota per IP, so it is paced (`ADSB_LOL_DAILY_LIMIT`, one
+   request every ~192 s) beside the rotation, as is FlyItalyADSB when
+   `FLYITALY_ADSB_KEY` is set (one every 12 s at most; CC BY-SA 4.0, credited
+   on data-sources.html and the map). Paced hosts ask for the busiest circle
+   they visited longest ago, anywhere in Australia.
    Serves `/api/adsb/aircraft` and prebuilt `/api/adsb/trails`. Kill switch:
    `ADSB_DISABLED`.
 2. **AusAware's own aircraft nodes.** The aircraft agent supervises

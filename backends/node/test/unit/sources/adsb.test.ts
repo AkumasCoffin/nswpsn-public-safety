@@ -16,6 +16,11 @@ const configMock: Record<string, unknown> = {
   NSWPSN_API_KEY: 'test-key',
   PORT: 3001,
   ADSB_DISABLED: false,
+  // The rotation tests below were written against all four free upstreams
+  // sharing the circles; the production defaults (adsb.fi + a paced adsb.lol)
+  // have their own tests at the end.
+  ADSB_UPSTREAMS: 'adsb_lol,adsb_fi,airplanes_live,adsb_one',
+  ADSB_LOL_DAILY_LIMIT: 0,
 };
 
 vi.mock('../../../src/sources/shared/http.js', () => ({
@@ -821,7 +826,7 @@ describe('adsb FlyItalyADSB supplement', () => {
     expect(fetchJsonMock.mock.calls).toHaveLength(28);
   });
 
-  it('sends one keyed NSW request beside the rotation and merges what it hears', async () => {
+  it('sends one keyed request beside the rotation and merges what it hears', async () => {
     configMock.FLYITALY_ADSB_KEY = ' fly-key ';
     fetchJsonMock.mockImplementation((url: string) =>
       Promise.resolve(url.includes('flyitalyadsb.com')
@@ -839,7 +844,7 @@ describe('adsb FlyItalyADSB supplement', () => {
     expect(snap.upstreams.find((u) => u.id === 'flyitaly')).toMatchObject({ ok: true, circles_ok: 1, count: 1 });
   });
 
-  it('keeps to one request per interval and cycles the NSW quadrants', async () => {
+  it('keeps to one request per interval and cycles nationwide, not one state', async () => {
     configMock.FLYITALY_ADSB_KEY = 'fly-key';
     fetchJsonMock.mockResolvedValue({ ac: [] });
     await poll();
@@ -859,7 +864,9 @@ describe('adsb FlyItalyADSB supplement', () => {
       'lat/-30.4/lon/150.5/dist/463',
       'lat/-35.2/lon/144.1/dist/463',
       'lat/-35.2/lon/150.5/dist/463',
-      'lat/-30.4/lon/144.1/dist/463',
+      // Every circle answered empty, so none is busier than another: the
+      // fifth request moves on to the next circle (Victoria), not back to NSW.
+      'lat/-37.4/lon/144.6/dist/463',
     ]);
   });
 
@@ -878,5 +885,170 @@ describe('adsb FlyItalyADSB supplement', () => {
     const paused = await poll();
     expect(flyCalls()).toHaveLength(1);
     expect(paused.upstreams.find((u) => u.id === 'flyitaly')?.error).toContain('rate_limited');
+  });
+});
+
+describe('adsb traffic weighting and default upstreams', () => {
+  const T0 = 1_800_000_000_000;
+  /** Answer each circle URL with one aircraft at that circle's own centre
+   *  when it is in `busyIds`, else empty. */
+  async function answerBusy(busyIds: Set<string>) {
+    const { CIRCLES } = await import('../../../src/sources/adsb.js');
+    fetchJsonMock.mockImplementation((url: string) => {
+      const nums = (url.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+      const c = CIRCLES.find((k) => nums.includes(k.lat) && nums.includes(k.lon));
+      return Promise.resolve({
+        ac: c && busyIds.has(c.id) ? [raw({ hex: `b${c.id}`.slice(0, 6), lat: c.lat, lon: c.lon })] : [],
+      });
+    });
+  }
+  beforeEach(async () => {
+    fetchJsonMock.mockReset();
+    vi.useFakeTimers();
+    vi.setSystemTime(T0);
+    const { _resetAdsbHoldoverForTests, _resetAdsbTrailsForTests } = await import('../../../src/sources/adsb.js');
+    _resetAdsbHoldoverForTests();
+    _resetAdsbTrailsForTests();
+  });
+  afterEach(() => {
+    configMock.ADSB_UPSTREAMS = 'adsb_lol,adsb_fi,airplanes_live,adsb_one';
+    configMock.ADSB_LOL_DAILY_LIMIT = 0;
+    vi.useRealTimers();
+  });
+  async function poll() {
+    const { fetchAdsbAircraft } = await import('../../../src/sources/adsb.js');
+    const p = fetchAdsbAircraft();
+    await vi.runAllTimersAsync();
+    return p;
+  }
+  const callsTo = (host: string) =>
+    fetchJsonMock.mock.calls.filter(([url]) => String(url).includes(host)).length;
+
+  it('deals empty circles only every third poll, busy ones every poll, wherever they are', async () => {
+    // Busy: Perth (wa_sw) and Hobart (tas), far from every other centre...
+    // but circles overlap, so a held aircraft also keeps its neighbours busy.
+    await answerBusy(new Set(['wa_sw', 'tas']));
+    await poll(); // nothing known yet: all 28
+    expect(fetchJsonMock.mock.calls).toHaveLength(28);
+    const { CIRCLES } = await import('../../../src/sources/adsb.js');
+    const near = (id: string) => {
+      const c = CIRCLES.find((k) => k.id === id)!;
+      return CIRCLES.filter((k) => {
+        const r = Math.PI / 180;
+        const a = Math.sin(((k.lat - c.lat) * r) / 2) ** 2
+          + Math.cos(c.lat * r) * Math.cos(k.lat * r) * Math.sin(((k.lon - c.lon) * r) / 2) ** 2;
+        return 12_742 * Math.asin(Math.sqrt(a)) <= 250 * 1.852;
+      }).length;
+    };
+    const busyCount = near('wa_sw') + near('tas');
+    expect(busyCount).toBeLessThan(28);
+    fetchJsonMock.mockClear();
+    vi.setSystemTime(T0 + 25_000);
+    await poll(); // only the circles that hold the two aircraft
+    expect(fetchJsonMock.mock.calls).toHaveLength(busyCount);
+    fetchJsonMock.mockClear();
+    vi.setSystemTime(T0 + 30_000);
+    await poll();
+    expect(fetchJsonMock.mock.calls).toHaveLength(busyCount);
+    fetchJsonMock.mockClear();
+    vi.setSystemTime(T0 + 35_000);
+    await poll(); // third poll since the empties were dealt: all again
+    expect(fetchJsonMock.mock.calls).toHaveLength(28);
+  });
+
+  it('looks at an empty circle at least once a minute however few polls run', async () => {
+    fetchJsonMock.mockResolvedValue({ ac: [] });
+    await poll();
+    fetchJsonMock.mockClear();
+    vi.setSystemTime(T0 + 20_000);
+    await poll(); // too soon, and only the second poll: nothing to ask
+    expect(fetchJsonMock.mock.calls).toHaveLength(0);
+    vi.setSystemTime(T0 + 75_000);
+    await poll(); // still only the third poll, but a minute has passed
+    expect(fetchJsonMock.mock.calls).toHaveLength(28);
+  });
+
+  it('by default polls adsb.fi in rotation, paces adsb.lol, and never asks the feeder-only hosts', async () => {
+    configMock.ADSB_UPSTREAMS = 'adsb_fi,adsb_lol';
+    configMock.ADSB_LOL_DAILY_LIMIT = 500;
+    fetchJsonMock.mockResolvedValue({ ac: [raw()] });
+    let snap = await poll();
+    expect(callsTo('adsb.fi')).toBe(28);
+    expect(callsTo('adsb.lol')).toBe(1);
+    expect(callsTo('airplanes.live') + callsTo('adsb.one')).toBe(0);
+    expect(snap.upstreams.map((u) => u.id).sort()).toEqual(['adsb_fi', 'adsb_lol', 'nodes']);
+    // 500 a day with 10% held back is one request every ~192 s.
+    fetchJsonMock.mockClear();
+    vi.setSystemTime(T0 + 150_000);
+    snap = await poll();
+    expect(callsTo('adsb.lol')).toBe(0);
+    expect(snap.upstreams.find((u) => u.id === 'adsb_lol')).toMatchObject({ ok: true, circles_total: 0 });
+    fetchJsonMock.mockClear();
+    vi.setSystemTime(T0 + 200_000);
+    await poll();
+    expect(callsTo('adsb.lol')).toBe(1);
+  });
+
+  it('a paced adsb.lol rests until its daily window resets after a 429', async () => {
+    configMock.ADSB_UPSTREAMS = 'adsb_fi,adsb_lol';
+    configMock.ADSB_LOL_DAILY_LIMIT = 500;
+    fetchJsonMock.mockImplementation((url: string) =>
+      url.includes('adsb.lol')
+        ? Promise.reject(Object.assign(new Error('HTTP 429'), { status: 429, retryAfterMs: 5 * 3_600_000 }))
+        : Promise.resolve({ ac: [raw()] }),
+    );
+    await poll();
+    fetchJsonMock.mockClear();
+    vi.setSystemTime(T0 + 4 * 3_600_000);
+    const snap = await poll();
+    expect(callsTo('adsb.lol')).toBe(0);
+    expect(snap.upstreams.find((u) => u.id === 'adsb_lol')?.error).toMatch(/^paused \(rate_limited\)/);
+    fetchJsonMock.mockClear();
+    vi.setSystemTime(T0 + 5 * 3_600_000 + 1_000);
+    await poll();
+    expect(callsTo('adsb.lol')).toBe(1);
+  });
+
+  it('a paced upstream asks where the traffic is, even in the far west', async () => {
+    const { pickPacedCircle, CIRCLES } = await import('../../../src/sources/adsb.js');
+    await answerBusy(new Set(['wa_sw']));
+    await poll();
+    const i = pickPacedCircle([]);
+    const c = CIRCLES[i]!;
+    // Some circle around Perth, not the first one in the list (NSW).
+    expect(c.lon).toBeLessThan(125);
+  });
+
+  it('a paced upstream walks the whole country when nothing is busier', async () => {
+    const { pickPacedCircle, CIRCLES, fetchAdsbAircraft } = await import('../../../src/sources/adsb.js');
+    // Answers with nothing anywhere: no held aircraft, so only the forced
+    // "busy" below decides, and it is spread across three states.
+    fetchJsonMock.mockResolvedValue({ ac: [] });
+    const p = fetchAdsbAircraft();
+    await vi.runAllTimersAsync();
+    await p;
+    // Everything empty: every circle is equal, so it walks them in order
+    // and comes round again; no state is skipped or repeated early.
+    const visited: number[] = [];
+    const order: string[] = [];
+    for (let k = 0; k < CIRCLES.length + 1; k++) {
+      const i = pickPacedCircle(visited);
+      visited[i] = k + 1;
+      order.push(CIRCLES[i]!.id);
+    }
+    expect(new Set(order.slice(0, CIRCLES.length)).size).toBe(CIRCLES.length);
+    expect(order[CIRCLES.length]).toBe(order[0]);
+  });
+});
+
+describe('http.parseRateLimitReset', () => {
+  it('reads seconds-until-reset and ignores epoch-looking values', async () => {
+    const { parseRateLimitReset } = await vi.importActual<typeof import('../../../src/sources/shared/http.js')>(
+      '../../../src/sources/shared/http.js',
+    );
+    expect(parseRateLimitReset('56010')).toBe(56_010_000);
+    expect(parseRateLimitReset('1800000000')).toBeNull();
+    expect(parseRateLimitReset('soon')).toBeNull();
+    expect(parseRateLimitReset(null)).toBeNull();
   });
 });

@@ -24,6 +24,11 @@ const configMock: Record<string, unknown> = {
   NSWPSN_API_KEY: 'test-key',
   PORT: 3001,
   ADSB_DISABLED: false,
+  // Four rotation hosts keep one sweep at ~7.7 s of fake time, which the
+  // horizon timings below were written against. With adsb.fi alone the
+  // sweep is ~30 s and the "last seen" moment moves with it.
+  ADSB_UPSTREAMS: 'adsb_lol,adsb_fi,airplanes_live,adsb_one',
+  ADSB_LOL_DAILY_LIMIT: 0,
 };
 
 vi.mock('../../../src/sources/shared/http.js', () => ({

@@ -13,15 +13,32 @@
  * islands, verified by set-cover: every land point is within 447 km of
  * a centre). High-traffic circles sit centred on the capitals.
  *
- * Politeness: adsb.fi, airplanes.live and adsb.one document 1
- * request/second; adsb.lol's limit moves with its load and it says a 4xx
- * means the client is doing something wrong. 28 circles × 4 upstreams per
- * poll is impossible at a live cadence, so each poll PARTITIONS the
- * circles among the upstreams that are answering (staggered STAGGER_MS
- * apart on each host), and the assignment rotates every poll — every
- * circle is fetched from some upstream every poll, and from every
- * answering upstream over a few polls. With all four up that is 7
- * circles each at the ~16 s effective cadence (8 s re-arm + the sweep).
+ * Politeness: adsb.fi documents 1 request/second (airplanes.live and
+ * adsb.one did too). 28 circles × several upstreams per poll is impossible
+ * at a live cadence, so each poll PARTITIONS the circles among the
+ * ROTATION upstreams that are answering (staggered STAGGER_MS apart on each
+ * host), and the assignment rotates every poll — every circle is fetched
+ * from some upstream, and from every answering upstream over a few polls.
+ *
+ * Which upstreams are polled at all is ADSB_UPSTREAMS. By December 2026
+ * airplanes.live had gone feeder-only (403 to everyone else) and adsb.one
+ * refused us too, so the default is adsb.fi + adsb.lol; the other two are
+ * opt-in for a deployment that feeds them.
+ *
+ * adsb.lol moved to a DAILY quota (500 requests a day per IP without a key,
+ * x-ratelimit-limit "500;w=86400"). Dealt rotation circles it spent the day's
+ * quota by early afternoon and then answered 429 until the reset. So, like
+ * FlyItalyADSB, it is a PACED upstream (see PACED below): one circle at a
+ * time, spaced so the quota lasts the whole day.
+ *
+ * Traffic-weighted, never by state: the site is Australia-wide, so no region
+ * is favoured. A circle in which the last answer held aircraft is dealt every
+ * poll; a circle that came back EMPTY (open outback, or anywhere at 3 am) is
+ * dealt every EMPTY_CIRCLE_EVERY polls and at least every
+ * EMPTY_CIRCLE_MAX_GAP_MS, so an aircraft flying into it still shows within a
+ * minute. A circle never answered yet counts as busy. The poller re-arms 2 s
+ * after a sweep, so the cadence is the sweep itself: ~1.1 s per busy circle
+ * on each rotation host.
  *
  * An upstream that refuses us (401/403) or rate-limits us (429) is
  * PAUSED rather than polled into the ground — see recordUpstreamHealth:
@@ -38,11 +55,11 @@
  * It is NOT dealt circles from the rotation: its free plan allows 300,000
  * requests a month (~7 a minute), a fraction of what the shared rotation
  * would ask of it. So it sits beside the rotation as a supplement — one
- * request at most every FLYITALY_MIN_INTERVAL_MS, cycling over the four NSW
- * quadrants only. The other four still cover the whole country; FlyItaly adds
- * whatever its own receivers hear over NSW, with each quadrant revisited
- * about once a minute, inside the 90 s holdover, so an aircraft only it sees
- * stays on the map. Its data is CC BY-SA 4.0 and is credited on
+ * request at most every FLYITALY_MIN_INTERVAL_MS, each to the busy circle it
+ * visited longest ago, anywhere in Australia (see pickPacedCircle). It adds
+ * whatever its own receivers hear; with ~16 busy circles each is revisited
+ * every few minutes, so it supplements rather than carries any area. Its data
+ * is CC BY-SA 4.0 and is credited on
  * data-sources.html and on the map's aircraft layer.
  */
 import { simplifyTrail } from '../lib/simplifyTrail.js';
@@ -74,7 +91,7 @@ const RADIUS_NM = 250; // max allowed by all the upstreams
 // hub-centred circles (the NSW quadrants kept from the NSW-only era,
 // each capital, the QLD coast) then filled and pruned. Worst-case land
 // sample sits 447 km from its nearest centre (< 463 km radius). Keep
-// the count divisible by UPSTREAMS.length so rotation shards stay
+// the count divisible by the rotation's size where you can so shards stay
 // equal-sized.
 interface Circle {
   id: string;
@@ -118,7 +135,7 @@ interface Upstream {
   /** Extra request headers (an API key). */
   headers?: () => Record<string, string>;
 }
-const UPSTREAMS: readonly Upstream[] = [
+const UPSTREAM_POOL: readonly Upstream[] = [
   {
     id: 'adsb_lol',
     url: (c) => `https://api.adsb.lol/v2/point/${c.lat}/${c.lon}/${RADIUS_NM}`,
@@ -142,6 +159,39 @@ const UPSTREAMS: readonly Upstream[] = [
   },
 ] as const;
 
+/** The default for ADSB_UPSTREAMS: the two free aggregators still serving
+ *  non-feeders (Dec 2026). */
+export const DEFAULT_ADSB_UPSTREAMS = 'adsb_fi,adsb_lol';
+
+/** The upstreams ADSB_UPSTREAMS turns on, in pool order. Unknown ids are
+ *  ignored. Read per poll so a test (or a config reload) can change it. */
+function enabledUpstreams(): Upstream[] {
+  const raw = String(config.ADSB_UPSTREAMS ?? DEFAULT_ADSB_UPSTREAMS);
+  const want = new Set(raw.split(',').map((x) => x.trim()).filter(Boolean));
+  return UPSTREAM_POOL.filter((u) => want.has(u.id));
+}
+
+/** adsb.lol's daily request quota for this IP; 0 or less puts it back in the
+ *  rotation (for a key with a quota big enough for that). */
+function adsbLolDailyLimit(): number {
+  const n = Number(config.ADSB_LOL_DAILY_LIMIT ?? 500);
+  return Number.isFinite(n) ? n : 500;
+}
+
+/**
+ * Spacing for adsb.lol when paced: the quota spread over a day, with 10%
+ * held back for restarts (the count is per IP at their end and survives
+ * ours) and the odd probe. 500 a day is one request every ~192 s.
+ */
+function adsbLolIntervalMs(): number {
+  return Math.ceil(86_400_000 / (adsbLolDailyLimit() * 0.9));
+}
+
+/** This poll's rotation upstreams: the enabled ones that are not paced. */
+function rotationUpstreams(): Upstream[] {
+  return enabledUpstreams().filter((u) => !(u.id === 'adsb_lol' && adsbLolDailyLimit() > 0));
+}
+
 // --- FlyItalyADSB (supplementary, key-gated) ------------------------------
 // The same 250 nm circles, asked for in kilometres (the free plan caps a
 // radius at 500 km).
@@ -158,12 +208,45 @@ const FLYITALY: Upstream = {
  * which leaves room for restarts and the odd probe after a pause.
  */
 const FLYITALY_MIN_INTERVAL_MS = 12_000;
-/** The circles it cycles over: the four NSW quadrants, which also cover the
- *  ACT. Four keeps each one revisited inside the holdover. */
-const FLYITALY_FOCUS: readonly Circle[] = CIRCLES.filter((c) => c.id.startsWith('nsw_'));
-let _flyLastAt = -Infinity;
-let _flyNext = 0;
-let _flyLastOk = false;
+
+/**
+ * A PACED upstream: one circle per request, at most one request per
+ * minIntervalMs, beside the rotation rather than in it. Each request goes to
+ * the busy circle (see circleIsBusy) this upstream visited longest ago,
+ * anywhere in the country.
+ */
+interface Paced {
+  up: Upstream;
+  enabled: () => boolean;
+  minIntervalMs: () => number;
+}
+const PACED: readonly Paced[] = [
+  {
+    up: FLYITALY,
+    enabled: () => Boolean((config.FLYITALY_ADSB_KEY ?? '').trim()),
+    minIntervalMs: () => FLYITALY_MIN_INTERVAL_MS,
+  },
+  {
+    up: UPSTREAM_POOL.find((u) => u.id === 'adsb_lol')!,
+    enabled: () => adsbLolDailyLimit() > 0 && enabledUpstreams().some((u) => u.id === 'adsb_lol'),
+    minIntervalMs: adsbLolIntervalMs,
+  },
+];
+interface PacedState {
+  lastAt: number;
+  lastOk: boolean;
+  /** When this upstream last fetched each circle, by CIRCLES index. */
+  visitedMs: number[];
+}
+const _paced = new Map<string, PacedState>();
+function pacedState(id: string): PacedState {
+  let st = _paced.get(id);
+  if (!st) {
+    st = { lastAt: -Infinity, lastOk: false, visitedMs: [] };
+    _paced.set(id, st);
+  }
+  return st;
+}
 
 // Drop positions older than this — point queries can include aircraft
 // whose last known position is minutes stale.
@@ -449,11 +532,11 @@ const EMPTY_SNAPSHOT: AdsbSnapshot = {
   aircraft: [],
   count: 0,
   emergency_count: 0,
-  upstreams: UPSTREAMS.map((u) => ({
+  upstreams: UPSTREAM_POOL.map((u) => ({
     id: u.id,
     ok: false,
     circles_ok: 0,
-    circles_total: CIRCLES.length / UPSTREAMS.length,
+    circles_total: 0,
     count: 0,
   })),
   bbox: AU_BBOX,
@@ -762,8 +845,9 @@ export function shardCircles(
   probes = 0,
   caps?: readonly number[],
   lastDealt?: readonly number[],
+  include?: readonly boolean[],
 ): Circle[][] {
-  return shardCircleIndexes(tick, full, probes, caps, lastDealt).map((s) => s.map((i) => CIRCLES[i]!));
+  return shardCircleIndexes(tick, full, probes, caps, lastDealt, include).map((s) => s.map((i) => CIRCLES[i]!));
 }
 
 function shardCircleIndexes(
@@ -772,9 +856,13 @@ function shardCircleIndexes(
   probes: number,
   caps?: readonly number[],
   lastDealt?: readonly number[],
+  /** By CIRCLES index: false leaves that circle out of this poll. */
+  include?: readonly boolean[],
 ): number[][] {
-  const n = CIRCLES.length;
-  const order = CIRCLES.map((_, j) => (((j + tick) % n) + n) % n);
+  const all = CIRCLES.length;
+  const rotated = CIRCLES.map((_, j) => (((j + tick) % all) + all) % all);
+  const order = include ? rotated.filter((i) => include[i] !== false) : rotated;
+  const n = order.length;
   // Stable: with nothing left out last poll every circle ties, and the
   // rotation above stands.
   if (lastDealt) order.sort((a, b) => (lastDealt[a] ?? -1) - (lastDealt[b] ?? -1));
@@ -793,6 +881,76 @@ function shardCircleIndexes(
 let _pollTick = 0;
 /** The tick each circle (by CIRCLES index) was last dealt to an upstream. */
 const _circleDealtTick: number[] = [];
+
+// --- Traffic weighting ----------------------------------------------------
+/** An empty circle is dealt on every this-many polls... */
+const EMPTY_CIRCLE_EVERY = 3;
+/** ...and never left longer than this, so a sweep that runs slow (one host
+ *  answering) still looks at it about once a minute. */
+const EMPTY_CIRCLE_MAX_GAP_MS = 60_000;
+/** Aircraft in each circle's latest answer (any upstream), by CIRCLES index;
+ *  undefined until a circle has answered once. */
+const _circleCount: (number | undefined)[] = [];
+/** When each circle last answered (any upstream), by CIRCLES index. */
+const _circleAnsweredMs: number[] = [];
+
+/** Aircraft we are still holding (not yet aged out) in each circle, by
+ *  CIRCLES index, rebuilt once per poll by noteHeldAircraft. */
+let _circleHeld: number[] = [];
+
+/** Circle radius in km, for the held-aircraft test. */
+const RADIUS_KM = RADIUS_NM * 1.852;
+
+/** Great-circle distance in km. */
+function distanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const r = Math.PI / 180;
+  const dLat = (lat2 - lat1) * r;
+  const dLon = (lon2 - lon1) * r;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dLon / 2) ** 2;
+  return 12_742 * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+/**
+ * Count the aircraft still being held (see applyHoldover) in each circle. An
+ * aircraft that dropped out of the last answer is the very one a circle must
+ * keep looking for, so a circle holding one stays busy even if its latest
+ * answer came back empty.
+ */
+function noteHeldAircraft(): void {
+  const held: number[] = CIRCLES.map(() => 0);
+  for (const { rec } of _lastSeen.values()) {
+    CIRCLES.forEach((c, i) => {
+      if (distanceKm(c.lat, c.lon, rec.lat, rec.lon) <= RADIUS_KM) held[i]! += 1;
+    });
+  }
+  _circleHeld = held;
+}
+
+/** True for a circle whose latest answer held aircraft, that still holds an
+ *  aircraft we are carrying, or that has never answered: unknown is treated
+ *  as busy, never as empty. */
+function circleIsBusy(i: number): boolean {
+  const n = _circleCount[i];
+  return n === undefined || n > 0 || (_circleHeld[i] ?? 0) > 0;
+}
+
+/** Which circles this poll deals: every busy one, and the empty ones that are
+ *  due. No region is preferred; only each circle's own traffic counts. */
+export function circlesWanted(tick: number, nowMs: number): boolean[] {
+  return CIRCLES.map((_, i) => {
+    if (circleIsBusy(i)) return true;
+    const dealt = _circleDealtTick[i];
+    if (dealt === undefined || tick - dealt >= EMPTY_CIRCLE_EVERY) return true;
+    return nowMs - (_circleAnsweredMs[i] ?? 0) >= EMPTY_CIRCLE_MAX_GAP_MS;
+  });
+}
+
+function noteCircleAnswer(c: Circle, aircraft: number, nowMs: number): void {
+  const i = CIRCLES.indexOf(c);
+  if (i < 0) return;
+  _circleCount[i] = aircraft;
+  _circleAnsweredMs[i] = nowMs;
+}
 
 // --- Upstream health ----------------------------------------------------
 // Refused (401/403): the host has decided not to serve us — airplanes.live
@@ -840,8 +998,8 @@ function healthOf(id: string): UpstreamHealth {
 }
 
 /** Each upstream's circles for this poll; empty for one that is paused. */
-function planShards(tick: number, nowMs: number): Circle[][] {
-  const due = UPSTREAMS.map((u, i) => ({ i, h: healthOf(u.id) })).filter(({ h }) => h.pausedUntil <= nowMs);
+function planShards(ups: readonly Upstream[], tick: number, nowMs: number): Circle[][] {
+  const due = ups.map((u, i) => ({ i, h: healthOf(u.id) })).filter(({ h }) => h.pausedUntil <= nowMs);
   let probes = due.filter(({ h }) => h.reason !== null);
   let full = due.filter(({ h }) => h.reason === null);
   // Nobody healthy to share the map: the probes take all of it rather than
@@ -856,9 +1014,10 @@ function planShards(tick: number, nowMs: number): Circle[][] {
     probes.length,
     full.map(({ h }) => h.share),
     _circleDealtTick,
+    circlesWanted(tick, nowMs),
   );
   for (const s of dealt) for (const c of s) _circleDealtTick[c] = tick;
-  const out: Circle[][] = UPSTREAMS.map(() => []);
+  const out: Circle[][] = ups.map(() => []);
   [...probes, ...full].forEach(({ i }, k) => (out[i] = (dealt[k] ?? []).map((c) => CIRCLES[c]!)));
   return out;
 }
@@ -872,7 +1031,12 @@ function recordUpstreamHealth(up: Upstream, r: UpstreamResult, nowMs: number): v
   if (r.circlesTotal === 0) return; // paused this poll
   const pause = (reason: PauseReason, ms: number, error: string): void => {
     if (h.reason === null) {
-      log.warn({ upstream: up.id, error, pauseSec: Math.round(ms / 1000) }, `adsb: upstream ${reason}, pausing`);
+      // The reason goes in the message itself: the one-line log format
+      // has been seen to drop the structured fields.
+      log.warn(
+        { upstream: up.id, error, pauseSec: Math.round(ms / 1000) },
+        `adsb: upstream ${up.id} ${reason}, pausing ${Math.round(ms / 1000)}s: ${error}`,
+      );
     }
     h.reason = reason;
     h.error = error;
@@ -889,7 +1053,7 @@ function recordUpstreamHealth(up: Upstream, r: UpstreamResult, nowMs: number): v
     h.share = Math.max(1, Math.floor(Math.min(h.share, r.circlesTotal) / 2));
     h.cleanAtShare = 0;
     if (h.share !== prevShare) {
-      log.info({ upstream: up.id, share: h.share }, 'adsb: upstream rate-limited, fewer circles per poll');
+      log.info({ upstream: up.id, share: h.share }, `adsb: upstream ${up.id} rate-limited, ${h.share} circles per poll`);
     }
     h.limitedPauseMs = Math.min(
       LIMITED_MAX_PAUSE_MS,
@@ -906,7 +1070,7 @@ function recordUpstreamHealth(up: Upstream, r: UpstreamResult, nowMs: number): v
     }
     return;
   }
-  if (h.reason !== null) log.info({ upstream: up.id, was: h.reason }, 'adsb: upstream answering again');
+  if (h.reason !== null) log.info({ upstream: up.id, was: h.reason }, `adsb: upstream ${up.id} answering again (was ${h.reason})`);
   // Grow the share back only on polls that used all of it (a probe doesn't),
   // and stop counting once it covers the whole map.
   if (Number.isFinite(h.share) && h.reason === null && r.circlesTotal >= h.share) {
@@ -1223,9 +1387,10 @@ export function _resetAdsbHoldoverForTests(): void {
   _pollTick = 0;
   _health.clear();
   _circleDealtTick.length = 0;
-  _flyLastAt = -Infinity;
-  _flyNext = 0;
-  _flyLastOk = false;
+  _circleCount.length = 0;
+  _circleAnsweredMs.length = 0;
+  _circleHeld = [];
+  _paced.clear();
 }
 
 /**
@@ -1286,6 +1451,7 @@ async function fetchUpstream(up: Upstream, circles: readonly Circle[]): Promise<
           _arrivedMs.set(norm, arrivedMs);
           records.push(norm);
         }
+        noteCircleAnswer(c, records.length, arrivedMs);
         return { ok: true as const, records };
       } catch (err) {
         const e = err as Error & { status?: number | null; retryAfterMs?: number | null };
@@ -1635,30 +1801,46 @@ export function _resetAdsbTrailsForTests(): void {
 }
 
 /**
- * This poll's FlyItalyADSB request, if it has one. Null when no key is set,
- * so the source leaves no trace in the snapshot.
+ * This poll's request for one PACED upstream, if it has one. Null when the
+ * upstream is off, so it leaves no trace in the snapshot.
  *
  * A poll inside the request interval sends nothing and reports the last
  * request's outcome, so the status page does not flicker between polls.
  */
-async function pollFlyItaly(nowMs: number): Promise<UpstreamResult | null> {
-  if (!(config.FLYITALY_ADSB_KEY ?? '').trim()) return null;
-  const h = healthOf(FLYITALY.id);
+async function pollPaced(p: Paced, nowMs: number): Promise<UpstreamResult | null> {
+  if (!p.enabled()) return null;
+  const { up } = p;
+  const h = healthOf(up.id);
+  const st = pacedState(up.id);
   const idle = (ok: boolean, error?: string): UpstreamResult => {
-    const r: UpstreamResult = { id: FLYITALY.id, ok, circlesOk: 0, circlesTotal: 0, records: [] };
+    const r: UpstreamResult = { id: up.id, ok, circlesOk: 0, circlesTotal: 0, records: [] };
     if (error !== undefined) r.error = error;
     return r;
   };
   if (h.pausedUntil > nowMs) {
     return idle(false, `paused (${h.reason ?? 'unknown'}) until ${new Date(h.pausedUntil).toISOString()}: ${h.error ?? ''}`.trim());
   }
-  if (nowMs - _flyLastAt < FLYITALY_MIN_INTERVAL_MS) return idle(_flyLastOk);
-  _flyLastAt = nowMs;
-  const circle = FLYITALY_FOCUS[_flyNext++ % FLYITALY_FOCUS.length]!;
-  const r = await fetchUpstream(FLYITALY, [circle]);
-  recordUpstreamHealth(FLYITALY, r, Date.now());
-  _flyLastOk = r.ok;
+  if (nowMs - st.lastAt < p.minIntervalMs()) return idle(st.lastOk);
+  st.lastAt = nowMs;
+  const i = pickPacedCircle(st.visitedMs);
+  st.visitedMs[i] = nowMs;
+  const r = await fetchUpstream(up, [CIRCLES[i]!]);
+  recordUpstreamHealth(up, r, Date.now());
+  st.lastOk = r.ok;
   return r;
+}
+
+/**
+ * The circle a paced upstream asks for next: of the busy circles (all of
+ * them when none is busy), the one it visited longest ago, ties to the
+ * lowest index. Nationwide; only traffic decides.
+ */
+export function pickPacedCircle(visitedMs: readonly number[]): number {
+  const busy = CIRCLES.map((_, i) => i).filter(circleIsBusy);
+  const pool = busy.length > 0 ? busy : CIRCLES.map((_, i) => i);
+  let best = pool[0]!;
+  for (const i of pool) if ((visitedMs[i] ?? -Infinity) < (visitedMs[best] ?? -Infinity)) best = i;
+  return best;
 }
 
 /** True while a total outage is in progress, so it is logged once. */
@@ -1672,14 +1854,20 @@ export async function fetchAdsbAircraft(): Promise<AdsbSnapshot> {
   // reporting through the same pipeline below.
   const tick = _pollTick++;
   const planNow = Date.now();
-  const shards = planShards(tick, planNow);
-  const [rotation, fly] = config.ADSB_DISABLED
-    ? [[] as UpstreamResult[], null]
+  const ups = rotationUpstreams();
+  const shards = planShards(ups, tick, planNow);
+  const [rotation, paced] = config.ADSB_DISABLED
+    ? [[] as UpstreamResult[], [] as (UpstreamResult | null)[]]
     : await Promise.all([Promise.all(
-        UPSTREAMS.map(async (u, i): Promise<UpstreamResult> => {
+        ups.map(async (u, i): Promise<UpstreamResult> => {
           const circles = shards[i] ?? [];
           if (circles.length > 0) return fetchUpstream(u, circles);
           const h = healthOf(u.id);
+          // Healthy, just nothing to do this poll (every circle it could
+          // have had was empty and not yet due): not an outage.
+          if (h.reason === null && h.pausedUntil <= planNow) {
+            return { id: u.id, ok: true, circlesOk: 0, circlesTotal: 0, records: [] };
+          }
           return {
             id: u.id,
             ok: false,
@@ -1689,12 +1877,12 @@ export async function fetchAdsbAircraft(): Promise<AdsbSnapshot> {
             error: `paused (${h.reason ?? 'no circles'}) until ${new Date(h.pausedUntil).toISOString()}: ${h.error ?? ''}`.trim(),
           };
         }),
-      ), pollFlyItaly(planNow)]);
+      ), Promise.all(PACED.map((p) => pollPaced(p, planNow)))]);
   const doneNow = Date.now();
-  rotation.forEach((r, i) => recordUpstreamHealth(UPSTREAMS[i]!, r, doneNow));
-  // FlyItaly records its own health (pollFlyItaly); from here on it is just
-  // another upstream.
-  const results = fly ? [...rotation, fly] : rotation;
+  rotation.forEach((r, i) => recordUpstreamHealth(ups[i]!, r, doneNow));
+  // Paced upstreams record their own health (pollPaced); from here on they
+  // are just more upstreams.
+  const results = [...rotation, ...paced.filter((r): r is UpstreamResult => r !== null)];
 
   // Our own ADS-B feeder nodes are just another source: a ~5s cadence against
   // the aggregators' ~15s, covering whatever the circle rotation misses.
@@ -1736,6 +1924,8 @@ export async function fetchAdsbAircraft(): Promise<AdsbSnapshot> {
   }
 
   const merged = applyHoldover(fresh, mergeNow);
+  // For the next poll's traffic weighting: where held aircraft still are.
+  noteHeldAircraft();
   // Trails (and, through them, the persisted history) record only OBSERVED
   // positions. A frozen holdover record was harmless here because
   // updateTrails already skips a point identical to the last one, but an
@@ -1807,10 +1997,11 @@ export default function register(): void {
   registerSource<AdsbSnapshot>({
     name: 'adsb_aircraft',
     family: 'misc',
-    // The poller re-arms *after* each run completes; 8 s + the staggered
-    // sweep (~7.7 s with four upstreams answering, ~15 s with two) lands
-    // the effective cadence at ~16-23 s, under 1 req/s on every host.
-    intervalMs: 8_000,
+    // The poller re-arms *after* each run completes, so the cadence is the
+    // sweep itself (~1.1 s per busy circle per rotation host) plus this gap.
+    // Two seconds keeps the hosts well under 1 req/s across the seam between
+    // sweeps without leaving the map waiting.
+    intervalMs: 2_000,
     fetch: fetchAdsbAircraft,
   });
 }
