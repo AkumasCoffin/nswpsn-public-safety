@@ -14,8 +14,10 @@
  *   /api/essential/future        → line 5280-5290.
  *     {outages, count, totalCustomersAffected} for the future feed.
  *
- * /outages/raw reads both feeds on the request; when neither can be read
- * it answers `[]` (200), as it always has.
+ * /outages/raw answers the last page load's two feeds as Essential sent
+ * them, without the LiveStore copy; before the first load it answers `[]`
+ * (200), as it always has. It never loads the page itself: that happens
+ * once per poll cycle, in a browser (services/essentialBrowser.ts).
  *
  * This site's routes, for the map, the live page and the Discord bot: none
  * is on /api/v1/ nor declares a scope, so no scoped API key reaches them. An
@@ -27,8 +29,7 @@ import { z } from 'zod';
 import { describeRoute } from 'hono-openapi';
 import { liveStore } from '../store/live.js';
 import type { EssentialOutage } from '../sources/essential.js';
-import { fetchFeed } from '../sources/essential.js';
-import { log } from '../lib/log.js';
+import { lastEssentialSnapshot } from '../sources/essential.js';
 import { ok } from './v1/respond.js';
 import {
   assertShape,
@@ -295,37 +296,26 @@ essentialRouter.get('/api/essential/outages/future', (c) => {
   });
 });
 
-// /api/essential/outages/raw — fetches both JSON feeds upstream and returns
-// the merged parsed list. Python line 5293-5305 hits both feeds without
-// the LiveStore intermediary so debug tooling can see exactly what
-// upstream is shipping. We keep the same behaviour for parity.
+// /api/essential/outages/raw — the last page load's two feeds, merged,
+// without the LiveStore intermediary, so debug tooling can see what
+// upstream last shipped. It no longer reads upstream on the request: each
+// read is a browser page load, and those are paced by the poller.
 essentialRouter.get(
   '/api/essential/outages/raw',
   describeRoute({
     operationId: 'getEssentialOutagesRaw',
     tags: ['Power outages'],
     summary: 'Essential Energy outages, read now',
-    description: `Every outage in both of ${FEEDS}, read from Essential Energy on this request rather than taken from the last poll: the current feed's outages, then the future feed's, in the same record shape as the other Essential Energy endpoints. When only one feed can be read, the answer is what that one gave, with nothing to say the other failed; when neither can be read, it is empty.`,
+    description: `Every outage in both of ${FEEDS}, as the last successful read of Essential Energy's outage page gave them (read about every 5 minutes): the current feed's outages, then the future feed's, in the same record shape as the other Essential Energy endpoints. When the future feed could not be read on that load, the answer is the current feed alone, with nothing to say the other failed; before the first good read, it is empty.`,
     responses: {
       ...okJson(envelope(EssentialOutagesRaw), 'The outages in both feeds'),
       ...GATED_ERRORS,
     },
   }),
   async (c) => {
-    const out: EssentialOutage[] = [];
-    for (const feed of ['current', 'future'] as const) {
-      try {
-        const items = await fetchFeed(feed);
-        out.push(...items);
-      } catch (err) {
-        log.warn(
-          { err: (err as Error).message, feed },
-          'essential raw fetch failed',
-        );
-      }
-    }
-    // What it read — an empty list (200) when neither feed could be read, as
-    // it always has.
+    const snap = lastEssentialSnapshot();
+    const out: EssentialOutage[] = snap ? [...snap.current, ...(snap.future ?? [])] : [];
+    // An empty list (200) before the first good read, as it always has.
     return ok(c, out satisfies z.infer<typeof EssentialOutagesRaw>);
   },
 );

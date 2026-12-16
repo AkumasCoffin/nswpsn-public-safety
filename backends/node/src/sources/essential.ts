@@ -24,85 +24,35 @@
  * written as Sydney wall-clock "DD/MM/YYYY HH:mm:ss", as the KML wrote them,
  * because api/outages.ts and the site read that format.
  *
+ * Fetching: Cloudflare refuses plain requests from the web host, so both
+ * feeds are read through one load of Essential's public outage page in a
+ * headed browser (services/essentialBrowser.ts). One load serves both
+ * sources: the first poll in a cycle loads the page, the other reuses it.
+ * When Cloudflare challenges, nothing retries: the next load waits 15 min,
+ * then 30, 60, and 2 h at most, and both sources fail their polls meanwhile
+ * so the status page shows them as down.
+ *
  * register() binds two LiveStore keys:
  *   - essential_current  → normalised outages from the current feed
  *   - essential_future   → normalised outages from the future feed
  *
- * Cadence: 180s for both feeds.
+ * Cadence: 300s for both, which is one page load every 5 minutes.
  */
-import { fetchText } from './shared/http.js';
-import { ProxyPool, type ProxyPoolStats } from './shared/proxyPool.js';
-import { config } from '../config.js';
+import {
+  essentialBrowser,
+  EssentialChallengeError,
+  type EssentialPageLoad,
+} from '../services/essentialBrowser.js';
 import { registerSource } from '../services/sourceRegistry.js';
 import { log } from '../lib/log.js';
 import type { ArchiveRow } from '../store/archive.js';
 
-const ORIGIN = 'https://www.essentialenergy.com.au';
-const FEEDS = {
-  current: `${ORIGIN}/api/outagedata/current`,
-  future: `${ORIGIN}/api/outagedata/future`,
-} as const;
-const LOCATIONS_URL = `${ORIGIN}/Assets/kmz/cache/locations-api.txt`;
-
-// The feed sits behind Cloudflare, which turns away requests that don't look
-// like the outage map's own. Send what a browser on that page would.
-const REQUEST_HEADERS = {
-  'User-Agent':
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36',
-  Accept: 'application/json, text/plain, */*',
-  'Accept-Language': 'en-AU,en;q=0.9',
-  Referer: `${ORIGIN}/outages-and-faults/power-outages`,
-};
-
-// The web host's IP is refused by Cloudflare (403, Dec 2026), so when
-// ESSENTIAL_PROXY_FILE names a list of proxies the feed goes through them
-// (see shared/proxyPool.ts). Unset, requests go direct as before.
-const looksLikeJsonArray = (body: string): boolean => body.trimStart().startsWith('[');
-const looksLikeLocalityList = (body: string): boolean => body.includes('|');
-const proxyPool = new ProxyPool({
-  name: 'essential',
-  file: () => config.ESSENTIAL_PROXY_FILE,
-  checkUrl: FEEDS.current,
-  headers: REQUEST_HEADERS,
-  validate: looksLikeJsonArray,
-});
-// With proxies configured, still try a direct request now and then, so the
-// pool stops being used as soon as the block is lifted.
-const DIRECT_RETRY_MS = 60 * 60 * 1000;
-let directOk = false;
-let directTriedAt = 0;
-
-export function essentialProxyStats(): ProxyPoolStats & { direct_ok: boolean } {
-  return { ...proxyPool.stats(), direct_ok: directOk };
-}
-
-/** The map's own cache-buster: Unix seconds in 2-minute buckets. */
-function withCacheBucket(url: string, nowMs = Date.now()): string {
-  return `${url}?v=${Math.floor(nowMs / 120_000)}`;
-}
-
-/** GET a public Essential URL: direct when that works, else through the proxy pool. */
-async function getText(url: string, validate: (body: string) => boolean): Promise<string> {
-  const direct = async (): Promise<string> => {
-    const body = await fetchText(url, { headers: REQUEST_HEADERS, timeoutMs: 20_000 });
-    if (!validate(body)) throw new Error('essential: unexpected response body');
-    return body;
-  };
-  if (!proxyPool.isConfigured()) return direct();
-  const now = Date.now();
-  if (directOk || now - directTriedAt >= DIRECT_RETRY_MS) {
-    directTriedAt = now;
-    try {
-      const body = await direct();
-      if (!directOk) log.info('essential: direct requests work again; proxies set aside');
-      directOk = true;
-      return body;
-    } catch {
-      directOk = false;
-    }
-  }
-  return proxyPool.fetchText(url, 30_000, validate);
-}
+const POLL_MS = 300_000;
+// A load younger than this is shared: the second source's poll in the same
+// cycle, and /api/essential/outages/raw, reuse it instead of loading again.
+const SHARE_MS = POLL_MS - 30_000;
+// Waits after a Cloudflare challenge, one step per challenge in a row.
+const CHALLENGE_BACKOFF_MS = [15, 30, 60, 120].map((m) => m * 60_000);
 
 // The locality list changes rarely; read it once a day, and retry sooner
 // when a read fails.
@@ -312,46 +262,186 @@ export function parseEssentialJson(
 
 let localityCache: { list: EssentialLocality[]; fetchedAt: number; ok: boolean } | null = null;
 
-/** The locality list, cached. A failed read leaves the last good list in place. */
-async function loadLocalities(): Promise<EssentialLocality[]> {
-  const now = Date.now();
-  if (localityCache) {
-    const ttl = localityCache.ok ? LOCATIONS_TTL_MS : LOCATIONS_RETRY_MS;
-    if (now - localityCache.fetchedAt < ttl) return localityCache.list;
-  }
-  try {
-    const txt = await getText(LOCATIONS_URL, looksLikeLocalityList);
-    const list = parseLocalities(txt);
-    if (list.length === 0) throw new Error('no localities in the list');
+/** Whether the next page load should also read the locality list. */
+function localitiesDue(now: number): boolean {
+  if (!localityCache) return true;
+  const ttl = localityCache.ok ? LOCATIONS_TTL_MS : LOCATIONS_RETRY_MS;
+  return now - localityCache.fetchedAt >= ttl;
+}
+
+/** Take the locality list from a load. A failed read keeps the last good list. */
+function updateLocalities(txt: string | null, asked: boolean, now: number): EssentialLocality[] {
+  if (!asked) return localityCache?.list ?? [];
+  const list = txt ? parseLocalities(txt) : [];
+  if (list.length > 0) {
     localityCache = { list, fetchedAt: now, ok: true };
-  } catch (err) {
-    log.warn({ err: (err as Error).message }, 'essential: locality list read failed, suburbs left empty');
+  } else {
+    log.warn('essential: locality list read failed, suburbs left empty');
     localityCache = { list: localityCache?.list ?? [], fetchedAt: now, ok: false };
   }
   return localityCache.list;
 }
 
-export function _resetEssentialLocalitiesForTests(): void {
-  localityCache = null;
-  directOk = false;
-  directTriedAt = 0;
+export interface EssentialSnapshot {
+  current: EssentialOutage[];
+  /** Null when the future feed could not be read on that load. */
+  future: EssentialOutage[] | null;
+  futureError: string | null;
+  loadedAt: number;
 }
 
-export async function fetchFeed(feedType: EssentialFeedType): Promise<EssentialOutage[]> {
-  // Localities first: through a proxy pool, two requests at once would
-  // spread over two proxies for no gain.
-  const localities = await loadLocalities();
-  const body = await getText(withCacheBucket(FEEDS[feedType]), looksLikeJsonArray);
+type Loader = (opts: { localities: boolean }) => Promise<EssentialPageLoad>;
+let loader: Loader = (opts) => essentialBrowser.load(opts);
+
+let snapshot: EssentialSnapshot | null = null;
+let inflight: Promise<EssentialSnapshot> | null = null;
+let lastFailure: { at: number; error: Error } | null = null;
+let challengesInARow = 0;
+let blockedUntil = 0;
+let lastChallengeAt: number | null = null;
+let lastChallenge: string | null = null;
+let loadsOk = 0;
+let loadsFailed = 0;
+
+function parseFeedBody(body: string, feedType: EssentialFeedType, localities: EssentialLocality[]): EssentialOutage[] {
   let records: unknown;
   try {
     records = JSON.parse(body);
   } catch (err) {
     throw new Error(`essential ${feedType}: JSON parse failed: ${(err as Error).message}`);
   }
-  if (!Array.isArray(records)) {
-    throw new Error(`essential ${feedType}: expected a JSON array`);
-  }
+  if (!Array.isArray(records)) throw new Error(`essential ${feedType}: expected a JSON array`);
   return parseEssentialJson(records, feedType, localities);
+}
+
+async function loadSnapshot(now: number): Promise<EssentialSnapshot> {
+  const wantLocalities = localitiesDue(now);
+  try {
+    const page = await loader({ localities: wantLocalities });
+    const localities = updateLocalities(page.localities, wantLocalities, now);
+    const current = parseFeedBody(page.current, 'current', localities);
+    let future: EssentialOutage[] | null = null;
+    let futureError = page.futureError;
+    if (page.future !== null) {
+      try {
+        future = parseFeedBody(page.future, 'future', localities);
+      } catch (err) {
+        futureError = (err as Error).message;
+      }
+    }
+    if (futureError) log.warn({ err: futureError }, 'essential: future feed not read on this load');
+    if (challengesInARow > 0) log.info('essential: page loads get through again');
+    challengesInARow = 0;
+    blockedUntil = 0;
+    lastFailure = null;
+    loadsOk += 1;
+    snapshot = { current, future, futureError, loadedAt: now };
+    return snapshot;
+  } catch (err) {
+    const error = err as Error;
+    loadsFailed += 1;
+    lastFailure = { at: now, error };
+    if (error instanceof EssentialChallengeError) {
+      const wait = CHALLENGE_BACKOFF_MS[Math.min(challengesInARow, CHALLENGE_BACKOFF_MS.length - 1)]!;
+      challengesInARow += 1;
+      blockedUntil = now + wait;
+      lastChallengeAt = now;
+      lastChallenge = error.message;
+      log.warn(
+        { err: error.message, challengesInARow, waitMin: wait / 60_000 },
+        'essential: challenged by Cloudflare; backing off, not retrying',
+      );
+    }
+    throw error;
+  }
+}
+
+/**
+ * The latest page load: shared when it is recent, loaded when it is not.
+ * Throws while backing off from a challenge, and repeats a recent failure
+ * instead of loading again, so the second source can't double the load.
+ */
+export function getEssentialSnapshot(now = Date.now()): Promise<EssentialSnapshot> {
+  if (inflight) return inflight;
+  if (snapshot && now - snapshot.loadedAt < SHARE_MS) return Promise.resolve(snapshot);
+  if (now < blockedUntil) {
+    const mins = Math.ceil((blockedUntil - now) / 60_000);
+    return Promise.reject(new Error(`essential: challenged by Cloudflare; next page load in ${mins} min`));
+  }
+  if (lastFailure && now - lastFailure.at < SHARE_MS) return Promise.reject(lastFailure.error);
+  inflight = loadSnapshot(now).finally(() => {
+    inflight = null;
+  });
+  return inflight;
+}
+
+/** The last load, without loading. Null before the first good one. */
+export function lastEssentialSnapshot(): EssentialSnapshot | null {
+  return snapshot;
+}
+
+export interface EssentialBrowserStats {
+  enabled: boolean;
+  state: 'ok' | 'challenged' | 'failing' | 'starting' | 'disabled';
+  display: string | null;
+  display_source: 'env' | 'xvfb' | null;
+  last_ok_age_secs: number | null;
+  loads_ok: number;
+  loads_failed: number;
+  challenges_in_a_row: number;
+  last_challenge_age_secs: number | null;
+  last_challenge: string | null;
+  next_try_in_secs: number | null;
+  future_error: string | null;
+  last_error: string | null;
+}
+
+export function essentialBrowserStats(now = Date.now()): EssentialBrowserStats {
+  const enabled = !essentialBrowser.isDisabled();
+  const age = (t: number | null | undefined) => (t == null ? null : Math.max(0, Math.round((now - t) / 1000)));
+  let state: EssentialBrowserStats['state'];
+  if (!enabled) state = 'disabled';
+  else if (now < blockedUntil) state = 'challenged';
+  else if (lastFailure) state = 'failing';
+  else if (!snapshot) state = 'starting';
+  else state = 'ok';
+  const { display, source } = essentialBrowser.displayInfo();
+  return {
+    enabled,
+    state,
+    display,
+    display_source: source,
+    last_ok_age_secs: age(snapshot?.loadedAt),
+    loads_ok: loadsOk,
+    loads_failed: loadsFailed,
+    challenges_in_a_row: challengesInARow,
+    last_challenge_age_secs: age(lastChallengeAt),
+    last_challenge: lastChallenge,
+    next_try_in_secs: now < blockedUntil ? Math.ceil((blockedUntil - now) / 1000) : null,
+    future_error: snapshot?.futureError ?? null,
+    last_error: lastFailure?.error.message ?? null,
+  };
+}
+
+export function _resetEssentialForTests(fakeLoader?: Loader): void {
+  localityCache = null;
+  snapshot = null;
+  inflight = null;
+  lastFailure = null;
+  challengesInARow = 0;
+  blockedUntil = 0;
+  lastChallengeAt = null;
+  lastChallenge = null;
+  loadsOk = 0;
+  loadsFailed = 0;
+  loader = fakeLoader ?? ((opts) => essentialBrowser.load(opts));
+}
+
+export async function fetchFeed(feedType: EssentialFeedType): Promise<EssentialOutage[]> {
+  const snap = await getEssentialSnapshot();
+  if (feedType === 'current') return snap.current;
+  if (snap.future === null) throw new Error(`essential future: ${snap.futureError ?? 'not read'}`);
+  return snap.future;
 }
 
 /**
@@ -387,18 +477,17 @@ function essentialArchiveItems(
 }
 
 export function register(): void {
-  proxyPool.start();
   registerSource<EssentialOutage[]>({
     name: 'essential_current',
     family: 'power',
-    intervalMs: 180_000,
+    intervalMs: POLL_MS,
     fetch: () => fetchFeed('current'),
     archiveItems: essentialArchiveItems,
   });
   registerSource<EssentialOutage[]>({
     name: 'essential_future',
     family: 'power',
-    intervalMs: 180_000,
+    intervalMs: POLL_MS,
     fetch: () => fetchFeed('future'),
     archiveItems: essentialArchiveItems,
   });

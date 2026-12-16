@@ -43,18 +43,20 @@ fields and `ok: true` so a dashboard panel renders rather than showing a dash,
 and they never trip the overall status — so there is nothing useful to monitor
 on them.
 
-## Essential Energy proxies
+## Essential Energy browser
 
-`checks.essential_proxies` reports the proxy pool the Essential Energy feed
-uses when `ESSENTIAL_PROXY_FILE` is set: `configured`, `direct_ok`, `total`,
-`healthy`, `benched`, `dead`, ages of the last success / recheck / reload,
-request counts and `last_error` (addresses scrubbed). `ok` is false only when
-proxies are in use and none can get through. It counts towards
-`checks_failed` but never moves the overall `status`.
+`checks.essential_browser` reports the headed Chromium that reads Essential
+Energy's outage page: `state` (`ok`, `starting`, `challenged`, `failing`,
+`disabled`), `display` and `display_source` (`env` or `xvfb`),
+`last_ok_age_secs`, `loads_ok` / `loads_failed`, `challenges_in_a_row`,
+`last_challenge_age_secs`, `last_challenge`, `next_try_in_secs` (while backing
+off), `future_error` and `last_error`. `ok` is false while Cloudflare is
+challenging it or its page loads fail. It counts towards `checks_failed` but
+never moves the overall `status`.
 
 | Monitor | Expression | Expected |
 |---|---|---|
-| Essential proxies | `checks.essential_proxies.ok` | `true` |
+| Essential browser | `checks.essential_browser.ok` | `true` |
 
 ## Sources
 

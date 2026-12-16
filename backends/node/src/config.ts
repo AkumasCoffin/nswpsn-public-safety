@@ -393,11 +393,17 @@ const Schema = z.object({
   // Unset: the source is simply not polled.
   FLYITALY_ADSB_KEY: z.string().optional(),
 
-  // A file of proxy URLs (one per line: http://, https://, socks4://,
-  // socks5://, socks5h://) that Essential Energy's outage feed is fetched
-  // through while Cloudflare refuses the web host. Keep it out of git. Unset:
-  // the feed is fetched directly (sources/shared/proxyPool.ts).
-  ESSENTIAL_PROXY_FILE: z.string().optional(),
+  // Kill switch for the Essential Energy browser (services/essentialBrowser.ts).
+  // When true the outage page is never loaded and both Essential sources
+  // fail their polls, so they show as down.
+  ESSENTIAL_BROWSER_DISABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((s) => s === 'true'),
+
+  // The X display the Essential browser's own Xvfb uses when DISPLAY is
+  // unset. Only change it if something else already owns :99.
+  ESSENTIAL_XVFB_DISPLAY: z.string().default(':99'),
 
   // Which free ADS-B aggregators to poll, comma-separated, from adsb_fi,
   // adsb_lol, airplanes_live, adsb_one. airplanes.live went feeder-only in

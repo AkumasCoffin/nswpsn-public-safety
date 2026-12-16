@@ -11102,17 +11102,23 @@
       const ph = checks.police_heatmap || {};
       const fc = checks.filter_cache || {};
       const rc = checks.ram_cache || {};
-      const ep = checks.essential_proxies || {};
+      const eb = checks.essential_browser || {};
 
       const _cls = (c) => (c && c.ok === false) ? 'down' : '';
-      // Proxy pool: down when none can get through, degraded when under a
-      // quarter of the list is healthy. Counts only; addresses never leave
-      // the server.
-      const _proxyCls = (p) => {
-        if (!p.configured) return '';
-        if (p.ok === false) return 'down';
-        if (!p.direct_ok && p.total && p.healthy < p.total / 4) return 'degraded';
+      // Essential Energy browser: down while Cloudflare challenges it,
+      // degraded while its page loads fail for other reasons.
+      const _ebCls = (b) => {
+        if (b.state === 'challenged') return 'down';
+        if (b.state === 'failing') return 'degraded';
         return '';
+      };
+      const _ebPrimary = (b) => {
+        switch (b.state) {
+          case 'disabled':   return { value: 'off', label: 'ESSENTIAL_BROWSER_DISABLED' };
+          case 'starting':   return { value: '…', label: 'waiting for first page load' };
+          case 'challenged': return { value: 'challenged', label: `next try in ${_fmtAge(b.next_try_in_secs)}` };
+          default:           return { value: _fmtAge(b.last_ok_age_secs), label: 'since last page load' };
+        }
       };
 
       if (intGrid) intGrid.innerHTML = [
@@ -11187,20 +11193,15 @@
           ],
         }),
         _renderCard({
-          name: 'Essential Proxies', icon: 'shuffle', statusCls: _proxyCls(ep),
-          primary: !ep.configured
-            ? { value: 'off', label: 'direct requests' }
-            : ep.direct_ok
-              ? { value: 'direct', label: 'block lifted, proxies idle' }
-              : { value: `${ep.healthy ?? 0}/${ep.total ?? 0}`, label: 'proxies healthy' },
-          secondary: ep.configured ? [
-            { label: 'benched',  value: ep.benched ?? null },
-            { label: 'dead',     value: ep.dead ?? null },
-            { label: 'last ok',  value: _fmtAge(ep.last_success_age_secs) },
-            { label: 'recheck',  value: _fmtAge(ep.last_recheck_age_secs) },
-            { label: 'requests', value: ep.requests_ok != null ? `${ep.requests_ok} ok / ${ep.requests_failed} failed` : null },
-          ] : [],
-          error: ep.ok === false ? ep.last_error : null,
+          name: 'Essential Browser', icon: 'window-maximize', statusCls: _ebCls(eb),
+          primary: _ebPrimary(eb),
+          secondary: eb.enabled === false ? [] : [
+            { label: 'loads',      value: eb.loads_ok != null ? `${eb.loads_ok} ok / ${eb.loads_failed} failed` : null },
+            { label: 'challenged', value: eb.last_challenge_age_secs != null ? `${_fmtAge(eb.last_challenge_age_secs)} ago` : 'never' },
+            { label: 'display',    value: eb.display ? `${eb.display} (${eb.display_source})` : null },
+            { label: 'future',     value: eb.future_error ? 'not read' : (eb.loads_ok ? 'ok' : null) },
+          ],
+          error: eb.state === 'challenged' ? eb.last_challenge : eb.state === 'failing' ? eb.last_error : (eb.future_error || null),
         }),
         _renderCard({
           name: 'RAM Cache', icon: 'memory', statusCls: '',

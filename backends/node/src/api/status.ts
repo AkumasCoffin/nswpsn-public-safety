@@ -35,7 +35,7 @@ import { filterCacheLastRefreshAt } from '../store/filterCache.js';
 import { allSources } from '../services/sourceRegistry.js';
 import { getSourceMetrics } from '../services/poller.js';
 import { sourceStateFor } from '../services/sourceHealth.js';
-import { essentialProxyStats } from '../sources/essential.js';
+import { essentialBrowserStats } from '../sources/essential.js';
 import { activeViewerCount } from '../services/activityMode.js';
 import { cleanupStatsForStatus } from '../services/cleanup.js';
 import { rdioSchedulerStats } from '../services/llm.js';
@@ -459,10 +459,10 @@ async function computeStatus(): Promise<{
   checks['cleanup'] = checkCleanup();
   checks['ram_cache'] = checkRamCache();
   checks['rdio_scheduler'] = checkRdioScheduler(nowMs);
-  // Counts only, never addresses. Not ok when proxies are in use and none
-  // can get through; never moves the overall status.
-  const ep = essentialProxyStats();
-  checks['essential_proxies'] = { ok: !ep.configured || ep.direct_ok || ep.healthy > 0, ...ep };
+  // The Essential Energy browser: not ok while Cloudflare is challenging it
+  // or its loads are failing; never moves the overall status.
+  const eb = essentialBrowserStats(nowMs);
+  checks['essential_browser'] = { ok: eb.state !== 'challenged' && eb.state !== 'failing', ...eb };
 
   const sources = summariseSources(nowMs);
   checks['sources'] = sources.block as unknown as Record<string, unknown>;

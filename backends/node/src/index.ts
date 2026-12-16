@@ -49,6 +49,7 @@ import { seedAgencyDataIfEmpty } from './services/agencyData.js';
 import { seedGrnSitesIfEmpty } from './api/radio-public.js';
 import { closeBotDbPool } from './services/botDb.js';
 import { centralwatchBrowser } from './services/centralwatchBrowser.js';
+import { essentialBrowser } from './services/essentialBrowser.js';
 import { marinetrafficBrowser } from './services/marinetrafficBrowser.js';
 import {
   startCentralwatchRefreshLoop,
@@ -333,6 +334,7 @@ async function shutdown(signal: string) {
     stopCentralwatchImageBatchLoop();
     await centralwatchBrowser.shutdown();
     await marinetrafficBrowser.shutdown();
+    await essentialBrowser.shutdown();
     await liveStore.stopAndFlush();
     await archiveWriter.stopAndFlush();
     await closePool();

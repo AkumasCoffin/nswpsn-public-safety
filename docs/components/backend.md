@@ -312,15 +312,22 @@ report on day eight. The map asks for `?hours=168` explicitly.
   KML files were retired in Dec 2026. Suburbs come from the nearest entry in
   Essential's `Assets/kmz/cache/locations-api.txt`, and outlines are the
   convex hull of each outage's premise points. The feed sits behind
-  Cloudflare, which 403s the web host, so with `ESSENTIAL_PROXY_FILE` set
-  (a list of proxy URLs outside git) both requests go through a rotating pool
-  (`src/sources/shared/proxyPool.ts`): sticky on the proxy that worked,
-  30-minute bench on a failure, dead after 5, background recheck every
-  15 minutes, and a direct request once an hour in case the block lifts.
-  Only those public GETs use it, with TLS checked end to end. Pool health is
-  `checks.essential_proxies` in `/api/status` (counts, never addresses) and
-  a card on the staff page's dev status. Check a list before using it with
-  `check-essential-proxies.sh` (project files, essential-proxies/).
+  Cloudflare, which refuses plain requests from the web host and challenges
+  headless Chromium, so `src/services/essentialBrowser.ts` loads Essential's
+  public outage page in a plain **headed** Playwright Chromium (no stealth
+  plugin, no proxies) and reads the `current` JSON the page fetches itself;
+  while the page is open it asks for `future` (and once a day the locality
+  list) with a same-origin fetch from inside it. With `DISPLAY` unset it
+  starts its own `Xvfb` on `ESSENTIAL_XVFB_DISPLAY` (default `:99`), so the
+  host needs the `xvfb` package. One page load every 5 minutes serves both
+  registry sources; `/api/essential/outages/raw` answers the last load and
+  never loads the page. A Cloudflare challenge (a `cf-mitigated` header, a
+  403 on the page, or a challenge title) is not retried: the next load waits
+  15, 30, 60, then 120 minutes, and both sources fail their polls meanwhile.
+  The browser and context are kept between loads (so the clearance cookie
+  carries over) and replaced every 6 hours or after any failure. State is
+  `checks.essential_browser` in `/api/status` and the Essential Browser card
+  on the staff page's dev status. Kill switch: `ESSENTIAL_BROWSER_DISABLED`.
 - **News RSS** — `src/sources/news.ts`.
 - **Data breaches** — `src/sources/breaches.ts` polls the IronSights Australian
   Data Breach Tracker RSS every 30 minutes (registry source `data_breaches`)
@@ -761,7 +768,7 @@ which is a different condition entirely.
 Kill switches that stay off while the credential remains configured:
 `ADSB_DISABLED`, `ADSB_HISTORY_IMPORT` (on by default), `TRANSPORT_DISABLED`, `TFNSW_DISABLED`,
 `TFNSW_POSITIONS_DISABLED` (on by default), `CENTRALWATCH_DISABLED`,
-`MARINETRAFFIC_DISABLED`, `CF_TRANSFORMS_DISABLED`,
+`MARINETRAFFIC_DISABLED`, `ESSENTIAL_BROWSER_DISABLED`, `CF_TRANSFORMS_DISABLED`,
 `TRANSCRIPT_ALERTS_ENABLED` (off by default), `WIRE_PUBLIC` (off by default).
 
 ADS-B upstream tuning: `ADSB_UPSTREAMS` (default `adsb_fi,adsb_lol`) picks which

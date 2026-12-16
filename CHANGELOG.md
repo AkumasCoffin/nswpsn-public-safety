@@ -21,6 +21,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased] — Fleet accounts
 
+### Changed (Essential Energy)
+- **power:** Essential Energy's outages are read by loading its public outage
+  page in a plain headed Chromium, once every 5 minutes, and taking the JSON
+  the page uses (`services/essentialBrowser.ts`). Cloudflare refuses plain
+  requests from the web host and challenges headless browsers. No stealth
+  plugin and no proxies. When Cloudflare challenges, the next load waits 15,
+  30, 60, then 120 minutes. With `DISPLAY` unset the backend starts its own
+  Xvfb, so the host needs the `xvfb` package. State shows as
+  `checks.essential_browser` in `/api/status` and on the staff dev status.
+  Kill switch `ESSENTIAL_BROWSER_DISABLED`.
+- **power:** `/api/essential/outages/raw` answers the last page load instead
+  of reading Essential on the request.
+
+### Removed (Essential Energy)
+- **power:** the Essential Energy proxy pool (`proxyPool.ts`,
+  `ESSENTIAL_PROXY_FILE`, `checks.essential_proxies` and its staff card) and
+  the `socks` dependency. None of the proxies got through.
+
 ### Added
 - **staff:** Moderation › Notify users can send to fleet members: owners,
   coordinators and/or drivers, of every approved fleet or one. The form also

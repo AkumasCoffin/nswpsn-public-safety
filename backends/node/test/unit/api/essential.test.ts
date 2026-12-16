@@ -2,25 +2,20 @@
  * Essential Energy outages on their /api/ paths — this site's and the bot's,
  * not on /api/v1/ (an API key reads /api/v1/outages).
  *
- * /outages/raw reads both of Essential Energy's feeds on the request: one
- * failing leaves what the other gave; both failing is an empty 200, as it
- * always has been. Checked byte for byte.
+ * /outages/raw answers the last page load's two feeds without loading the
+ * page itself: the future feed missing leaves the current; no load yet is
+ * an empty 200, as it always has been. Checked byte for byte.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { Hono } from 'hono';
 import { liveStore } from '../../../src/store/live.js';
-import { parseEssentialJson, parseLocalities, _resetEssentialLocalitiesForTests } from '../../../src/sources/essential.js';
+import {
+  parseEssentialJson,
+  parseLocalities,
+  getEssentialSnapshot,
+  _resetEssentialForTests,
+} from '../../../src/sources/essential.js';
 
-// Hoisted: the static import of sources/essential.js above loads the mocked
-// module before this file's own top-level code runs.
-const { fetchTextMock, fetchJsonMock, fetchRawMock } = vi.hoisted(() => ({ fetchTextMock: vi.fn(), fetchJsonMock: vi.fn(), fetchRawMock: vi.fn() }));
-
-vi.mock('../../../src/sources/shared/http.js', () => ({
-  fetchJson: fetchJsonMock,
-  fetchText: fetchTextMock,
-  fetchRaw: fetchRawMock,
-  HttpError: class extends Error {},
-}));
 
 async function app() {
   const { essentialRouter } = await import('../../../src/api/essential.js');
@@ -61,10 +56,7 @@ const sum = (xs: Array<{ customersAffected: number }>) => xs.reduce((n, o) => n 
 const list = (xs: typeof CURRENT) => ({ outages: xs, count: xs.length, totalCustomersAffected: sum(xs) });
 
 beforeEach(() => {
-  fetchTextMock.mockReset();
-  fetchJsonMock.mockReset();
-  fetchTextMock.mockResolvedValue(LOCATIONS_TXT);
-  _resetEssentialLocalitiesForTests();
+  _resetEssentialForTests(() => Promise.reject(new Error('no page load expected')));
   liveStore.set('essential_current', CURRENT);
   liveStore.set('essential_future', FUTURE);
 });
@@ -131,65 +123,37 @@ describe('the other lists', () => {
 });
 
 describe('/essential/outages/raw', () => {
-  const feeds = (current: () => Promise<string>, future: () => Promise<string>) =>
-    fetchTextMock.mockImplementation((url: string) =>
-      url.includes('locations-api') ? Promise.resolve(LOCATIONS_TXT) : url.includes('/current') ? current() : future(),
-    );
-  const json = () => Promise.resolve(JSON.stringify(RECORDS));
-  const down = () => Promise.reject(new Error('HTTP 503'));
+  const load = (future: string | null) =>
+    _resetEssentialForTests(async () => ({
+      current: JSON.stringify(RECORDS),
+      future,
+      futureError: future === null ? 'future feed HTTP 500' : null,
+      localities: LOCATIONS_TXT,
+    }));
 
-  it('reads both feeds on the request', async () => {
-    feeds(json, json);
+  it("answers the last page load's two feeds", async () => {
+    load(JSON.stringify(RECORDS));
+    await getEssentialSnapshot();
     const a = await app();
     const want = JSON.stringify([...CURRENT, ...FUTURE]);
     expect(await get(a, '/api/essential/outages/raw')).toEqual({ status: 200, type: 'application/json', text: want });
-    const feedCalls = fetchTextMock.mock.calls.filter(([u]) => String(u).includes('/api/outagedata/'));
-    expect(feedCalls).toHaveLength(2);
-    // The map's own cache-buster rides along.
-    expect(String(feedCalls[0]![0])).toMatch(/\/api\/outagedata\/current\?v=\d+$/);
   });
 
-  it('when one feed cannot be read, answers what the other gave', async () => {
+  it('when the future feed was not read, answers the current one', async () => {
+    load(null);
+    await getEssentialSnapshot();
     const a = await app();
-    feeds(down, json);
-    expect((await get(a, '/api/essential/outages/raw')).text).toBe(JSON.stringify(FUTURE));
-    feeds(json, down);
     expect((await get(a, '/api/essential/outages/raw')).text).toBe(JSON.stringify(CURRENT));
   });
 
-  it('when neither can be read: an empty 200', async () => {
-    feeds(down, down);
+  it('before any load: an empty 200, and the page is not loaded for the request', async () => {
+    let loads = 0;
+    _resetEssentialForTests(async () => {
+      loads += 1;
+      throw new Error('should not load');
+    });
     const a = await app();
     expect(await get(a, '/api/essential/outages/raw')).toEqual({ status: 200, type: 'application/json', text: '[]' });
-  });
-});
-
-describe('through the proxy pool', () => {
-  it('when direct requests are refused and ESSENTIAL_PROXY_FILE is set, reads the feeds through a proxy', async () => {
-    const { promises: fs } = await import('node:fs');
-    const os = await import('node:os');
-    const path = await import('node:path');
-    const file = path.join(await fs.mkdtemp(path.join(os.tmpdir(), 'ee-')), 'proxies.txt');
-    await fs.writeFile(file, 'http://10.9.0.1:8080\n');
-    const { config } = await import('../../../src/config.js');
-    (config as { ESSENTIAL_PROXY_FILE?: string }).ESSENTIAL_PROXY_FILE = file;
-    try {
-      fetchTextMock.mockRejectedValue(new Error('HTTP 403'));
-      fetchRawMock.mockImplementation(async (url: string) => ({
-        status: 200,
-        text: url.includes('locations-api') ? LOCATIONS_TXT : JSON.stringify(RECORDS),
-        headers: new Headers(),
-      }));
-      const a = await app();
-      const res = await get(a, '/api/essential/outages/raw');
-      expect(res.text).toBe(JSON.stringify([...CURRENT, ...FUTURE]));
-      // Direct was tried once (then left for an hour); the rest went through the pool.
-      expect(fetchTextMock).toHaveBeenCalledTimes(1);
-      expect(fetchRawMock.mock.calls.every(([, o]) => (o as { dispatcher?: unknown }).dispatcher)).toBe(true);
-      const { essentialProxyStats } = await import('../../../src/sources/essential.js');
-      expect(essentialProxyStats()).toMatchObject({ configured: true, direct_ok: false, total: 1, healthy: 1 });
-    } finally {
-      delete (config as { ESSENTIAL_PROXY_FILE?: string }).ESSENTIAL_PROXY_FILE;
-    }
+    expect(loads).toBe(0);
   });
 });

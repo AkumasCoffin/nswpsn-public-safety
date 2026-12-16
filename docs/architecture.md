@@ -187,6 +187,11 @@ list with each cadence is in the
   `src/services/centralwatchBrowser.ts`). Both have kill switches
   (`MARINETRAFFIC_DISABLED`, `CENTRALWATCH_DISABLED`) so a host without Chromium
   still boots and serves last-good JSON.
+- **Essential Energy** — Cloudflare refuses plain requests, so
+  `src/services/essentialBrowser.ts` loads the public outage page once every
+  5 minutes in a headed Chromium (under its own Xvfb when `DISPLAY` is unset)
+  and reads the JSON feeds the page uses. A challenge backs it off for 15 min
+  up to 2 h, with no retries. Kill switch `ESSENTIAL_BROWSER_DISABLED`.
 - **News RSS** — `src/sources/news.ts`, `/api/news/rss`.
 - **Data breaches** — `src/sources/breaches.ts` (registry source `data_breaches`,
   30m, archived as `breach`), `/api/breaches`; the live page's Data breaches
