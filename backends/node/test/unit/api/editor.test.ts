@@ -43,6 +43,13 @@ vi.mock('../../../src/services/staffNotify.js', () => ({
   },
 }));
 
+// Supabase's own email_confirmed_at, asked through the admin API. Confirmed
+// unless a test says otherwise.
+const emailConfirmed = vi.fn(async (_uid: string, _email: string) => true);
+vi.mock('../../../src/services/auth/emailConfirmed.js', () => ({
+  emailConfirmedByProvider: (uid: string, email: string) => emailConfirmed(uid, email),
+}));
+
 const { editorRouter } = await import('../../../src/api/editor.js');
 const roles = await import('../../../src/services/auth/roles.js');
 const { _resetRolesCacheForTests } = roles;
@@ -217,6 +224,21 @@ describe('POST /api/editor-requests (public submit)', () => {
     expect(calls[0]?.sql).toContain('supabase_user_id IS NULL');
     // And the row carries the confirmed address, not the one in the body.
     expect(calls[1]?.params?.[0]).toBe('me@example.com');
+  });
+
+  it('does not trust an email_verified claim Supabase has not confirmed', async () => {
+    // user_metadata.email_verified is writable by the user; the admin API's
+    // email_confirmed_at is not. Without it, no email fallback.
+    emailConfirmed.mockResolvedValueOnce(false);
+    resultQueue = [{ rows: [] }, { rows: [{ id: 13 }] }];
+    const app = makeApp({ userId: 'u-1', email: 'victim@example.com' });
+    await app.request('/api/editor-requests', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'victim@example.com', about: 'hi', request_type: ['editor'] }),
+    });
+    expect(emailConfirmed).toHaveBeenCalledWith('u-1', 'victim@example.com');
+    expect(calls[0]?.params).toEqual(['u-1', null]);
   });
 
   it('lets an anonymous submitter match only a request no account owns', async () => {

@@ -58,6 +58,7 @@ import {
   isKnownRole,
 } from '../services/auth/roles.js';
 import { getUsername } from './users.js';
+import { emailConfirmedByProvider } from '../services/auth/emailConfirmed.js';
 
 export const editorRouter = new Hono();
 
@@ -312,7 +313,8 @@ editorRouter.post('/api/editor-requests', async (c) => {
     // verified as theirs. An anonymous submitter can still match by address,
     // but only a row no account owns yet.
     const claimableEmail = linkedUserId
-      ? (c.get('userEmailVerified') === true ? verifiedEmail : null)
+      ? (c.get('userEmailVerified') === true && verifiedEmail &&
+          (await emailConfirmedByProvider(linkedUserId, verifiedEmail)) ? verifiedEmail : null)
       : email;
     const existing = await pool.query<{ id: number; status: string }>(
       `SELECT id, status FROM editor_requests

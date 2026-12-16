@@ -13,6 +13,7 @@ import { getPool } from '../db/pool.js';
 import { log } from '../lib/log.js';
 import { requireSupabaseJwt } from '../services/auth/supabaseJwt.js';
 import { invalidateUserRolesCache } from '../services/auth/roles.js';
+import { emailConfirmedByProvider } from '../services/auth/emailConfirmed.js';
 import {
   avatarUrl,
   createImageUploadUrl,
@@ -231,6 +232,23 @@ async function claimApprovedRoles(
   if (c.get('userEmailVerified') !== true) return;
 
   try {
+    // The claim above is only a cheap pre-filter: it can come from
+    // user_metadata, which the user writes. Before anything is linked or
+    // granted, Supabase's own email_confirmed_at has to agree — asked only
+    // when an unlinked request for this address actually exists, so an
+    // ordinary page load costs one indexed SELECT and no network call.
+    const waiting = await pool.query(
+      `SELECT 1 FROM editor_requests
+        WHERE status IN ('pending', 'approved') AND supabase_user_id IS NULL AND lower(email) = $1
+        LIMIT 1`,
+      [email],
+    );
+    if ((waiting.rowCount ?? 0) === 0) return;
+    if (!(await emailConfirmedByProvider(uid, email))) {
+      log.warn({ uid }, 'profiles: email claim not confirmed by Supabase; request left unlinked');
+      return;
+    }
+
     // PENDING requests link too, not only approved ones. A request filed
     // while email confirmation was pending is identified by email alone, and
     // until it is linked, check-editor's has_request reports false — which
