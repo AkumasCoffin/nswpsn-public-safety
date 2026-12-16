@@ -120,7 +120,7 @@ here. The Discord bot builds these links in `build_map_url`
 |---|---|
 | `styles.css` | Shared styles |
 | `logs.css` | Styles specific to the log browser |
-| `auth-common.js` | Supabase auth helpers |
+| `auth-common.js` | Supabase auth helpers. Loaded as `auth-common.js?v=N` on every page; bump N on all of them when it changes, because Cloudflare caches JS for 2 hours |
 | `api-session.js` | Gets and refreshes the page's browser session token (`POST /api/session/token`) and adds it to API calls |
 | `live.js`, `live.css` | The `/live` dashboard's logic and styles |
 | `map-editor-module.js` | The map editor, loaded by `map.html` |
