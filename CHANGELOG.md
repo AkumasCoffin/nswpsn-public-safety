@@ -108,6 +108,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `alerts:ntfy` role; personal keywords still need it.
 
 ### Fixed
+- **power:** Essential Energy retired the KML files we polled (404 since about
+  12 Dec 2026). The poller now reads the JSON feeds behind their outage map, names each outage after the nearest locality
+  on their list, and outlines it around the affected premises.
+- **status:** `/api/status` reports a source as `degraded` or `down` when its
+  polls keep failing or its data is old. Every source used to read `ok`,
+  including one serving a snapshot restored from disk while every poll failed.
+- **centralwatch:** the camera list is read with a plain request, so it no
+  longer freezes while the browser cannot get through Vercel's checkpoint. A
+  failed checkpoint now logs the page the browser landed on.
 - **alerts:** the "Sign in" link on `/alerts` now returns to the page after
   login.
 - **alerts:** "Fleet account" now shows in the avatar menu for fleet owners,

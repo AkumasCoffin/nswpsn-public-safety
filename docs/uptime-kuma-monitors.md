@@ -47,26 +47,29 @@ on them.
 
 The `sources` block is built from the **source registry**
 (`backends/node/src/services/sourceRegistry.ts`), so each key is a registry
-source name. Each entry carries `soft_threshold_secs` (its poll cadence) and
-`hard_threshold_secs` (twice that).
+source name. Each entry carries `status`, `ok`, `consec_fails`,
+`last_success_age_secs` and the two thresholds it is judged by,
+`soft_threshold_secs` and `hard_threshold_secs`. These come from
+`sourceStateFor` in `backends/node/src/services/sourceHealth.ts`, the same
+rules the staff panel uses: the `SOURCE_THRESHOLDS` table, never tighter than
+2× / 4× the poll interval plus a minute.
 
-A source is *intended* to read `ok` when LiveStore holds a snapshot for it and
-`unknown` when it does not. **That is not what it currently does** — see the
-warning below before building any of these.
+`status` per source:
 
-> ⚠️ **The monitors in this table cannot fire.** `src/api/status.ts:376` tests
-> `liveStore.getData(s.name) !== undefined`, but `getData` returns `null`
-> rather than `undefined` when a source has no snapshot
-> (`src/store/live.ts:151-153`). `null !== undefined` is always true, so `has`
-> is unconditionally true: every registered source reports `ok: true`,
-> `status: 'ok'`, and `summary.sources_unknown` is structurally always `0`.
-> Confirmed against the live endpoint, which reported 36 total / 36 ok /
-> 0 unknown with every source `ok: true`.
->
-> Build these and they go green and stay green whether the sources are
-> polling or not, which is worse than having no monitor at all. Until that
-> comparison is fixed, source-level alerting has to come from somewhere other
-> than `/api/status`.
+| status | When | `ok` |
+|---|---|---|
+| `unknown` | no snapshot in LiveStore and no failures yet | `false` |
+| `ok` | a snapshot is held, and the last poll was not failing | `true` |
+| `degraded` | 2+ polls failing in a row, or the last good poll is older than the soft threshold | `true` |
+| `down` | 5+ polls failing in a row, or the last good poll is older than the hard threshold | `false` |
+
+A source that has failed every poll since the last restart reads `down` even
+when it is still serving a snapshot restored from disk. Before Dec 2026 every
+source read `ok: true` no matter what (`getData` returns `null`, and the check
+compared against `undefined`); that is fixed.
+
+`degraded` keeps `ok: true` so one or two bad polls don't fire a monitor. Watch
+`status != "down"` instead of `ok` if you want degraded to fire too.
 
 | Monitor | Expression | Expected |
 |---|---|---|
@@ -85,9 +88,10 @@ warning below before building any of these.
 | ACT Ambulance | `checks.sources.act_ambulance.ok` | `true` |
 | Aircraft (aggregators) | `checks.sources.adsb_aircraft.ok` | `true` |
 
-Any other registry source works the same way — use its registry name, subject to
-the same warning. A rollup is available too: `summary.sources_total`,
-`summary.sources_ok` and `summary.sources_unknown`.
+Any other registry source works the same way — use its registry name. A
+rollup is available too: `summary.sources_total`, `summary.sources_ok`,
+`summary.sources_degraded`, `summary.sources_down` and
+`summary.sources_unknown`.
 
 **The `ausgrid` key can be switched off.** The two Ausgrid sources (`ausgrid`,
 `ausgrid_stats`) register by default. With `AUSGRID_DISABLED=true`
@@ -105,15 +109,10 @@ the live payload.
   because the rdio summary scheduler runs hourly. It'll flip green on
   the first successful summary cycle.
 
-- **A source-level outage does not change the overall `status` at all.** It
-  does not 503 and it does not flip `degraded` either: the sources branch at
-  `backends/node/src/api/status.ts:438-443` is deliberately an empty `if`
-  body, with a comment saying freshness is left to each source's own entry.
-  Only `database` (`:415`), `archive_buffer` (`:423`) and `filter_cache`
-  (`:428`) move `status`. Nor can `sources` contribute to `failedChecks` — it
-  is a map of source names with no top-level `ok` field. So an overall-status
-  monitor will never tell you a source has stopped, and per the warning above
-  the per-source monitors will not either.
+- **A source-level outage does not change the overall `status`.** It does
+  not 503 and it does not flip `degraded`: only `database`, `archive_buffer`
+  and `filter_cache` move `status`, and `sources` has no top-level `ok`, so it
+  never counts towards `checks_failed`. Monitor sources by their own entries.
 
 - **Thresholds are constants in the backend**, not environment variables —
   changing one is a code change and a deploy, not a restart.
@@ -121,16 +120,10 @@ the live payload.
   `STATUS_BUFFER_WARN_RECORDS` and `STATUS_FILTER_CACHE_STALE_SECS` are at
   the top of `backends/node/src/api/status.ts`.
 
-- **Per-source thresholds are derived, not configured.** Each source's
-  `soft_threshold_secs` and `hard_threshold_secs` are computed inline from its
-  registry cadence at `backends/node/src/api/status.ts:391-392` — soft is the
-  cadence, hard is twice it. `SOURCE_THRESHOLDS` in
-  `backends/node/src/services/sourceHealth.ts` is a different and older table,
-  read only by the admin dashboard (`src/api/dashboard.ts:85`); `status.ts`
-  does not import it, and most of its keys are not registry source names. It
-  has no effect on `/api/status`. Live proof: `firms_hotspots` reports
-  `soft=900` (its 15m cadence) while `SOURCE_THRESHOLDS.firms_hotspots` is
-  `3600`.
+- **Per-source thresholds** come from `SOURCE_THRESHOLDS` in
+  `backends/node/src/services/sourceHealth.ts`, floored at 2× (soft) and 4×
+  (hard) the poll interval plus 60s. Sources not in the table default to
+  5 / 15 minutes, subject to the same floor.
 
 - **There is no Waze monitor to keep.** Waze was removed as a source, so
   `/api/status` has no `sources.waze`. Drop that monitor if it still exists.

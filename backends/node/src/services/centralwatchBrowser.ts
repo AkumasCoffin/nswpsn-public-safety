@@ -95,6 +95,29 @@ async function closeQuietly(...handles: unknown[]): Promise<void> {
   }
 }
 
+/**
+ * Where a page ended up, for the log: its URL, title, and the start of its
+ * text. Never throws; a page that is mid-navigation gives what it can.
+ */
+async function describePage(page: {
+  title: () => Promise<string>;
+  evaluate: <T>(fn: string) => Promise<T>;
+}): Promise<{ url: string | null; title: string | null; bodyPreview: string | null }> {
+  const safe = async <T>(fn: () => Promise<T>): Promise<T | null> => {
+    try {
+      return await fn();
+    } catch {
+      return null;
+    }
+  };
+  const url = await safe(() => page.evaluate<string>('location.href'));
+  const title = await safe(() => page.title());
+  const body = await safe(() =>
+    page.evaluate<string>('(document.body && document.body.innerText || "").slice(0, 300)'),
+  );
+  return { url, title, bodyPreview: body ? body.replace(/\s+/g, ' ').trim() : null };
+}
+
 class CentralwatchBrowser {
   private pw: unknown = null;
   private browser: unknown = null;
@@ -300,10 +323,12 @@ class CentralwatchBrowser {
     let solved = false;
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
-        await page.goto(VERCEL_LANDING_URL, {
+        const landing = (await page.goto(VERCEL_LANDING_URL, {
           timeout: 45000,
           waitUntil: 'domcontentloaded',
-        });
+        })) as { status?: () => number } | null;
+        const landingStatus =
+          landing && typeof landing.status === 'function' ? landing.status() : null;
         try {
           await page.waitForFunction(
             '() => !document.title.includes("Vercel") && !document.title.includes("Security")',
@@ -318,6 +343,7 @@ class CentralwatchBrowser {
           );
         }
         await page.waitForTimeout(2000);
+        const landingPage = await describePage(page);
         // Pre-warm the API endpoint: navigating the page to /au/api/cameras
         // forces the WAF to solve for that path too. The landing solve does
         // not transfer to the API path on its own, and every fetchJson call
@@ -353,8 +379,16 @@ class CentralwatchBrowser {
           solved = true;
           break;
         }
+        // Say what the page actually was. "Passed the title check" only
+        // means the title doesn't mention Vercel: a block page or a failed
+        // challenge passes it too, and without this the log can't tell them
+        // apart.
         log.warn(
-          { attempt },
+          {
+            attempt,
+            landing: { status: landingStatus, ...landingPage },
+            afterPrewarm: await describePage(page),
+          },
           'centralwatch: challenge passed title-check but no cookies set — retrying',
         );
         // Brief backoff before retrying — Vercel sometimes blocks rapid re-tries.
@@ -882,10 +916,12 @@ class CentralwatchBrowser {
         cookies: (url: string) => Promise<Array<{ name: string }>>;
       };
       try {
-        await page.goto(VERCEL_LANDING_URL, {
+        const landing = (await page.goto(VERCEL_LANDING_URL, {
           timeout: 45000,
           waitUntil: 'domcontentloaded',
-        });
+        })) as { status?: () => number } | null;
+        const landingStatus =
+          landing && typeof landing.status === 'function' ? landing.status() : null;
         try {
           await page.waitForFunction(
             '() => !document.title.includes("Vercel")',

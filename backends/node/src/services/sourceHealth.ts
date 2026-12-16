@@ -11,7 +11,8 @@
  * panel and we can rebuild it on every restart.
  *
  * State buckets (`state` field on each row):
- *   - last_ok_at is null         → 'unknown'
+ *   - consec_fails >= 5          → 'down'  (even if it never succeeded)
+ *   - last_ok_at is null         → 'degraded' after 2 fails, else 'unknown'
  *   - consec_fails >= 5          → 'down'
  *   - age > hard threshold       → 'down'
  *   - consec_fails >= 2          → 'degraded'
@@ -174,12 +175,30 @@ function deriveState(
   ageSecs: number | null,
   cfg: ThresholdEntry,
 ): SourceState {
-  if (metric.last_ok_at === null) return 'unknown';
+  // Failures count before "never succeeded": a source that has failed every
+  // poll since the last restart is down, not unknown. It may still be serving
+  // a snapshot restored from disk, which is exactly when this matters.
   if (metric.consec_fails >= DOWN_FAIL_THRESHOLD) return 'down';
+  if (metric.last_ok_at === null) {
+    return metric.consec_fails >= DEGRADED_FAIL_THRESHOLD ? 'degraded' : 'unknown';
+  }
   if (ageSecs !== null && ageSecs > cfg.hard) return 'down';
   if (metric.consec_fails >= DEGRADED_FAIL_THRESHOLD) return 'degraded';
   if (ageSecs !== null && ageSecs > cfg.soft) return 'degraded';
   return 'ok';
+}
+
+/**
+ * One source's state and thresholds, for /api/status. Same rules as the admin
+ * panel, so the two never disagree about a source.
+ */
+export function sourceStateFor(
+  metric: SourceMetricSnapshot,
+  nowSec: number = Math.floor(Date.now() / 1000),
+): { state: SourceState; soft: number; hard: number } {
+  const cfg = thresholdsFor(metric.name, metric.interval_s);
+  const age = metric.last_ok_at ? nowSec - metric.last_ok_at : null;
+  return { state: deriveState(metric, age, cfg), soft: cfg.soft, hard: cfg.hard };
 }
 
 /**

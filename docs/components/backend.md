@@ -302,7 +302,17 @@ report on day eight. The map asks for `?hours=168` explicitly.
 - **MarineTraffic**, **Central Watch** — each parks a Playwright Chromium tab
   (`src/services/marinetrafficBrowser.ts`, `centralwatchBrowser.ts`). Kill
   switches: `MARINETRAFFIC_DISABLED`, `CENTRALWATCH_DISABLED`. A host without
-  Chromium still boots and serves last-good JSON.
+  Chromium still boots and serves last-good JSON. Central Watch's camera list
+  is read with a plain request first (the browser is only a fallback); the
+  images need the browser, because they sit behind Vercel's checkpoint. When
+  a solve fails, the log line says which page the browser landed on
+  (`landing` and `afterPrewarm`: URL, title and the start of its text).
+- **Essential Energy** — `src/sources/essential.ts` reads the JSON feeds behind
+  Essential's outage map (`/api/outagedata/current` and `/future`); the old
+  KML files were retired in Dec 2026. Suburbs come from the nearest entry in
+  Essential's `Assets/kmz/cache/locations-api.txt`, and outlines are the
+  convex hull of each outage's premise points. The feed sits behind
+  Cloudflare, which can 403 the server.
 - **News RSS** — `src/sources/news.ts`.
 - **Data breaches** — `src/sources/breaches.ts` polls the IronSights Australian
   Data Breach Tracker RSS every 30 minutes (registry source `data_breaches`)

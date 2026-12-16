@@ -2,7 +2,7 @@
  * Essential Energy outage routes.
  *
  * Reads from LiveStore (`essential_current`, `essential_future`) which
- * the poller in src/sources/essential.ts populates from KML feeds.
+ * the poller in src/sources/essential.ts populates from the JSON feeds.
  *
  * Response shapes mirror Python (external_api_proxy.py):
  *   /api/essential/outages       → line 5171-5234.
@@ -63,20 +63,20 @@ const AS_WRITTEN = 'As Essential Energy writes it; empty when not given';
 const essentialOutageShape = {
   incidentId: z.string().describe("Essential Energy's id for the outage"),
   title: z.string().describe('The locality, else the reason, else "Power Outage"'),
-  suburb: z.string().describe('The locality the outage is named after, as published; may be empty'),
+  suburb: z.string().describe('The nearest locality on Essential Energy\'s own list to the outage\'s centre; empty when none is within 30 km or the list cannot be read'),
   outageType: z
     .enum(['planned', 'unplanned'])
     .describe('As Essential Energy marks it; unplanned when it marks neither'),
   feedType: z
     .enum(['current', 'future'])
     .describe("Which of Essential Energy's feeds it is in: outages now, or outages to come"),
-  latitude: z.number().nullable().describe("The outage's marker; null when the feed gives none"),
-  longitude: z.number().nullable().describe("The outage's marker; null when the feed gives none"),
+  latitude: z.number().nullable().describe("The centre of the premises the outage affects; null when the feed gives none"),
+  longitude: z.number().nullable().describe("The centre of the premises the outage affects; null when the feed gives none"),
   cause: z.string().describe('The reason Essential Energy gives; "Unknown" when it gives none'),
   customersAffected: z.number().int().describe('Customers without power; 0 when not given'),
   timeOff: z
     .string()
-    .describe('When the power went or goes off, as Essential Energy writes it (normally DD/MM/YYYY HH:mm:ss); empty when not given'),
+    .describe('When the power went or goes off, in Sydney time as DD/MM/YYYY HH:mm:ss; empty when not given'),
   estTimeOn: z.string().describe(`When the power is expected back. ${AS_WRITTEN}`),
   lastUpdated: z.string().describe(AS_WRITTEN),
   status: z.enum(['active', 'scheduled']).describe('active in the current feed, scheduled in the future feed'),
@@ -90,7 +90,7 @@ const essentialOutageShape = {
   polygon: z
     .array(LonLat)
     .nullable()
-    .describe("The outage area's outline as [longitude, latitude] points; null when the feed gives none"),
+    .describe("An outline around the premises the outage affects, as closed [longitude, latitude] points; null when there are fewer than three"),
   provider: z.literal('Essential Energy'),
 };
 
@@ -295,7 +295,7 @@ essentialRouter.get('/api/essential/outages/future', (c) => {
   });
 });
 
-// /api/essential/outages/raw — fetches both KMLs upstream and returns
+// /api/essential/outages/raw — fetches both JSON feeds upstream and returns
 // the merged parsed list. Python line 5293-5305 hits both feeds without
 // the LiveStore intermediary so debug tooling can see exactly what
 // upstream is shipping. We keep the same behaviour for parity.

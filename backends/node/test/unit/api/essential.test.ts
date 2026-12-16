@@ -9,14 +9,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Hono } from 'hono';
 import { liveStore } from '../../../src/store/live.js';
-import { parseEssentialKml } from '../../../src/sources/essential.js';
+import { parseEssentialJson, parseLocalities, _resetEssentialLocalitiesForTests } from '../../../src/sources/essential.js';
 
 // Hoisted: the static import of sources/essential.js above loads the mocked
 // module before this file's own top-level code runs.
-const { fetchTextMock } = vi.hoisted(() => ({ fetchTextMock: vi.fn() }));
+const { fetchTextMock, fetchJsonMock } = vi.hoisted(() => ({ fetchTextMock: vi.fn(), fetchJsonMock: vi.fn() }));
 
 vi.mock('../../../src/sources/shared/http.js', () => ({
-  fetchJson: vi.fn(),
+  fetchJson: fetchJsonMock,
   fetchText: fetchTextMock,
   fetchRaw: vi.fn(),
   HttpError: class extends Error {},
@@ -37,45 +37,34 @@ async function get(a: Hono, path: string) {
   return { status: res.status, type: res.headers.get('content-type'), text: await res.text() };
 }
 
-// Essential Energy's KML (trimmed): one unplanned outage, one planned with an area.
-const KML = `<?xml version="1.0" encoding="UTF-8"?>
-<kml xmlns="http://earth.google.com/kml/2.1">
-  <Document>
-    <Placemark id="INCD-1-r">
-      <name>WAGGA WAGGA</name>
-      <styleUrl>#unplanned</styleUrl>
-      <description><![CDATA[
-        <div><span>Time Off:</span>28/10/2026 14:30:00</div>
-        <div><span>Est. Time On:</span>28/10/2026 17:00:00</div>
-        <div><span>Customers affected:</span> 42</div>
-        <div><span>Reason:</span>Storm damage</div>
-        <div><span>Last Updated:</span>28/10/2026 14:35:00</div>
-      ]]></description>
-      <Point><coordinates>147.367,-35.108</coordinates></Point>
-    </Placemark>
-    <Placemark id="INCD-2-p">
-      <name>DUBBO</name>
-      <styleUrl>#planned</styleUrl>
-      <description><![CDATA[
-        <div><span>Time Off:</span>30/10/2026 08:00:00</div>
-        <div><span>Customers affected:</span> 5</div>
-        <div><span>Reason:</span>Maintenance</div>
-      ]]></description>
-      <Point><coordinates>148.601,-32.243</coordinates></Point>
-      <Polygon><outerBoundaryIs><LinearRing>
-        <coordinates>148.6,-32.2 148.61,-32.2 148.61,-32.25 148.6,-32.2</coordinates>
-      </LinearRing></outerBoundaryIs></Polygon>
-    </Placemark>
-  </Document>
-</kml>`;
+// Essential Energy's JSON feed (trimmed): one unplanned outage, one planned over an area.
+const RECORDS = [
+  {
+    incidentId: 'INCD-1-r', outageType: 'Unplanned', subType: 'SP', status: 'Current', reason: 'Storm damage',
+    startTime: '2026-10-28T14:30:00+11:00', endTime: null, estimatedRestoreTime: '2026-10-28T17:00:00+11:00',
+    lastUpdated: '2026-10-28T14:35:00+11:00', customersAffected: 42, additionalInfo: null, link: null,
+    stormLevel: 'Normal', coordinates: [[147.367, -35.108]],
+  },
+  {
+    incidentId: 'INCD-2-p', outageType: 'Planned', subType: 'HVN', status: 'Current', reason: 'Maintenance',
+    startTime: '2026-10-30T08:00:00+11:00', endTime: null, estimatedRestoreTime: null,
+    lastUpdated: null, customersAffected: 5, additionalInfo: null, link: null,
+    stormLevel: 'Normal', coordinates: [[148.6, -32.2], [148.61, -32.2], [148.61, -32.25]],
+  },
+];
+const LOCATIONS_TXT = '-35.108,147.367|Wagga Wagga, Wagga Wagga City\n-32.243,148.601|Dubbo, Dubbo Regional\n';
+const LOCALITIES = parseLocalities(LOCATIONS_TXT);
 
-const CURRENT = parseEssentialKml(KML, 'current');
-const FUTURE = parseEssentialKml(KML, 'future');
+const CURRENT = parseEssentialJson(RECORDS, 'current', LOCALITIES);
+const FUTURE = parseEssentialJson(RECORDS, 'future', LOCALITIES);
 const sum = (xs: Array<{ customersAffected: number }>) => xs.reduce((n, o) => n + o.customersAffected, 0);
 const list = (xs: typeof CURRENT) => ({ outages: xs, count: xs.length, totalCustomersAffected: sum(xs) });
 
 beforeEach(() => {
   fetchTextMock.mockReset();
+  fetchJsonMock.mockReset();
+  fetchTextMock.mockResolvedValue(LOCATIONS_TXT);
+  _resetEssentialLocalitiesForTests();
   liveStore.set('essential_current', CURRENT);
   liveStore.set('essential_future', FUTURE);
 });
@@ -142,24 +131,24 @@ describe('the other lists', () => {
 });
 
 describe('/essential/outages/raw', () => {
-  const feeds = (current: () => Promise<string>, future: () => Promise<string>) =>
-    fetchTextMock.mockImplementation((url: string) => (url.includes('current.kml') ? current() : future()));
-  const kml = () => Promise.resolve(KML);
+  const feeds = (current: () => Promise<unknown>, future: () => Promise<unknown>) =>
+    fetchJsonMock.mockImplementation((url: string) => (url.endsWith('/current') ? current() : future()));
+  const json = () => Promise.resolve(RECORDS);
   const down = () => Promise.reject(new Error('HTTP 503'));
 
   it('reads both feeds on the request', async () => {
-    feeds(kml, kml);
+    feeds(json, json);
     const a = await app();
     const want = JSON.stringify([...CURRENT, ...FUTURE]);
     expect(await get(a, '/api/essential/outages/raw')).toEqual({ status: 200, type: 'application/json', text: want });
-    expect(fetchTextMock).toHaveBeenCalledTimes(2);
+    expect(fetchJsonMock).toHaveBeenCalledTimes(2);
   });
 
   it('when one feed cannot be read, answers what the other gave', async () => {
     const a = await app();
-    feeds(down, kml);
+    feeds(down, json);
     expect((await get(a, '/api/essential/outages/raw')).text).toBe(JSON.stringify(FUTURE));
-    feeds(kml, down);
+    feeds(json, down);
     expect((await get(a, '/api/essential/outages/raw')).text).toBe(JSON.stringify(CURRENT));
   });
 

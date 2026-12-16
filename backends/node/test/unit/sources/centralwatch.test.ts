@@ -124,3 +124,60 @@ describe('centralwatch source', () => {
     expect(readFile).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('centralwatch camera list refresh', () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+
+  it('reads the list with a plain request, without waiting for the browser', async () => {
+    const fetchJson = vi.fn().mockResolvedValue({
+      ok: true,
+      sites: [{ id: 's1', name: 'Mt Tennent', latitude: -35.5, longitude: 149.0, state: 'ACT' }],
+      cameras: [{ id: 'c1', name: 'Mt Tennent - North', siteId: 's1', time: '2026-12-16T06:03:10.000Z' }],
+    });
+    const browserFetch = vi.fn();
+    vi.doMock('../../../src/sources/shared/http.js', () => ({ fetchJson }));
+    vi.doMock('../../../src/services/centralwatchBrowser.js', () => ({
+      centralwatchBrowser: { isReady: () => false, fetchJson: browserFetch },
+    }));
+    const writeFile = vi.fn().mockResolvedValue(undefined);
+    vi.doMock('node:fs', () => ({
+      promises: { mkdir: vi.fn().mockResolvedValue(undefined), writeFile, rename: vi.fn().mockResolvedValue(undefined), unlink: vi.fn() },
+    }));
+    const mod = await import('../../../src/sources/centralwatch.js');
+    expect(await mod.refreshCentralwatchJson()).toBe(true);
+    expect(fetchJson).toHaveBeenCalledTimes(1);
+    expect(browserFetch).not.toHaveBeenCalled();
+    const written = JSON.parse(writeFile.mock.calls[0]![1] as string);
+    expect(written.cameras).toHaveLength(1);
+    expect(written.sites.s1.name).toBe('Mt Tennent');
+  });
+
+  it('falls back to the browser when the plain request is refused', async () => {
+    const fetchJson = vi.fn().mockRejectedValue(new Error('HTTP 429'));
+    const browserFetch = vi.fn().mockResolvedValue({
+      sites: [{ id: 's1', name: 'A' }],
+      cameras: [{ id: 'c1', name: 'A1', siteId: 's1', time: '' }],
+    });
+    vi.doMock('../../../src/sources/shared/http.js', () => ({ fetchJson }));
+    vi.doMock('../../../src/services/centralwatchBrowser.js', () => ({
+      centralwatchBrowser: { isReady: () => true, fetchJson: browserFetch },
+    }));
+    vi.doMock('node:fs', () => ({
+      promises: { mkdir: vi.fn().mockResolvedValue(undefined), writeFile: vi.fn().mockResolvedValue(undefined), rename: vi.fn().mockResolvedValue(undefined), unlink: vi.fn() },
+    }));
+    const mod = await import('../../../src/sources/centralwatch.js');
+    expect(await mod.refreshCentralwatchJson()).toBe(true);
+    expect(browserFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives up quietly when both are unavailable', async () => {
+    vi.doMock('../../../src/sources/shared/http.js', () => ({ fetchJson: vi.fn().mockRejectedValue(new Error('HTTP 429')) }));
+    vi.doMock('../../../src/services/centralwatchBrowser.js', () => ({
+      centralwatchBrowser: { isReady: () => false, fetchJson: vi.fn() },
+    }));
+    const mod = await import('../../../src/sources/centralwatch.js');
+    expect(await mod.refreshCentralwatchJson()).toBe(false);
+  });
+});

@@ -1,67 +1,68 @@
 /**
- * Essential Energy KML parser tests.
+ * Essential Energy JSON feed parser tests.
  *
- * Pure-function coverage of `parseEssentialKml` against a hand-rolled
- * KML fixture that mirrors the real `current.kml` shape. The fetch
- * itself doesn't get tested here — that's just `fetchText` plus this
- * function — but exercising the parser is what matters: the upstream
- * format is the source of every parser bug.
+ * Pure-function coverage of `parseEssentialJson` and its helpers against
+ * records shaped like the real /api/outagedata/{current,future} responses.
  */
 import { describe, it, expect } from 'vitest';
-import { parseEssentialKml } from '../../../src/sources/essential.js';
+import {
+  parseEssentialJson,
+  parseLocalities,
+  nearestLocality,
+  hullOf,
+  formatEssentialTime,
+} from '../../../src/sources/essential.js';
 
-// Real Essential KML structure: kml/Document/Placemark[*]. Description
-// is HTML wrapped in CDATA. Two placemarks below — one planned, one
-// unplanned.
-const SAMPLE_KML = `<?xml version="1.0" encoding="UTF-8"?>
-<kml xmlns="http://earth.google.com/kml/2.1">
-  <Document>
-    <Placemark id="INCD-1-r">
-      <name>WAGGA WAGGA</name>
-      <styleUrl>#unplanned-style</styleUrl>
-      <description><![CDATA[
-        <div><span>Time Off:</span>15/06/2024 14:30:00</div>
-        <div><span>Est. Time On:</span>15/06/2024 17:00:00</div>
-        <div><span>Customers affected:</span> 42</div>
-        <div><span>Reason:</span>Storm damage</div>
-        <div><span>Last Updated:</span>15/06/2024 14:35:00</div>
-      ]]></description>
-      <Point>
-        <coordinates>147.367,-35.108</coordinates>
-      </Point>
-    </Placemark>
-    <Placemark id="INCD-2-p">
-      <name>DUBBO</name>
-      <styleUrl>#planned-style</styleUrl>
-      <description><![CDATA[
-        <div><span>Time Off:</span>20/06/2024 08:00:00</div>
-        <div><span>Est. Time On:</span>20/06/2024 12:00:00</div>
-        <div><span>Customers affected:</span> 5</div>
-        <div><span>Reason:</span>Maintenance</div>
-        <div><span>Last Updated:</span>14/06/2024 09:00:00</div>
-      ]]></description>
-      <Point>
-        <coordinates>148.601,-32.243</coordinates>
-      </Point>
-      <Polygon>
-        <outerBoundaryIs>
-          <LinearRing>
-            <coordinates>148.6,-32.2 148.61,-32.2 148.61,-32.25 148.6,-32.25 148.6,-32.2</coordinates>
-          </LinearRing>
-        </outerBoundaryIs>
-      </Polygon>
-    </Placemark>
-  </Document>
-</kml>`;
+const LOCALITIES = parseLocalities(
+  '-35.108,147.367|Wagga Wagga, Wagga Wagga City\r\n-32.243,148.601|Dubbo, Dubbo Regional\r\nbad line\r\n',
+);
 
-describe('parseEssentialKml', () => {
-  it('parses placemarks from the current feed', () => {
-    const out = parseEssentialKml(SAMPLE_KML, 'current');
+// Two records as Essential writes them: an unplanned single premise, and a
+// planned outage over several premises.
+const RECORDS = [
+  {
+    incidentId: 'INCD-1-r',
+    outageType: 'Unplanned',
+    subType: 'SP',
+    status: 'Current',
+    reason: 'Storm damage',
+    startTime: '2024-06-15T14:30:00+10:00',
+    endTime: null,
+    estimatedRestoreTime: '2024-06-15T17:00:00+10:00',
+    lastUpdated: '2024-06-15T14:35:00.123+10:00',
+    customersAffected: 42,
+    additionalInfo: null,
+    link: null,
+    stormLevel: 'Normal',
+    coordinates: [[147.367, -35.108]],
+  },
+  {
+    incidentId: 'INCD-2-p',
+    outageType: 'Planned',
+    subType: 'HVN',
+    status: 'Current',
+    reason: 'Maintenance',
+    startTime: '2024-06-20T08:00:00+10:00',
+    endTime: '2024-06-20T12:00:00+10:00',
+    estimatedRestoreTime: '2024-06-20T12:00:00+10:00',
+    lastUpdated: '2024-06-14T09:00:00+10:00',
+    customersAffected: 5,
+    additionalInfo: null,
+    link: null,
+    stormLevel: 'Normal',
+    coordinates: [[148.6, -32.2], [148.61, -32.2], [148.61, -32.25], [148.6, -32.25], [148.605, -32.22]],
+  },
+];
+
+describe('parseEssentialJson', () => {
+  it('parses records from the current feed', () => {
+    const out = parseEssentialJson(RECORDS, 'current', LOCALITIES);
     expect(out).toHaveLength(2);
 
     const wagga = out[0]!;
     expect(wagga.incidentId).toBe('INCD-1-r');
-    expect(wagga.suburb).toBe('WAGGA WAGGA');
+    expect(wagga.suburb).toBe('Wagga Wagga');
+    expect(wagga.title).toBe('Wagga Wagga');
     expect(wagga.outageType).toBe('unplanned');
     expect(wagga.customersAffected).toBe(42);
     expect(wagga.cause).toBe('Storm damage');
@@ -73,24 +74,24 @@ describe('parseEssentialKml', () => {
     expect(wagga.source).toBe('essential_current');
     expect(wagga.status).toBe('active');
     expect(wagga.feedType).toBe('current');
-    // ISO-converted "DD/MM/YYYY HH:mm:ss" → "YYYY-MM-DDTHH:mm:ss".
     expect(wagga.sourceTimestamp).toBe('2024-06-15T14:30:00');
     expect(wagga.polygon).toBeNull();
   });
 
-  it('classifies planned styleUrl as planned outage', () => {
-    const out = parseEssentialKml(SAMPLE_KML, 'current');
-    const dubbo = out[1]!;
+  it('classifies planned records, places them at the centre of their premises, and outlines them', () => {
+    const dubbo = parseEssentialJson(RECORDS, 'current', LOCALITIES)[1]!;
     expect(dubbo.outageType).toBe('planned');
-    // Planned in the *current* feed maps to essential_planned source.
     expect(dubbo.source).toBe('essential_planned');
-    expect(dubbo.polygon).not.toBeNull();
+    expect(dubbo.suburb).toBe('Dubbo');
+    expect(dubbo.latitude).toBeCloseTo(-32.224, 3);
+    // The four corners, closed; the inner point is not on the outline.
     expect(dubbo.polygon).toHaveLength(5);
-    expect(dubbo.polygon?.[0]?.[0]).toBeCloseTo(148.6, 2);
+    expect(dubbo.polygon?.[0]).toEqual(dubbo.polygon?.[4]);
+    expect(dubbo.polygon).not.toContainEqual([148.605, -32.22]);
   });
 
-  it('marks future-feed entries as scheduled regardless of styleUrl', () => {
-    const out = parseEssentialKml(SAMPLE_KML, 'future');
+  it('marks future-feed entries as scheduled whatever their type', () => {
+    const out = parseEssentialJson(RECORDS, 'future', LOCALITIES);
     expect(out).toHaveLength(2);
     for (const o of out) {
       expect(o.feedType).toBe('future');
@@ -99,28 +100,57 @@ describe('parseEssentialKml', () => {
     }
   });
 
-  it('returns empty array for empty/garbage XML', () => {
-    expect(parseEssentialKml('<kml/>', 'current')).toEqual([]);
-    expect(
-      parseEssentialKml('<?xml version="1.0"?><kml><Document/></kml>', 'current'),
-    ).toEqual([]);
+  it('returns an empty list for anything that is not an array, and skips records with no id', () => {
+    expect(parseEssentialJson(null, 'current')).toEqual([]);
+    expect(parseEssentialJson({ ok: true }, 'current')).toEqual([]);
+    expect(parseEssentialJson([{ outageType: 'Planned' }, null, 3], 'current')).toEqual([]);
   });
 
-  it('falls back gracefully when description is missing', () => {
-    const xml = `<?xml version="1.0"?>
-<kml xmlns="http://earth.google.com/kml/2.1">
-  <Document>
-    <Placemark id="X">
-      <name>NOWHERE</name>
-      <styleUrl>#unplanned</styleUrl>
-      <Point><coordinates>150,-33</coordinates></Point>
-    </Placemark>
-  </Document>
-</kml>`;
-    const out = parseEssentialKml(xml, 'current');
+  it('falls back gracefully when fields are missing', () => {
+    const out = parseEssentialJson(
+      [{ incidentId: 'X', outageType: 'Unplanned', coordinates: [] }],
+      'current',
+      LOCALITIES,
+    );
     expect(out).toHaveLength(1);
-    expect(out[0]?.cause).toBe('Unknown');
-    expect(out[0]?.customersAffected).toBe(0);
-    expect(out[0]?.title).toBe('NOWHERE');
+    expect(out[0]).toMatchObject({
+      cause: 'Unknown',
+      customersAffected: 0,
+      title: 'Power Outage',
+      suburb: '',
+      latitude: null,
+      longitude: null,
+      timeOff: '',
+      sourceTimestamp: null,
+      polygon: null,
+    });
+  });
+
+  it('leaves the suburb empty without a locality list, and titles by reason', () => {
+    const out = parseEssentialJson(RECORDS, 'current');
+    expect(out[0]?.suburb).toBe('');
+    expect(out[0]?.title).toBe('Storm damage');
+  });
+});
+
+describe('helpers', () => {
+  it('formatEssentialTime keeps the wall-clock time as written', () => {
+    expect(formatEssentialTime('2026-12-16T16:54:17+11:00')).toBe('16/12/2026 16:54:17');
+    expect(formatEssentialTime('2026-12-16T17:00:20.731+11:00')).toBe('16/12/2026 17:00:20');
+    expect(formatEssentialTime(null)).toBe('');
+    expect(formatEssentialTime('soon')).toBe('soon');
+  });
+
+  it('nearestLocality gives nothing when every locality is far away', () => {
+    expect(nearestLocality(-35.11, 147.37, LOCALITIES)).toBe('Wagga Wagga');
+    expect(nearestLocality(-28.0, 153.0, LOCALITIES)).toBe('');
+    expect(nearestLocality(-35.11, 147.37, [])).toBe('');
+  });
+
+  it('hullOf needs three points that are not on one line', () => {
+    expect(hullOf([[1, 1], [2, 2]])).toBeNull();
+    expect(hullOf([[1, 1], [2, 2], [3, 3]])).toBeNull();
+    expect(hullOf([[1, 1], [1, 1], [2, 2]])).toBeNull();
+    expect(hullOf([[0, 0], [1, 0], [0, 1]])).toHaveLength(4);
   });
 });

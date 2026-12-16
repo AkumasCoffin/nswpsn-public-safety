@@ -2,8 +2,9 @@
  * Central Watch fire-tower cameras.
  *
  * Now owned end-to-end by the Node backend. The refresh loop fetches the
- * upstream camera list every 6 hours via the Playwright browser worker
- * (which solves the Vercel Security Checkpoint), normalises the response,
+ * upstream camera list every 6 hours with a plain request, falling back to
+ * the Playwright browser worker (which solves the Vercel Security
+ * Checkpoint) when that is refused, normalises the response,
  * and atomically writes backends/data/centralwatch_cameras.json. The camera
  * roster is near-static — new sites land once every few weeks at most — so
  * we don't burn the Vercel WAF budget on more frequent polls. The file
@@ -19,6 +20,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { log } from '../lib/log.js';
 import { centralwatchBrowser } from '../services/centralwatchBrowser.js';
+import { fetchJson } from './shared/http.js';
 
 // Anchor the data path to this module's directory rather than
 // process.cwd() — otherwise launching from another cwd silently serves
@@ -322,17 +324,45 @@ export async function writeCentralwatchJson(api: UpstreamPayload): Promise<boole
 }
 
 /**
- * One-shot refresh: pull from the upstream API via the browser worker,
+ * The camera list by a plain request. Null when it is refused or isn't the
+ * JSON we expect (a 429 checkpoint page, for one), so the caller can fall
+ * back to the browser.
+ */
+async function fetchCamerasDirect(): Promise<UpstreamPayload | null> {
+  try {
+    const data = await fetchJson<UpstreamPayload>(API_ENDPOINT, {
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36',
+        Accept: 'application/json',
+        Referer: 'https://centralwatch.watchtowers.io/au',
+      },
+      timeoutMs: 20_000,
+    });
+    return data && typeof data === 'object' && Array.isArray(data.cameras) ? data : null;
+  } catch (err) {
+    log.info(
+      { err: (err as Error).message },
+      'centralwatch refresh: plain request refused, trying the browser',
+    );
+    return null;
+  }
+}
+
+/**
+ * One-shot refresh: pull the camera list (plain request, else the browser),
  * normalise, atomic-write the JSON file. Returns true on success.
  */
 export async function refreshCentralwatchJson(): Promise<boolean> {
-  if (!centralwatchBrowser.isReady()) {
-    return false;
-  }
   try {
-    const data = (await centralwatchBrowser.fetchJson(API_ENDPOINT)) as
-      | UpstreamPayload
-      | null;
+    // The camera list answers a plain request; only the images sit behind
+    // Vercel's checkpoint. Read it directly, so the roster stays current
+    // while the browser can't get through, and use the browser only when the
+    // plain request is turned away.
+    let data = await fetchCamerasDirect();
+    if (!data && centralwatchBrowser.isReady()) {
+      data = (await centralwatchBrowser.fetchJson(API_ENDPOINT)) as UpstreamPayload | null;
+    }
     if (!data || typeof data !== 'object') {
       log.warn('centralwatch refresh: upstream returned no data');
       return false;

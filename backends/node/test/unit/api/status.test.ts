@@ -100,4 +100,37 @@ describe('/api/status', () => {
     expect(res.status).not.toBe(401);
     expect(res.status).not.toBe(403);
   });
+
+  it('reports a source whose polls keep failing as down, even with a snapshot held', async () => {
+    const { registerSource } = await import('../../../src/services/sourceRegistry.js');
+    const { liveStore } = await import('../../../src/store/live.js');
+    const poller = await import('../../../src/services/poller.js');
+    registerSource({ name: 'status_test_src', family: 'misc', intervalMs: 60_000, fetch: async () => [] });
+    poller._resetPollerStateForTests();
+    const { createApp } = await import('../../../src/server.js');
+    const app = createApp();
+    const read = async () => {
+      const mod = await import('../../../src/api/status.js');
+      mod._resetStatusCacheForTests();
+      const body = (await (await app.request('/api/status')).json()) as {
+        summary: Record<string, number>;
+        checks: { sources: Record<string, { ok: boolean; status: string }> };
+      };
+      return { src: body.checks.sources['status_test_src']!, summary: body.summary };
+    };
+
+    // No snapshot: unknown, and not ok.
+    liveStore.delete('status_test_src');
+    expect((await read()).src).toMatchObject({ ok: false, status: 'unknown' });
+
+    // A snapshot (say, restored from disk) and no poll yet: ok.
+    liveStore.set('status_test_src', [{ id: 1 }]);
+    expect((await read()).src).toMatchObject({ ok: true, status: 'ok' });
+
+    // Every poll since boot failing: down, although the snapshot is still there.
+    poller._seedSourceStateForTests('status_test_src', { lastSuccessTs: null, lastError: 'HTTP 404', failureCount: 5 });
+    const r = await read();
+    expect(r.src).toMatchObject({ ok: false, status: 'down' });
+    expect(r.summary['sources_down']).toBeGreaterThanOrEqual(1);
+  });
 });

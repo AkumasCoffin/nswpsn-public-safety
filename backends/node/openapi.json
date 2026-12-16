@@ -5407,6 +5407,16 @@
                 "minimum": -9007199254740991,
                 "maximum": 9007199254740991
               },
+              "sources_degraded": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "sources_down": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
               "sources_unknown": {
                 "type": "integer",
                 "minimum": -9007199254740991,
@@ -5417,6 +5427,8 @@
               "checks_failed",
               "sources_total",
               "sources_ok",
+              "sources_degraded",
+              "sources_down",
               "sources_unknown"
             ],
             "additionalProperties": false

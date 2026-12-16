@@ -53,6 +53,13 @@ describe('getSourceHealthSnapshot', () => {
     expect(rfs!.consec_fails).toBe(0);
   });
 
+  it("a source that has failed every poll since boot is down, not unknown", () => {
+    _seedSourceStateForTests('rfs', { lastSuccessTs: null, lastError: 'HTTP 404', failureCount: 2 });
+    expect(getSourceHealthSnapshot().find((r) => r.name === 'rfs')?.state).toBe('degraded');
+    _seedSourceStateForTests('rfs', { failureCount: 5 });
+    expect(getSourceHealthSnapshot().find((r) => r.name === 'rfs')?.state).toBe('down');
+  });
+
   it("emits 'ok' for a recently-successful source", () => {
     const now = Math.floor(Date.now() / 1000);
     _seedSourceStateForTests('rfs', {

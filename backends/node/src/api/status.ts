@@ -19,8 +19,11 @@
  *     subsystems; the blocks are present with informational fields
  *     and `ok: true` so they don't trip the overall status.
  *   - ingest: pulled from archiveWriter.metrics().
- *   - sources rollup: derived from LiveStore presence (a registered
- *     source whose snapshot is stored is 'ok'; missing = 'unknown').
+ *   - sources rollup: per source, 'unknown' with no snapshot in LiveStore,
+ *     otherwise the admin panel's state (services/sourceHealth.ts):
+ *     'degraded' or 'down' when polls keep failing or the last good poll
+ *     is too old. A snapshot restored from disk no longer reads 'ok' while
+ *     every poll fails. Sources never move the overall status.
  *
  * Cached for 5s in-process to absorb monitor + dev-tab refresh storms.
  */
@@ -31,6 +34,7 @@ import { archiveWriter } from '../store/archive.js';
 import { filterCacheLastRefreshAt } from '../store/filterCache.js';
 import { allSources } from '../services/sourceRegistry.js';
 import { getSourceMetrics } from '../services/poller.js';
+import { sourceStateFor } from '../services/sourceHealth.js';
 import { activeViewerCount } from '../services/activityMode.js';
 import { cleanupStatsForStatus } from '../services/cleanup.js';
 import { rdioSchedulerStats } from '../services/llm.js';
@@ -79,6 +83,8 @@ export interface StatusPayload {
     checks_failed: number;
     sources_total: number;
     sources_ok: number;
+    sources_degraded: number;
+    sources_down: number;
     sources_unknown: number;
   };
   checks: Record<string, Record<string, unknown>>;
@@ -375,24 +381,33 @@ function sourceLabel(name: string): string {
 
 function summariseSources(nowMs: number): {
   block: Record<string, Record<string, unknown>>;
-  counts: { ok: number; unknown: number; total: number };
+  counts: { ok: number; degraded: number; down: number; unknown: number; total: number };
 } {
   const sources = allSources();
   const metrics = new Map(getSourceMetrics().map((m) => [m.name, m]));
   const nowSec = Math.floor(nowMs / 1000);
   const block: Record<string, Record<string, unknown>> = {};
-  const counts = { ok: 0, unknown: 0, total: sources.length };
+  const counts = { ok: 0, degraded: 0, down: 0, unknown: 0, total: sources.length };
   for (const s of sources) {
     const m = metrics.get(s.name);
-    const has = liveStore.getData(s.name) !== undefined;
-    const status = has ? 'ok' : 'unknown';
-    // Poll cadence in seconds (matches what editor-requests shows under
-    // `thresh`). soft = the polling target; hard = 2× that, the staleness
-    // we tolerate before the source looks unhealthy.
-    const softSec = Math.round(s.intervalMs / 1000);
-    const hardSec = Math.round((s.intervalMs * 2) / 1000);
+    // getData returns null, not undefined, when there is no snapshot. The
+    // `!== undefined` this replaced made every source read 'ok' forever.
+    const has = liveStore.getData(s.name) != null;
+    const health = m ? sourceStateFor(m, nowSec) : null;
+    let status: 'ok' | 'degraded' | 'down' | 'unknown';
+    if (health && (health.state === 'down' || health.state === 'degraded')) {
+      status = health.state;
+    } else {
+      // A snapshot with no verdict yet (e.g. restored from disk, first poll
+      // still to come) reads ok; no snapshot reads unknown.
+      status = has ? 'ok' : 'unknown';
+    }
+    const softSec = health?.soft ?? Math.round(s.intervalMs / 1000);
+    const hardSec = health?.hard ?? Math.round((s.intervalMs * 2) / 1000);
     block[s.name] = {
-      ok: has,
+      // degraded stays ok so a single bad poll doesn't page anyone; down and
+      // unknown do not.
+      ok: status === 'ok' || status === 'degraded',
       status,
       family: s.family,
       label: sourceLabel(s.name),
@@ -405,8 +420,7 @@ function summariseSources(nowMs: number): {
       soft_threshold_secs: softSec,
       hard_threshold_secs: hardSec,
     };
-    if (has) counts.ok += 1;
-    else counts.unknown += 1;
+    counts[status] += 1;
   }
   return { block, counts };
 }
@@ -482,6 +496,8 @@ async function computeStatus(): Promise<{
       checks_failed: failedChecks,
       sources_total: sources.counts.total,
       sources_ok: sources.counts.ok,
+      sources_degraded: sources.counts.degraded,
+      sources_down: sources.counts.down,
       sources_unknown: sources.counts.unknown,
     },
     checks,
@@ -504,6 +520,8 @@ const Status = z.object({
     checks_failed: z.number().int(),
     sources_total: z.number().int(),
     sources_ok: z.number().int(),
+    sources_degraded: z.number().int(),
+    sources_down: z.number().int(),
     sources_unknown: z.number().int(),
   }),
   checks: z

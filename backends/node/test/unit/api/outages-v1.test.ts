@@ -30,7 +30,7 @@ import { mirror } from '../../../src/api/v1/mirror.js';
 import { notFound, onError } from '../../../src/api/v1/respond.js';
 import { requireApiKey } from '../../../src/services/auth/apiKey.js';
 import { _clearApiKeyCache, lookupPrefix } from '../../../src/services/auth/apiKeys.js';
-import { parseEssentialKml } from '../../../src/sources/essential.js';
+import { parseEssentialJson, parseLocalities } from '../../../src/sources/essential.js';
 import { normaliseAusgridOutage } from '../../../src/sources/ausgrid.js';
 import { DISTRIBUTOR_INFO, DISTRIBUTORS, outageOf, withStatus } from '../../../src/sources/outages/common.js';
 
@@ -70,38 +70,23 @@ const EN_FUTURE = endeavour('SP 3', 'Future Maintenance', {
   latitude: null, longitude: null, hasGPS: false, endTime: null, duration: '',
 });
 
-const KML = `<?xml version="1.0" encoding="UTF-8"?>
-<kml xmlns="http://earth.google.com/kml/2.1">
-  <Document>
-    <Placemark id="INCD-1-r">
-      <name>WAGGA WAGGA</name>
-      <styleUrl>#unplanned</styleUrl>
-      <description><![CDATA[
-        <div><span>Time Off:</span>28/10/2026 14:30:00</div>
-        <div><span>Est. Time On:</span>soon</div>
-        <div><span>Customers affected:</span> 42</div>
-        <div><span>Last Updated:</span>28/10/2026 14:35:00</div>
-      ]]></description>
-      <Point><coordinates>147.367,-35.108</coordinates></Point>
-    </Placemark>
-    <Placemark id="INCD-2-p">
-      <name>DUBBO</name>
-      <styleUrl>#planned</styleUrl>
-      <description><![CDATA[
-        <div><span>Time Off:</span>15/07/2027 08:00:00</div>
-        <div><span>Est. Time On:</span>15/07/2027 15:00:00</div>
-        <div><span>Customers affected:</span> 5</div>
-        <div><span>Reason:</span>General network maintenance</div>
-      ]]></description>
-      <Point><coordinates>148.601,-32.243</coordinates></Point>
-      <Polygon><outerBoundaryIs><LinearRing>
-        <coordinates>148.6,-32.2 148.61,-32.2 148.61,-32.25 148.6,-32.2</coordinates>
-      </LinearRing></outerBoundaryIs></Polygon>
-    </Placemark>
-  </Document>
-</kml>`;
-const [ES_UNPLANNED, ES_PLANNED_NOW] = parseEssentialKml(KML, 'current');
-const ES_FUTURE = parseEssentialKml(KML, 'future').filter((o) => o.outageType === 'planned');
+const ES_RECORDS = [
+  {
+    incidentId: 'INCD-1-r', outageType: 'Unplanned', subType: 'SP', status: 'Current', reason: null,
+    startTime: '2026-10-28T14:30:00+11:00', endTime: null, estimatedRestoreTime: 'soon',
+    lastUpdated: '2026-10-28T14:35:00+11:00', customersAffected: 42, additionalInfo: null, link: null,
+    stormLevel: 'Normal', coordinates: [[147.367, -35.108]],
+  },
+  {
+    incidentId: 'INCD-2-p', outageType: 'Planned', subType: 'HVN', status: 'Current', reason: 'General network maintenance',
+    startTime: '2027-07-15T08:00:00+10:00', endTime: null, estimatedRestoreTime: '2027-07-15T15:00:00+10:00',
+    lastUpdated: null, customersAffected: 5, additionalInfo: null, link: null,
+    stormLevel: 'Normal', coordinates: [[148.6, -32.2], [148.61, -32.2], [148.61, -32.25]],
+  },
+];
+const ES_LOCALITIES = parseLocalities('-35.108,147.367|WAGGA WAGGA, Wagga Wagga City\n-32.243,148.601|DUBBO, Dubbo Regional\n');
+const [ES_UNPLANNED, ES_PLANNED_NOW] = parseEssentialJson(ES_RECORDS, 'current', ES_LOCALITIES);
+const ES_FUTURE = parseEssentialJson(ES_RECORDS, 'future', ES_LOCALITIES).filter((o) => o.outageType === 'planned');
 
 // Ausgrid's own events (sources/ausgrid.ts), times in UTC with a Z.
 const AUSGRID = normaliseAusgridOutage({
@@ -311,7 +296,8 @@ describe('GET /api/v1/outages', () => {
       // 08:00 in Sydney in winter (+10:00).
       start_at: '2027-07-14T22:00:00.000Z',
       restore_at: '2027-07-15T05:00:00.000Z',
-      polygons: [[[148.6, -32.2], [148.61, -32.2], [148.61, -32.25], [148.6, -32.2]]],
+      // The outline of the affected premises, closed.
+      polygons: [[[148.6, -32.2], [148.61, -32.25], [148.61, -32.2], [148.6, -32.2]]],
     });
   });
 
