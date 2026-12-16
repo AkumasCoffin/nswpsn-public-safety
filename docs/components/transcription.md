@@ -232,8 +232,11 @@ rdio-scanner's database — not by AusAware. The backend reads that database
   declares no scope, so the credentials that pass are a browser session token,
   a Supabase JWT or the static server key, not a named API key. A session
   token is minted for any visitor to a first-party page, so in practice anyone
-  with a browser on the site can call this route with a numeric id. It 503s unless `RDIO_DATABASE_URL` is set. Whether it should stay
-  reachable is under review; do not build anything new on it;
+  with a browser on the site can call this route with a numeric id. It 503s unless `RDIO_DATABASE_URL` is set. **That is
+  intended:** the central rdio hides no talkgroups from its public scanner
+  (confirmed by nox, Dec 2026), so this route exposes nothing the scanner does
+  not. If central ever starts hiding talkgroups, this route must filter them
+  out before it serves a reception;
 - the **hourly summaries** (`src/services/llm.ts`, Gemini, prompt in
   `backends/prompts/rdio_hourly.txt`), surfaced at `/api/summaries/latest` and
   shown on `/live` and in the bot's `/summary`;

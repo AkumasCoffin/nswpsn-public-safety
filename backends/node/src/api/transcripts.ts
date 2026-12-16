@@ -15,6 +15,11 @@
  * summaries (api/summaries.ts), not transcripts. The ok()/fail() v1 shapes
  * in it date from when it was mirrored. The path keeps rdio-scanner's word,
  * "call"; what it serves is one reception.
+ *
+ * Effectively public (any browser session token passes). Intended: central
+ * rdio hides no talkgroups from its public scanner, so nothing here is more
+ * private than the scanner itself. If central starts hiding talkgroups, this
+ * route must filter them too. See docs/components/transcription.md.
  */
 import { Hono } from 'hono';
 import { z } from 'zod';
