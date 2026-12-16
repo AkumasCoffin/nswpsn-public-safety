@@ -13,12 +13,12 @@ import { parseEssentialJson, parseLocalities, _resetEssentialLocalitiesForTests 
 
 // Hoisted: the static import of sources/essential.js above loads the mocked
 // module before this file's own top-level code runs.
-const { fetchTextMock, fetchJsonMock } = vi.hoisted(() => ({ fetchTextMock: vi.fn(), fetchJsonMock: vi.fn() }));
+const { fetchTextMock, fetchJsonMock, fetchRawMock } = vi.hoisted(() => ({ fetchTextMock: vi.fn(), fetchJsonMock: vi.fn(), fetchRawMock: vi.fn() }));
 
 vi.mock('../../../src/sources/shared/http.js', () => ({
   fetchJson: fetchJsonMock,
   fetchText: fetchTextMock,
-  fetchRaw: vi.fn(),
+  fetchRaw: fetchRawMock,
   HttpError: class extends Error {},
 }));
 
@@ -131,9 +131,11 @@ describe('the other lists', () => {
 });
 
 describe('/essential/outages/raw', () => {
-  const feeds = (current: () => Promise<unknown>, future: () => Promise<unknown>) =>
-    fetchJsonMock.mockImplementation((url: string) => (url.endsWith('/current') ? current() : future()));
-  const json = () => Promise.resolve(RECORDS);
+  const feeds = (current: () => Promise<string>, future: () => Promise<string>) =>
+    fetchTextMock.mockImplementation((url: string) =>
+      url.includes('locations-api') ? Promise.resolve(LOCATIONS_TXT) : url.includes('/current') ? current() : future(),
+    );
+  const json = () => Promise.resolve(JSON.stringify(RECORDS));
   const down = () => Promise.reject(new Error('HTTP 503'));
 
   it('reads both feeds on the request', async () => {
@@ -141,7 +143,10 @@ describe('/essential/outages/raw', () => {
     const a = await app();
     const want = JSON.stringify([...CURRENT, ...FUTURE]);
     expect(await get(a, '/api/essential/outages/raw')).toEqual({ status: 200, type: 'application/json', text: want });
-    expect(fetchJsonMock).toHaveBeenCalledTimes(2);
+    const feedCalls = fetchTextMock.mock.calls.filter(([u]) => String(u).includes('/api/outagedata/'));
+    expect(feedCalls).toHaveLength(2);
+    // The map's own cache-buster rides along.
+    expect(String(feedCalls[0]![0])).toMatch(/\/api\/outagedata\/current\?v=\d+$/);
   });
 
   it('when one feed cannot be read, answers what the other gave', async () => {
@@ -156,5 +161,34 @@ describe('/essential/outages/raw', () => {
     feeds(down, down);
     const a = await app();
     expect(await get(a, '/api/essential/outages/raw')).toEqual({ status: 200, type: 'application/json', text: '[]' });
+  });
+});
+
+describe('through the proxy pool', () => {
+  it('when direct requests are refused and ESSENTIAL_PROXY_FILE is set, reads the feeds through a proxy', async () => {
+    const { promises: fs } = await import('node:fs');
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const file = path.join(await fs.mkdtemp(path.join(os.tmpdir(), 'ee-')), 'proxies.txt');
+    await fs.writeFile(file, 'http://10.9.0.1:8080\n');
+    process.env['ESSENTIAL_PROXY_FILE'] = file;
+    try {
+      fetchTextMock.mockRejectedValue(new Error('HTTP 403'));
+      fetchRawMock.mockImplementation(async (url: string) => ({
+        status: 200,
+        text: url.includes('locations-api') ? LOCATIONS_TXT : JSON.stringify(RECORDS),
+        headers: new Headers(),
+      }));
+      const a = await app();
+      const res = await get(a, '/api/essential/outages/raw');
+      expect(res.text).toBe(JSON.stringify([...CURRENT, ...FUTURE]));
+      // Direct was tried once (then left for an hour); the rest went through the pool.
+      expect(fetchTextMock).toHaveBeenCalledTimes(1);
+      expect(fetchRawMock.mock.calls.every(([, o]) => (o as { dispatcher?: unknown }).dispatcher)).toBe(true);
+      const { essentialProxyStats } = await import('../../../src/sources/essential.js');
+      expect(essentialProxyStats()).toMatchObject({ configured: true, direct_ok: false, total: 1, healthy: 1 });
+    } finally {
+      delete process.env['ESSENTIAL_PROXY_FILE'];
+    }
   });
 });

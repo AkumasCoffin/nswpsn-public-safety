@@ -30,7 +30,8 @@
  *
  * Cadence: 180s for both feeds.
  */
-import { fetchJson, fetchText } from './shared/http.js';
+import { fetchText } from './shared/http.js';
+import { ProxyPool, type ProxyPoolStats } from './shared/proxyPool.js';
 import { registerSource } from '../services/sourceRegistry.js';
 import { log } from '../lib/log.js';
 import type { ArchiveRow } from '../store/archive.js';
@@ -51,6 +52,56 @@ const REQUEST_HEADERS = {
   'Accept-Language': 'en-AU,en;q=0.9',
   Referer: `${ORIGIN}/outages-and-faults/power-outages`,
 };
+
+// The web host's IP is refused by Cloudflare (403, Dec 2026), so when
+// ESSENTIAL_PROXY_FILE names a list of proxies the feed goes through them
+// (see shared/proxyPool.ts). Unset, requests go direct as before.
+const looksLikeJsonArray = (body: string): boolean => body.trimStart().startsWith('[');
+const looksLikeLocalityList = (body: string): boolean => body.includes('|');
+const proxyPool = new ProxyPool({
+  name: 'essential',
+  fileEnv: 'ESSENTIAL_PROXY_FILE',
+  checkUrl: FEEDS.current,
+  headers: REQUEST_HEADERS,
+  validate: looksLikeJsonArray,
+});
+// With proxies configured, still try a direct request now and then, so the
+// pool stops being used as soon as the block is lifted.
+const DIRECT_RETRY_MS = 60 * 60 * 1000;
+let directOk = false;
+let directTriedAt = 0;
+
+export function essentialProxyStats(): ProxyPoolStats & { direct_ok: boolean } {
+  return { ...proxyPool.stats(), direct_ok: directOk };
+}
+
+/** The map's own cache-buster: Unix seconds in 2-minute buckets. */
+function withCacheBucket(url: string, nowMs = Date.now()): string {
+  return `${url}?v=${Math.floor(nowMs / 120_000)}`;
+}
+
+/** GET a public Essential URL: direct when that works, else through the proxy pool. */
+async function getText(url: string, validate: (body: string) => boolean): Promise<string> {
+  const direct = async (): Promise<string> => {
+    const body = await fetchText(url, { headers: REQUEST_HEADERS, timeoutMs: 20_000 });
+    if (!validate(body)) throw new Error('essential: unexpected response body');
+    return body;
+  };
+  if (!proxyPool.isConfigured()) return direct();
+  const now = Date.now();
+  if (directOk || now - directTriedAt >= DIRECT_RETRY_MS) {
+    directTriedAt = now;
+    try {
+      const body = await direct();
+      if (!directOk) log.info('essential: direct requests work again; proxies set aside');
+      directOk = true;
+      return body;
+    } catch {
+      directOk = false;
+    }
+  }
+  return proxyPool.fetchText(url, 30_000, validate);
+}
 
 // The locality list changes rarely; read it once a day, and retry sooner
 // when a read fails.
@@ -268,7 +319,7 @@ async function loadLocalities(): Promise<EssentialLocality[]> {
     if (now - localityCache.fetchedAt < ttl) return localityCache.list;
   }
   try {
-    const txt = await fetchText(LOCATIONS_URL, { headers: REQUEST_HEADERS, timeoutMs: 15_000 });
+    const txt = await getText(LOCATIONS_URL, looksLikeLocalityList);
     const list = parseLocalities(txt);
     if (list.length === 0) throw new Error('no localities in the list');
     localityCache = { list, fetchedAt: now, ok: true };
@@ -281,13 +332,21 @@ async function loadLocalities(): Promise<EssentialLocality[]> {
 
 export function _resetEssentialLocalitiesForTests(): void {
   localityCache = null;
+  directOk = false;
+  directTriedAt = 0;
 }
 
 export async function fetchFeed(feedType: EssentialFeedType): Promise<EssentialOutage[]> {
-  const [records, localities] = await Promise.all([
-    fetchJson<unknown>(FEEDS[feedType], { headers: REQUEST_HEADERS, timeoutMs: 20_000 }),
-    loadLocalities(),
-  ]);
+  // Localities first: through a proxy pool, two requests at once would
+  // spread over two proxies for no gain.
+  const localities = await loadLocalities();
+  const body = await getText(withCacheBucket(FEEDS[feedType]), looksLikeJsonArray);
+  let records: unknown;
+  try {
+    records = JSON.parse(body);
+  } catch (err) {
+    throw new Error(`essential ${feedType}: JSON parse failed: ${(err as Error).message}`);
+  }
   if (!Array.isArray(records)) {
     throw new Error(`essential ${feedType}: expected a JSON array`);
   }
@@ -327,6 +386,7 @@ function essentialArchiveItems(
 }
 
 export function register(): void {
+  proxyPool.start();
   registerSource<EssentialOutage[]>({
     name: 'essential_current',
     family: 'power',

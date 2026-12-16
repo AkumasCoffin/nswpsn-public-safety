@@ -312,7 +312,15 @@ report on day eight. The map asks for `?hours=168` explicitly.
   KML files were retired in Dec 2026. Suburbs come from the nearest entry in
   Essential's `Assets/kmz/cache/locations-api.txt`, and outlines are the
   convex hull of each outage's premise points. The feed sits behind
-  Cloudflare, which can 403 the server.
+  Cloudflare, which 403s the web host, so with `ESSENTIAL_PROXY_FILE` set
+  (a list of proxy URLs outside git) both requests go through a rotating pool
+  (`src/sources/shared/proxyPool.ts`): sticky on the proxy that worked,
+  30-minute bench on a failure, dead after 5, background recheck every
+  15 minutes, and a direct request once an hour in case the block lifts.
+  Only those public GETs use it, with TLS checked end to end. Pool health is
+  `checks.essential_proxies` in `/api/status` (counts, never addresses) and
+  a card on the staff page's dev status. Check a list before using it with
+  `check-essential-proxies.sh` (project files, essential-proxies/).
 - **News RSS** — `src/sources/news.ts`.
 - **Data breaches** — `src/sources/breaches.ts` polls the IronSights Australian
   Data Breach Tracker RSS every 30 minutes (registry source `data_breaches`)

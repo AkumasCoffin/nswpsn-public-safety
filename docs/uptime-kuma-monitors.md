@@ -43,6 +43,19 @@ fields and `ok: true` so a dashboard panel renders rather than showing a dash,
 and they never trip the overall status — so there is nothing useful to monitor
 on them.
 
+## Essential Energy proxies
+
+`checks.essential_proxies` reports the proxy pool the Essential Energy feed
+uses when `ESSENTIAL_PROXY_FILE` is set: `configured`, `direct_ok`, `total`,
+`healthy`, `benched`, `dead`, ages of the last success / recheck / reload,
+request counts and `last_error` (addresses scrubbed). `ok` is false only when
+proxies are in use and none can get through. It counts towards
+`checks_failed` but never moves the overall `status`.
+
+| Monitor | Expression | Expected |
+|---|---|---|
+| Essential proxies | `checks.essential_proxies.ok` | `true` |
+
 ## Sources
 
 The `sources` block is built from the **source registry**

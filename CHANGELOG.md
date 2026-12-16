@@ -124,7 +124,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 - **power:** Essential Energy retired the KML files we polled (404 since about
   12 Dec 2026). The poller now reads the JSON feeds behind their outage map, names each outage after the nearest locality
-  on their list, and outlines it around the affected premises.
+  on their list, and outlines it around the affected premises. Cloudflare
+  403s the web host, so with `ESSENTIAL_PROXY_FILE` set the feed is fetched
+  through a rotating proxy pool that rechecks itself; its health shows on the
+  staff page and in `/api/status` as `checks.essential_proxies`.
 - **status:** `/api/status` reports a source as `degraded` or `down` when its
   polls keep failing or its data is old. Every source used to read `ok`,
   including one serving a snapshot restored from disk while every poll failed.
