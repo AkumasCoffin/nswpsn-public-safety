@@ -96,4 +96,7 @@ DirectoryIndex index.html
   Header set X-Frame-Options "SAMEORIGIN"
   Header set X-XSS-Protection "1; mode=block"
   Header set Referrer-Policy "strict-origin-when-cross-origin"
+  # Base CSP: no plugins, no <base> hijack, no framing by other sites, forms post only here.
+  # Script sources are not restricted yet (many inline scripts); CDN scripts carry SRI instead.
+  Header set Content-Security-Policy "object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'"
 </IfModule>

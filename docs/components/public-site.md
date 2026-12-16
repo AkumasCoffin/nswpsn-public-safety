@@ -135,6 +135,19 @@ here. The Discord bot builds these links in `build_map_url`
 | `assets/`, `external-assets/`, `data/`, `external-data/`, `shared/` | Our own images; third-party icons, logos and libraries; our own reference data; third-party geo and reference data; the alert catalog |
 | `vendor/scalar/` | The API reference viewer (Scalar, MIT), committed as published — no CDN. Its README says how to update it |
 
+## Third-party scripts from CDNs
+
+Libraries loaded from unpkg or jsdelivr (supabase-js, Leaflet and its plugins,
+MapLibre, Chart.js, marked, DOMPurify, qrcode-generator) are pinned to an exact
+version and carry a `sha384` `integrity` hash with `crossorigin="anonymous"`, so
+a changed file on the CDN is refused by the browser. To upgrade one, change the
+version and recompute the hash from the npm tarball's copy of the same file
+(`openssl dgst -sha384 -binary FILE | openssl base64 -A`). The Font Awesome kit
+can't take a hash, and the cdnjs Font Awesome stylesheet is version-pinned only. `.htaccess` also sends a base
+Content-Security-Policy (`object-src 'none'; base-uri 'self'; frame-ancestors
+'self'; form-action 'self'`); it does not restrict script sources yet because
+the pages use many inline scripts.
+
 ## `config.js`
 
 `config.js` is **git-ignored** so each deployment keeps its own values. Copy the
