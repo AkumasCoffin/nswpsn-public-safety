@@ -19,7 +19,7 @@
   <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js" integrity="sha384-948ahk4ZmxYVYOc+rxN1H2gM1EJ2Duhp7uHtZ4WSLkV4Vtx5MUqnV+l7u9B+jFv+" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js" integrity="sha384-0wW2WsM7JTc/TTsxe+kNSzU+dvZH64ADzDeTAofsegjyZ0zHFqR13c2PNlRYidAV" crossorigin="anonymous"></script>
   <script src="https://unpkg.com/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
-  <script src="auth-common.js?v=2"></script>
+  <script src="js/auth-common.js?v=2"></script>
 
   <style>
     /* Ticket status chips + the conversation thread. Everything else is
@@ -263,7 +263,7 @@
     </div>
   </main>
 
-  <script src="idle-guard.js"></script>
+  <script src="js/idle-guard.js?v=1"></script>
   <script>
     function toggleSidebar() {
       const sidebar = document.getElementById('sidebar');
@@ -714,7 +714,7 @@
       else if (!(window.idleGuard && idleGuard.isIdle())) { sendHeartbeat('ping'); startHeartbeat(); }
     });
   </script>
-<script src="analytics.js"></script>
-<script src="agencies.js"></script>
+<script src="js/analytics.js?v=1"></script>
+<script src="js/agencies.js?v=1"></script>
 </body>
 </html>

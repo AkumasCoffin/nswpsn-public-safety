@@ -226,7 +226,7 @@ single process end-to-end.
    - Lightcone (3D coverage with terrain LOS and antenna height, migration
      `142`): `services/nodes/adsbLightcone.ts`. Empty until data accrues.
 6. **Staff and owner views** are shaped in `services/nodes/adsbNodeView.ts`
-   and drawn by `adsb-radar.js` and `adsb-lightcone.js` on `/feeder` and
+   and drawn by `js/adsb-radar.js` and `js/adsb-lightcone.js` on `/feeder` and
    `/staff`.
 7. **Upstream sharing.** FlyItalyADSB is a 5th gateway (key-gated,
    1 req/12 s over NSW quadrants, CC BY-SA credit). Daily globe_history
@@ -300,11 +300,11 @@ Each source implements the registration pattern in
    Apache serves it from the repo webroot. (Legacy nswpsn.forcequit.xyz is
    301-redirected during the CF cutover window; both origins kept in
    `firstParty` on purpose.)
-2. **Browser loads JS modules.** `map.html` pulls in `map-editor-module.js`
-   (bump `?v=N` whenever that module changes), `map-weather-module.js`,
-   `fire-vocab.js`, `fleet-vocab.js`, `livetraffic-vocab.js`, plus
+2. **Browser loads JS modules.** `map.html` pulls in `js/map-editor-module.js`
+   (bump `?v=N` whenever that module changes), `js/map-weather-module.js`,
+   `js/fire-vocab.js`, `js/fleet-vocab.js`, `js/livetraffic-vocab.js`, plus
    Leaflet.
-3. **Session.** `api-session.js` asks `POST /api/session/token` for a
+3. **Session.** `js/api-session.js` asks `POST /api/session/token` for a
    short-lived **browser session token** (`bt1.…`), keeps it in
    `sessionStorage` and sends it on API calls. It is not a cookie.
 4. **API fan-out.** Map calls:
@@ -317,7 +317,7 @@ Each source implements the registration pattern in
    colour encodes **state** (alert level / status), the icon encodes
    **category**. No glow effects.
 6. **Updates are polled.** Public pages poll the REST API on per-source
-   intervals (`live.js` keeps a table of them, 2–15 minutes). There is no
+   intervals (`js/live.js` keeps a table of them, 2–15 minutes). There is no
    browser WebSocket; the hub serves only node agents and staff views.
 7. **Localstorage.** Mostly session + idle-guard timers + remembered
    filter state. No sensitive data.
@@ -516,7 +516,7 @@ On `staff.html`:
 
 ## 15. Flow: live dashboard
 
-- `live.html` is a thin shell + `live.css` + `live.js` (bump `?v=`
+- `live.html` is a thin shell + `live.css` + `js/live.js` (bump `?v=`
   when the module changes).
 - National with a state filter; per-state trends; colour = warning level
   only.

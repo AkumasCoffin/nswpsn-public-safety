@@ -25,7 +25,7 @@ const BASE = 'https://ausaware.forcequit.xyz';
 const PAGES = [
   ['/', ['index.html']],
   ['/map', ['map.html']],
-  ['/live', ['live.html', 'live.js', 'live.css']],
+  ['/live', ['live.html', 'js/live.js', 'live.css']],
   ['/logs', ['logs.html', 'logs.css']],
   ['/feeds', ['feeds.html']],
   ['/wire', ['wire.html']],

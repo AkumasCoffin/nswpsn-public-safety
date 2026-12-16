@@ -22,4 +22,4 @@ Third-party datasets live in [`external-data/`](../external-data/) instead.
 - `grn/nsw-grn-sites.json`: `map.html`, and seeds the backend's `grn_sites`
   table (`backends/node/src/api/radio-public.ts`).
 - `fleet/emergency-vehicles.csv`: the source for the vehicle lists in
-  `fleet-vocab.js`.
+  `js/fleet-vocab.js`.

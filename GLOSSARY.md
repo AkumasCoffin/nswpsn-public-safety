@@ -179,9 +179,10 @@ not what it does. Keep it free of implementation detail.
 : AusAware's internal news/articles feed. Authored by members with the
   `media_feeder` role. Phase 1 live; video is phase 1.5 on R2.
 
-**map-editor-module.js**
+**js/map-editor-module.js**
 : The map's shared editor module. On every change, bump the `?v=N` on
-  the `<script>` tag in `map.html` in the same commit.
+  the `<script>` tag in `map.html` in the same commit (the rule for every
+  file in `js/`).
 
 **Site symbology**
 : Pin colour = **state** (status / alert level). Pin icon = **category**.

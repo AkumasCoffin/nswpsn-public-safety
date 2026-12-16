@@ -137,7 +137,7 @@ CodeQL.
 |---|---|
 | Backend TypeScript | `cd backends/node && npx tsc --noEmit && npx vitest run` — both must pass |
 | A root `.html` page | Confirm the inline scripts parse; CI does the same pass |
-| `map-editor-module.js` | Bump the `?v=` on its script tag in `map.html`, **same commit** (`map.html:21289`) |
+| any file in `js/` | Bump the `?v=` on its script tag on every page that loads it, **same commit** (e.g. `map.html:21538` for `js/map-editor-module.js`) |
 | A Go agent | `go build ./cmd/nodeagent` and `go test ./...` from that module's directory |
 | Discord bot | `python -m py_compile discord-bot/*.py` |
 | Documentation only | Do not run the backend suite. Open each file you cited and confirm the claim |

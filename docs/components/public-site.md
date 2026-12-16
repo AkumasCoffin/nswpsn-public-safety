@@ -22,12 +22,12 @@ compile. A contributor who can read HTML can fix a page.
 
 Consequences you have to work with:
 
-- Logic lives in inline `<script>` blocks and a handful of plain `.js` files at
-  the root. No modules bundling, no imports across files beyond `<script src>`.
+- Logic lives in inline `<script>` blocks and a handful of plain `.js` files in
+  `js/`. No modules bundling, no imports across files beyond `<script src>`.
 - Some pages are large. `map.html` is about 1 MB, `staff.html` about 1.06 MB,
   `logs.html` about 250 KB. That is the cost of the constraint and it is
   accepted. `live.html` is the exception: it is now a small shell, with its
-  logic in `live.js` and its styles in `live.css`.
+  logic in `js/live.js` and its styles in `live.css`.
 - CI parses every classic inline `<script>` in every root `.html` file
   (`.github/workflows/tests.yml`). A syntax error anywhere in a 1 MB page
   fails the build, which is the main thing standing in for a compiler.
@@ -142,16 +142,16 @@ here. The Discord bot builds these links in `build_map_url`
 |---|---|
 | `styles.css` | Shared styles |
 | `logs.css` | Styles specific to the log browser |
-| `auth-common.js` | Supabase auth helpers. Loaded as `auth-common.js?v=N` on every page; bump N on all of them when it changes, because Cloudflare caches JS for 2 hours |
-| `api-session.js` | Gets and refreshes the page's browser session token (`POST /api/session/token`) and adds it to API calls |
-| `live.js`, `live.css` | The `/live` dashboard's logic and styles |
-| `map-editor-module.js` | The map editor, loaded by `map.html` |
-| `map-weather-module.js` | The gridded weather layer on the map (`/api/v1/weather/grid`, colour wash and wind particles) |
-| `adsb-radar.js`, `adsb-lightcone.js` | A receiver's polar track plot and its 3D coverage "lightcone", on `/feeder` and `/staff` |
-| `analytics.js` | Umami event tracking |
-| `scroll-indicator.js`, `ui-dialogs.js`, `idle-guard.js` | UI helpers |
-| `pager-capcode-picker.js` | The pager capcode picker (search, agency tabs, drag select, agency colours) used by `dashboard.html` and the `/logs` filter bar |
-| `agencies.js`, `fire-vocab.js`, `fleet-vocab.js`, `livetraffic-vocab.js` | Vocabulary and label tables |
+| `js/auth-common.js` | Supabase auth helpers. Loaded as `js/auth-common.js?v=N` on every page |
+| `js/api-session.js` | Gets and refreshes the page's browser session token (`POST /api/session/token`) and adds it to API calls |
+| `js/live.js`, `live.css` | The `/live` dashboard's logic and styles |
+| `js/map-editor-module.js` | The map editor, loaded by `map.html` |
+| `js/map-weather-module.js` | The gridded weather layer on the map (`/api/v1/weather/grid`, colour wash and wind particles) |
+| `js/adsb-radar.js`, `js/adsb-lightcone.js` | A receiver's polar track plot and its 3D coverage "lightcone", on `/feeder` and `/staff` |
+| `js/analytics.js` | Umami event tracking |
+| `js/scroll-indicator.js`, `js/ui-dialogs.js`, `js/idle-guard.js` | UI helpers |
+| `js/pager-capcode-picker.js` | The pager capcode picker (search, agency tabs, drag select, agency colours) used by `dashboard.html` and the `/logs` filter bar |
+| `js/agencies.js`, `js/fire-vocab.js`, `js/fleet-vocab.js`, `js/livetraffic-vocab.js` | Vocabulary and label tables |
 | `config.sample.js` | Config template — copy to `config.js` |
 | `agency-data.json` | Agency directory `agency.html` reads |
 | `assets/`, `external-assets/`, `data/`, `external-data/`, `shared/` | Our own images; third-party icons, logos and libraries; our own reference data; third-party geo and reference data; the alert catalog |
@@ -181,28 +181,36 @@ cp config.sample.js config.js
 
 It carries the Supabase project URL and anon key and the API base URL — and
 **no API key**. Pages authenticate with a short-lived browser session token
-from `api-session.js` (see below); the backend's `NSWPSN_API_KEY` is for
+from `js/api-session.js` (see below); the backend's `NSWPSN_API_KEY` is for
 server-side callers and must not be put in this file. A logged-in user who
 needs scripted access requests a personal key from the "API keys" card in the
-profile modal (`auth-common.js`) instead — it is for curl and scripts, and the
+profile modal (`js/auth-common.js`) instead — it is for curl and scripts, and the
 backend refuses it from any web page. `.htaccess` explicitly
-allows `config.js`, `auth-common.js`, `api-session.js` and `analytics.js` to
+allows `config.js`, `js/auth-common.js`, `js/api-session.js` and `js/analytics.js` to
 be served while blocking most other paths.
 
 ## The cache-busting rule
 
-**If `map-editor-module.js` changes, bump the `?v=` on its script tag in
-`map.html` in the same commit.** The tag is at `map.html:21538`:
+**Every first-party `<script>` tag carries `?v=N`
+(`<script src="js/agencies.js?v=1">`). When a file in `js/` changes, bump its
+`?v=` on every page that loads it, in the same commit.** For example
+`js/map-editor-module.js` is loaded only by `map.html` (`map.html:21538`):
 
 ```html
-<script src="map-editor-module.js?v=47"></script>
+<script src="js/map-editor-module.js?v=47"></script>
 ```
 
-`.htaccess` sets `no-cache, must-revalidate` on `.html`, `.css` and `.js`, which
-is why that query parameter is still needed: the failure mode is a *cached*
-`map-editor-module.js` paired with a *fresh* `map.html`, and the version
-parameter is what breaks the pairing. This went wrong once and served a
-pre-fix editor build to phones for days.
+while `js/auth-common.js` and `js/agencies.js` are on about 20 pages each
+(`grep -l 'js/auth-common.js' *.html`).
+
+`.htaccess` sets `no-cache, must-revalidate` on `.html`, `.css` and `.js`, but
+Cloudflare caches JS for 2 hours regardless, and a *cached* script paired with
+a *fresh* page is the failure mode: it once served a pre-fix editor build to
+phones for days. A changed `?v=` is a new URL, so neither the browser nor
+Cloudflare can serve the old copy.
+
+`config.js` is the exception: it stays at the repo root, unversioned, because
+it is git-ignored and exists only on the server.
 
 ## `.htaccess`
 
@@ -222,9 +230,9 @@ Apache rules at the repo root. It:
   exists.** The extended agency tables are now served live from the CSV source
   of truth by `GET /api/agency/extended`, which is public-exempt
   (`backends/node/src/services/auth/apiKey.ts:97`) because the agency page needs
-  no login; `agencies.js:314` fetches that route and falls back to an empty
+  no login; `js/agencies.js:314` fetches that route and falls back to an empty
   `{ agencies: {} }`, never to a file. The `.htaccess` exception and the
-  comments naming the static file in `agencies.js:3`, `:294`, `:312` and
+  comments naming the static file in `js/agencies.js:3`, `:294`, `:312` and
   `agency.html:434` are leftovers;
 - blocks `config.sample.js`, `ecosystem.config.js`, `README.md`,
   `package.json`;
@@ -262,7 +270,7 @@ only thing standing between an upload and code execution.
 ## How a page gets data
 
 Every page talks to the backend over `/api/...` at the API base URL from
-`config.js`. The credential is a **browser session token**: `api-session.js`
+`config.js`. The credential is a **browser session token**: `js/api-session.js`
 (`window.AusApi`) asks `POST /api/session/token` for one on first use, keeps it
 in `sessionStorage`, refreshes it before its 15-minute expiry and retries one
 401. The backend issues it only to first-party pages and binds it to the
@@ -271,7 +279,7 @@ page keeps its own `apiFetch`/`userHeaders` helper and reads the token from
 `AusApi`; logged-in users send their Supabase JWT instead, unchanged. Nothing
 on the public site reads a database directly.
 
-The profile modal (`auth-common.js`) also carries an **API keys** card where a
+The profile modal (`js/auth-common.js`) also carries an **API keys** card where a
 logged-in user requests a personal key — optionally ticking which feeds it
 should read, live or history, in the same feed table staff grant from (staff
 choose the key's actual feeds when they approve) — generates it once staff
@@ -404,7 +412,7 @@ staff.html ─►  WebSocket /api/node-ws/staff  (auth: first message carrying a
 
 ## Auth on the site
 
-Public auth is Supabase (`auth-common.js`). A signed-in user's JWT is what the
+Public auth is Supabase (`js/auth-common.js`). A signed-in user's JWT is what the
 backend role-checks for editor mode, the staff surface and The Wire's authoring
 pages.
 
@@ -439,8 +447,8 @@ through anyway.
 
 1. Edit the `.html` file. Match the surrounding style.
 2. Confirm the inline scripts still parse — CI runs exactly that check.
-3. If you touched `map-editor-module.js`, bump the `?v=` in `map.html` in the
-   same commit.
+3. If you touched a file in `js/`, bump its `?v=` on every page that loads it,
+   in the same commit.
 4. If you added, removed or renamed a public page, run
    `node scripts/build-sitemap.mjs` and commit `sitemap.xml`. A private page
    gets `<meta name="robots" content="noindex">` instead.

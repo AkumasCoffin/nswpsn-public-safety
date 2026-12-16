@@ -139,18 +139,20 @@ theirs. rdio-scanner's upload endpoint really is named `call-upload`, its table
 really is `calls`, and its admin UI really says "Calls". Naming those exactly is
 correct. Describing *our* ingested traffic as a "call" is not.
 
-## 14. If `map-editor-module.js` changes, bump its `?v=` in `map.html`.
+## 14. If a file in `js/` changes, bump its `?v=` on every page that loads it.
 
-Same commit. The tag is at `map.html:21538`:
+Same commit. Every first-party script tag carries `?v=N`. For the map editor
+the tag is at `map.html:21538`:
 
 ```html
-<script src="map-editor-module.js?v=47"></script>
+<script src="js/map-editor-module.js?v=47"></script>
 ```
 
 Increment the number. Miss it and phones pin the old build — `.htaccess` sets
-`no-cache, must-revalidate` on `.html`/`.css`/`.js`, but a cached
-`map-editor-module.js` paired with a fresh `map.html` is exactly the breakage
-that policy cannot fix on its own.
+`no-cache, must-revalidate` on `.html`/`.css`/`.js`, but Cloudflare caches JS
+for 2 hours anyway, and a cached script paired with a fresh page is exactly the
+breakage that policy cannot fix on its own. `config.js` stays at the root,
+unversioned: it is git-ignored and exists only on the server.
 
 ## 15. Leave the local-tooling entries in `.gitignore` alone.
 
@@ -213,7 +215,7 @@ If your change needs a deploy to take effect, finish at the commit and say so.
 - **Changed a Go agent?** It does not reach any node until its version is bumped
   in `backends/node/assets/node-versions.json`. `deploy.sh` skips the Go rebuild
   entirely when the built binary already reports the manifest version.
-- **Changed `map-editor-module.js`?** See rule 14.
+- **Changed a file in `js/`?** See rule 14.
 - **Added a dependency?** Commit the lockfile. See rule 6.
 
 ## Where to read next

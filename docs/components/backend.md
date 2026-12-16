@@ -432,7 +432,7 @@ HMAC-signed, bound to the caller's address (/24, /48) and User-Agent, issued
 only to requests carrying a first-party `Origin`/`Referer`, rate-limited per
 address — and the gate accepts it only alongside a first-party origin. Copied
 to curl it fails; past its lifetime it fails; the page re-mints silently
-(`api-session.js`). Nothing is stored server-side.
+(`js/api-session.js`). Nothing is stored server-side.
 
 People who need scripted access get a **named API key** from the `api_keys`
 table (migration 120; the request flow below is the usual route, and
@@ -780,7 +780,7 @@ see `src/services/nodes/adsbLightcone.ts` + `adsbTerrain.ts` for the
 implementation). It has no route of its own: the lightcone is returned
 inside the per-node ADS-B track responses (`/api/feeder/nodes/:id/adsb-tracks`
 and `/api/node-data/adsb-tracks`, built in `adsbNodeView.ts`) and drawn by
-`adsb-lightcone.js` on `/feeder` and `/staff`. `143` added `delete_pending` to
+`js/adsb-lightcone.js` on `/feeder` and `/staff`. `143` added `delete_pending` to
 nodes for the two-phase node delete (see "Deleting a node" above).
 
 A file whose **first line** is `-- noTransaction` runs outside a transaction,

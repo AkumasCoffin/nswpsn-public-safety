@@ -247,10 +247,9 @@ feeder-nodes/radio-node/docs/       SDR-Trunk + rdio config references
 .
 ├── *.html                      static pages — the repo root is the webroot
 ├── styles.css  logs.css        shared styles
-├── auth-common.js              Supabase auth helpers
-├── map-editor-module.js        map editor (bump ?v= in map.html when it changes)
-├── analytics.js                Umami event tracking
-├── config.sample.js            frontend config template (copy to config.js)
+├── js/                         frontend scripts (auth-common.js, map-editor-module.js, …);
+│                               every <script> tag carries ?v=N, bump it when the file changes
+├── config.sample.js            frontend config template (copy to config.js; config.js stays at the root)
 ├── .htaccess                   clean URLs, security headers, path blocks
 ├── agency-data.json            agency directory agency.html reads
 ├── assets/                     our own images and brand files (see assets/BRAND-NOTICE.md)

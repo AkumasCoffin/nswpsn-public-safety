@@ -31,10 +31,10 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" integrity="sha384-pmjIAcz2bAn0xukfxADbZIb3t8oRT9Sv0rvO+BR5Csr6Dhqq+nZs59P0pPKQJkEV" crossorigin="anonymous"/>
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" integrity="sha384-wgw+aLYNQ7dlhK47ZPK7FRACiq7ROZwgFNg0m04avm4CaXS+Z9Y7nMu8yNjBKYC+" crossorigin="anonymous"/>
   <script src="https://unpkg.com/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
-  <script src="livetraffic-vocab.js?v=3"></script>
-  <script src="fire-vocab.js?v=4"></script>
-  <script src="fire-trail.js?v=2"></script>
-  <script src="fleet-vocab.js"></script>
+  <script src="js/livetraffic-vocab.js?v=3"></script>
+  <script src="js/fire-vocab.js?v=4"></script>
+  <script src="js/fire-trail.js?v=2"></script>
+  <script src="js/fleet-vocab.js?v=1"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js" integrity="sha384-948ahk4ZmxYVYOc+rxN1H2gM1EJ2Duhp7uHtZ4WSLkV4Vtx5MUqnV+l7u9B+jFv+" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js" integrity="sha384-0wW2WsM7JTc/TTsxe+kNSzU+dvZH64ADzDeTAofsegjyZ0zHFqR13c2PNlRYidAV" crossorigin="anonymous"></script>
 
@@ -2897,8 +2897,8 @@
     }
   
   </style>
-  <script src="auth-common.js?v=2"></script>
-  <script src="api-session.js"></script>
+  <script src="js/auth-common.js?v=2"></script>
+  <script src="js/api-session.js?v=1"></script>
 </head>
 <body>
   <!-- Camera Selection Badge -->
@@ -3399,7 +3399,7 @@
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous"/>
   <script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js" integrity="sha384-5+cfbwT0iiub6VsQAdn6yz16nr6sDiQoHx6tm4O8OVYXHYOxcffFmCJBL0dgdvGp" crossorigin="anonymous"></script>
   <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.3/leaflet-maplibre-gl.js" integrity="sha384-LIxE/QjpJKC2A91yD40ZisdYtFbgAjl58jqpo9/MUZNgwhqsTfzwrTlqv6nDdzzB" crossorigin="anonymous"></script>
-  <script src="idle-guard.js"></script>
+  <script src="js/idle-guard.js?v=1"></script>
   <script>
     // AusAware Map v2.3 - Updated for backend pre-warming cache system
     // Data is served from pre-warmed backend cache for instant loading
@@ -21527,14 +21527,14 @@ function initPagerHoursFromStorage() {
       startDataRefresh();
     })();
   </script>
-  <script src="analytics.js"></script>
-  <script src="agencies.js"></script>
+  <script src="js/analytics.js?v=1"></script>
+  <script src="js/agencies.js?v=1"></script>
   <!-- Shared themed dialogs (uiAlert/uiConfirm/uiPrompt) — must load before the
        editor module, which uses them in place of native alert/confirm. -->
-  <script src="ui-dialogs.js"></script>
+  <script src="js/ui-dialogs.js?v=1"></script>
   <!-- Editor mode: dormant for the public; activates only after the
        signed-in user passes the server-side /api/check-editor role check. -->
-  <script src="map-weather-module.js?v=15"></script>
-  <script src="map-editor-module.js?v=47"></script>
+  <script src="js/map-weather-module.js?v=15"></script>
+  <script src="js/map-editor-module.js?v=47"></script>
 </body>
 </html>
