@@ -53,7 +53,7 @@ graceful no-op — components resolve from whatever is already installed.
 **The digests the agent sees are not always the ones committed here.** For every
 entry whose artifact is actually present in `<webroot>/downloads`, the backend
 **computes the sha256 at serve time** by hashing the file itself
-(`backends/node/src/api/node-updates.ts:98-118`, cached on mtime and size so a
+(`loadManifest` in `backends/node/src/api/node-updates.ts`, cached on mtime and size so a
 large zip is hashed once and re-hashed when it is replaced). So a committed value
 only ever matters for an artifact hosted somewhere else — a GitHub release asset —
 and an artifact that is *not* in the downloads directory still serves an empty
@@ -84,9 +84,9 @@ The agent compares three numeric parts. `6.14.1-beta.7` therefore reads as
 |---|---|---|
 | `sdrtrunk` | `0.7.24` | the committed digests for `windows-amd64` and `linux-amd64` — the artifact is a GitHub release asset, so there is no local file to hash |
 | `rdio` | `6.14.1-beta.7` | the committed digests for `windows-amd64` and `linux-amd64`, same reason |
-| `agent` | `0.2.46` | computed at serve time from the `linux-amd64`, `linux-arm64` and `windows-amd64` binaries the deploy cross-builds into `<webroot>/downloads`. The committed values are empty and are never what is served |
-| `pager-agent` | `0.1.26` | the same, for the two Linux builds |
-| `adsb-agent` | `0.1.18` | the same, for the two Linux builds |
+| `agent` | `0.2.47` | computed at serve time from the `linux-amd64`, `linux-arm64` and `windows-amd64` binaries the deploy cross-builds into `<webroot>/downloads`. The committed values are empty and are never what is served |
+| `pager-agent` | `0.1.27` | the same, for the two Linux builds |
+| `adsb-agent` | `0.1.19` | the same, for the two Linux builds |
 
 Both runtimes ship `amd64` only. The deploy also builds a `linux-arm64` radio
 agent, but there is no `arm64` `sdrtrunk` or `rdio` for it to install, so an ARM
@@ -141,6 +141,45 @@ off their own GitHub release assets**, against the digests committed here, and
 nothing in the deploy rebuilds them. Refreshing one means rebuilding its release
 on its own repository, then bumping the version *and* the sha256 values in this
 file by hand — there is no local file for the backend to hash on their behalf.
+
+### Signed updates
+
+The sha256 pins the bytes, but it comes from the same API that serves the
+binary, so on its own it does not stop someone who can change what the API
+serves from pushing a binary to every node. Agents built with a **publisher
+signing key** close that gap: every manifest entry must also carry an ed25519
+signature, made by a key that never leaves the web host, or the agent refuses
+the update and keeps running what it has.
+
+- **What is signed**, per component and platform:
+  `ausaware-node-update-v1|<component>|<version>|<platform>|<sha256>`, where
+  `<component>` is the key in `node-versions.json` (`agent`, `pager-agent`,
+  `adsb-agent`, `sdrtrunk`, `rdio`). Naming the component means a radio agent's
+  signature can't pass for a pager node, even though both are served as `agent`.
+- **The key** is `/root/.ausaware/node-signing.key` on the web host (mode 600;
+  `NODE_SIGNING_KEY_FILE` overrides the path). Create it once, as root:
+  `node backends/node/scripts/sign-node-artifacts.mjs --generate-key`. It
+  refuses to overwrite an existing key. **Back it up offline**: agents built with
+  a key only accept that key, so losing it means every node needs a manual
+  reinstall.
+- **The deploy** (`deploy.sh`) reads the public half and builds it into the three
+  agents (`-ldflags -X …/internal/update.SigningPublicKey=…`). It rebuilds an
+  agent whose built-in key differs from the current one even without a version
+  bump (`nodeagent version` prints an `update-signing-key` line). After the
+  builds it runs the signer, which writes `<webroot>/downloads/node-signatures.json`
+  covering the agent binaries as built and the sdrtrunk/rdio hashes committed
+  here. It runs on every deploy, so a new sdrtrunk/rdio pin is signed too.
+- **The API** (`node-updates.ts`) folds those signatures into the manifest as a
+  `sig` map, but only where the signature covers exactly the version and sha256
+  being served. A stale one is left out, and a signed agent simply skips that
+  update until the next deploy signs it.
+- **Without a key** (a dev build, or the key file missing at deploy) agents are
+  built unsigned and behave as before: sha256 only. The deploy prints a warning.
+  Agents from before this change ignore `sig`.
+
+The first deploy after the key is created rolls the signed agents out to the
+fleet as an ordinary version bump; nodes on older agents take that update on
+sha256 alone, and every update after it is signature-checked.
 
 ---
 

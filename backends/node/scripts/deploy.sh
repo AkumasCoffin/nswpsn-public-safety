@@ -102,6 +102,32 @@ PAGER_AGENTS="nodeagent-pager-linux-amd64 nodeagent-pager-linux-arm64"
 # ADS-B agent: Linux only (dump1090 stack), amd64 + arm64 (Pi).
 ADSB_AGENTS="nodeagent-adsb-linux-amd64 nodeagent-adsb-linux-arm64"
 export PATH="$PATH:/snap/bin"
+
+# Update signing. The publisher's ed25519 key lives root-only on this host
+# (default /root/.ausaware/node-signing.key, or NODE_SIGNING_KEY_FILE). Its
+# public half is built into every agent; an agent built with it refuses any
+# update the manifest does not carry a valid signature for. Without the key the
+# agents are built unsigned and check sha256 only, as before. Setup and key
+# recovery: docs/components/forked-runtimes.md ("Signed updates").
+SIGN_PUB="$(node "$NODE_DIR/scripts/sign-node-artifacts.mjs" --public-key 2>/dev/null || true)"
+if [ -n "$SIGN_PUB" ]; then
+  echo "[deploy] update signing key found (public $SIGN_PUB)"
+  WANT_KEY="$SIGN_PUB"
+else
+  echo "[deploy] WARNING: no update signing key readable — agents are built WITHOUT signature checks"
+  WANT_KEY="none"
+fi
+# Prints the signing key a built agent carries ("none" for an unsigned or older build).
+built_key() {
+  local k
+  k="$("$1" version 2>/dev/null | sed -nE 's/^update-signing-key (.+)$/\1/p' || true)"
+  echo "${k:-none}"
+}
+# -X flag for one module's update package, empty when there is no key.
+sign_ldflag() {
+  if [ -n "$SIGN_PUB" ]; then echo " -X $1/internal/update.SigningPublicKey=$SIGN_PUB"; fi
+}
+
 if command -v go >/dev/null 2>&1 && [ -d "$AGENT_SRC" ]; then
   mkdir -p "$DOWNLOADS_DIR"
   # The built agent's version is stamped (below) to match the manifest's
@@ -112,13 +138,15 @@ if command -v go >/dev/null 2>&1 && [ -d "$AGENT_SRC" ]; then
   # Skip the rebuild if the already-published binary is already this version —
   # only the native linux-amd64 build can be run here to read its version.
   BUILT_VERSION=""
+  BUILT_KEY="none"
   if [ -x "$DOWNLOADS_DIR/nodeagent-linux-amd64" ]; then
     BUILT_VERSION="$("$DOWNLOADS_DIR/nodeagent-linux-amd64" version 2>/dev/null | sed -nE 's/^radio-node ([^ ]+).*/\1/p')"
+    BUILT_KEY="$(built_key "$DOWNLOADS_DIR/nodeagent-linux-amd64")"
   fi
-  if [ -n "$AGENT_VERSION" ] && [ "$BUILT_VERSION" = "$AGENT_VERSION" ]; then
+  if [ -n "$AGENT_VERSION" ] && [ "$BUILT_VERSION" = "$AGENT_VERSION" ] && [ "$BUILT_KEY" = "$WANT_KEY" ]; then
     echo "[deploy] node-agent v$AGENT_VERSION already built — skipping rebuild."
   else
-    LDFLAGS="-s -w -X github.com/AkumasCoffin/nswpsn-node/radio-node/internal/version.Version=$AGENT_VERSION"
+    LDFLAGS="-s -w -X github.com/AkumasCoffin/nswpsn-node/radio-node/internal/version.Version=$AGENT_VERSION$(sign_ldflag github.com/AkumasCoffin/nswpsn-node/radio-node)"
     echo "[deploy] building node-agent v$AGENT_VERSION (was '${BUILT_VERSION:-none}'; $(go version | awk '{print $3}'))…"
     (
       cd "$AGENT_SRC"
@@ -140,13 +168,15 @@ if command -v go >/dev/null 2>&1 && [ -d "$AGENT_SRC" ]; then
   if [ -d "$PAGER_SRC" ]; then
     PAGER_VERSION="$(node -e 'process.stdout.write(String((require(process.argv[1])["pager-agent"]||{}).version||"0.0.0"))' "$NODE_DIR/assets/node-versions.json" 2>/dev/null || echo 0.0.0)"
     PAGER_BUILT=""
+    PAGER_KEY="none"
     if [ -x "$DOWNLOADS_DIR/nodeagent-pager-linux-amd64" ]; then
       PAGER_BUILT="$("$DOWNLOADS_DIR/nodeagent-pager-linux-amd64" version 2>/dev/null | sed -nE 's/^pager-node ([^ ]+).*/\1/p')"
+      PAGER_KEY="$(built_key "$DOWNLOADS_DIR/nodeagent-pager-linux-amd64")"
     fi
-    if [ -n "$PAGER_VERSION" ] && [ "$PAGER_BUILT" = "$PAGER_VERSION" ]; then
+    if [ -n "$PAGER_VERSION" ] && [ "$PAGER_BUILT" = "$PAGER_VERSION" ] && [ "$PAGER_KEY" = "$WANT_KEY" ]; then
       echo "[deploy] pager-agent v$PAGER_VERSION already built — skipping rebuild."
     else
-      PLDFLAGS="-s -w -X github.com/AkumasCoffin/nswpsn-node/pager-node/internal/version.Version=$PAGER_VERSION"
+      PLDFLAGS="-s -w -X github.com/AkumasCoffin/nswpsn-node/pager-node/internal/version.Version=$PAGER_VERSION$(sign_ldflag github.com/AkumasCoffin/nswpsn-node/pager-node)"
       echo "[deploy] building pager-agent v$PAGER_VERSION (was '${PAGER_BUILT:-none}')…"
       (
         cd "$PAGER_SRC"
@@ -166,13 +196,15 @@ if command -v go >/dev/null 2>&1 && [ -d "$AGENT_SRC" ]; then
   if [ -d "$ADSB_SRC" ]; then
     ADSB_VERSION="$(node -e 'process.stdout.write(String((require(process.argv[1])["adsb-agent"]||{}).version||"0.0.0"))' "$NODE_DIR/assets/node-versions.json" 2>/dev/null || echo 0.0.0)"
     ADSB_BUILT=""
+    ADSB_KEY="none"
     if [ -x "$DOWNLOADS_DIR/nodeagent-adsb-linux-amd64" ]; then
       ADSB_BUILT="$("$DOWNLOADS_DIR/nodeagent-adsb-linux-amd64" version 2>/dev/null | sed -nE 's/^aircraft-node ([^ ]+).*/\1/p')"
+      ADSB_KEY="$(built_key "$DOWNLOADS_DIR/nodeagent-adsb-linux-amd64")"
     fi
-    if [ -n "$ADSB_VERSION" ] && [ "$ADSB_BUILT" = "$ADSB_VERSION" ]; then
+    if [ -n "$ADSB_VERSION" ] && [ "$ADSB_BUILT" = "$ADSB_VERSION" ] && [ "$ADSB_KEY" = "$WANT_KEY" ]; then
       echo "[deploy] adsb-agent v$ADSB_VERSION already built — skipping rebuild."
     else
-      ALDFLAGS="-s -w -X github.com/AkumasCoffin/nswpsn-node/aircraft-node/internal/version.Version=$ADSB_VERSION"
+      ALDFLAGS="-s -w -X github.com/AkumasCoffin/nswpsn-node/aircraft-node/internal/version.Version=$ADSB_VERSION$(sign_ldflag github.com/AkumasCoffin/nswpsn-node/aircraft-node)"
       echo "[deploy] building adsb-agent v$ADSB_VERSION (was '${ADSB_BUILT:-none}')…"
       (
         cd "$ADSB_SRC"
@@ -203,6 +235,15 @@ if command -v go >/dev/null 2>&1 && [ -d "$AGENT_SRC" ]; then
 else
   echo "[deploy] WARNING: 'go' not found (or agent source missing) — skipping node-agent build."
   echo "[deploy]          install Go 1.26+ with: sudo snap install go --classic"
+fi
+
+# Sign what is published now: the agent binaries just built (or kept) plus the
+# sdrtrunk/rdio hashes in node-versions.json. Runs on every deploy, because a
+# manifest change alone (new sdrtrunk/rdio pin) needs a fresh signature. The API
+# serves a signature only for the exact version + sha256 it covers.
+if [ -n "$SIGN_PUB" ]; then
+  echo "[deploy] signing node update artifacts…"
+  node "$NODE_DIR/scripts/sign-node-artifacts.mjs" || echo "[deploy] WARNING: signing failed — signed agents will skip updates until the next successful run"
 fi
 
 # Apply any pending DB migrations BEFORE the restart — new code often

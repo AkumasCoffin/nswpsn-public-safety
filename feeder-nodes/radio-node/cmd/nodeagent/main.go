@@ -85,6 +85,12 @@ func main() {
 		}
 	case "version":
 		fmt.Println(version.String())
+		// deploy.sh reads this line to rebuild when the signing key changed.
+		if update.SigningEnabled() {
+			fmt.Println("update-signing-key " + update.SigningPublicKey)
+		} else {
+			fmt.Println("update-signing-key none")
+		}
 	case "install", "uninstall", "start", "stop":
 		if err := controlService(cmd, configPath); err != nil {
 			log.Fatalf("%s: %v", cmd, err)

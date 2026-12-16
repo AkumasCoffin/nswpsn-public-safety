@@ -47,8 +47,20 @@ const DOWNLOADS_DIR = path.isAbsolute(config.NODE_DOWNLOADS_DIR)
 
 export interface Manifest {
   [component: string]:
-    | { version: string; urls: Record<string, string>; sha256: Record<string, string> }
+    | {
+        version: string;
+        urls: Record<string, string>;
+        sha256: Record<string, string>;
+        /** ed25519 signature per platform (base64), see scripts/sign-node-artifacts.mjs. */
+        sig?: Record<string, string>;
+      }
     | string;
+}
+
+/** downloads/node-signatures.json, as written by scripts/sign-node-artifacts.mjs. */
+export interface SignatureDoc {
+  v?: number;
+  signed?: Record<string, Record<string, unknown>>;
 }
 
 let baseCache: Manifest | null = null;
@@ -90,6 +102,65 @@ function sha256OfDownload(filename: string): string {
 }
 
 /**
+ * Attach a `sig` map to each component, taking a signature only when it was
+ * made over exactly the version and sha256 being served. A stale signature
+ * (new binary built, signer not yet re-run) is dropped rather than served, so
+ * an agent that checks signatures skips that update instead of failing on a
+ * mismatch it can't explain. Agents built without a key ignore `sig`.
+ */
+export function attachSignatures(manifest: Manifest, doc: SignatureDoc | null): Manifest {
+  const signed = doc && doc.v === 1 && doc.signed && typeof doc.signed === 'object' ? doc.signed : null;
+  for (const [key, comp] of Object.entries(manifest)) {
+    if (!comp || typeof comp === 'string' || !comp.urls) continue;
+    delete comp.sig;
+    const entry = signed?.[key];
+    if (!entry || entry['version'] !== comp.version) continue;
+    const sig: Record<string, string> = {};
+    for (const platform of Object.keys(comp.urls)) {
+      const e = entry[platform] as { sha256?: unknown; sig?: unknown } | undefined;
+      const served = (comp.sha256?.[platform] ?? '').toLowerCase();
+      if (
+        e &&
+        typeof e.sha256 === 'string' &&
+        typeof e.sig === 'string' &&
+        served !== '' &&
+        e.sha256.toLowerCase() === served
+      ) {
+        sig[platform] = e.sig;
+      }
+    }
+    if (Object.keys(sig).length) comp.sig = sig;
+  }
+  return manifest;
+}
+
+// node-signatures.json, re-read when its mtime or size changes.
+let sigCache: { mtimeMs: number; size: number; doc: SignatureDoc | null } | null = null;
+function loadSignatureDoc(): SignatureDoc | null {
+  const p = path.join(DOWNLOADS_DIR, 'node-signatures.json');
+  let fd: number;
+  try {
+    fd = openSync(p, 'r');
+  } catch {
+    return null; // not signed yet: agents with a key skip updates, others carry on
+  }
+  try {
+    const st = fstatSync(fd);
+    if (sigCache && sigCache.mtimeMs === st.mtimeMs && sigCache.size === st.size) return sigCache.doc;
+    let doc: SignatureDoc | null = null;
+    try {
+      doc = JSON.parse(readFileSync(fd, 'utf8')) as SignatureDoc;
+    } catch (err) {
+      log.warn({ err }, 'node-signatures.json unreadable; serving the manifest unsigned');
+    }
+    sigCache = { mtimeMs: st.mtimeMs, size: st.size, doc };
+    return doc;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
  * The served manifest: the committed versions + urls, with sha256 computed
  * from whatever artifacts are actually present in the downloads dir. So an
  * operator just drops files in <webroot>/downloads — no hand-hashing, and the
@@ -114,7 +185,7 @@ function loadManifest(): Manifest {
       if (local) comp.sha256[platform] = local;
     }
   }
-  return out;
+  return attachSignatures(out, loadSignatureDoc());
 }
 
 /**

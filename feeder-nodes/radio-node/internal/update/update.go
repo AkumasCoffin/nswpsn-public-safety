@@ -42,6 +42,9 @@ import (
 	"github.com/AkumasCoffin/nswpsn-node/radio-node/internal/version"
 )
 
+// agentComponent is this agent's key in node-versions.json.
+const agentComponent = "agent"
+
 // ErrNothingToDo is the sentinel returned when a manifest entry has no usable
 // artifact (empty/placeholder url or empty sha256) or is not newer than what is
 // already installed/running. Callers treat it as a graceful no-op, never a fault.
@@ -60,6 +63,9 @@ type ComponentSpec struct {
 	Version string            `json:"version"`
 	URLs    map[string]string `json:"urls"`
 	SHA256  map[string]string `json:"sha256"`
+	// Sig is the publisher's ed25519 signature per platform (base64). Checked
+	// only when this build has a SigningPublicKey; see sign.go.
+	Sig map[string]string `json:"sig"`
 }
 
 // Manifest mirrors GET <server_url>/api/node-updates/manifest.
@@ -365,6 +371,10 @@ func EnsureComponent(name string, spec ComponentSpec, dataDir string) (*Installe
 		log.Printf("update: %s %s pointer set but exec missing; reinstalling", name, ver)
 	}
 
+	if err := verifySignature(name, spec, sha); err != nil {
+		return resolveInstalled(name, dataDir), fmt.Errorf("install %s %s: %w", name, ver, err)
+	}
+
 	versionDir := filepath.Join(componentDir(dataDir, name), ver)
 	if err := installArtifact(name, url, sha, versionDir); err != nil {
 		if errors.Is(err, ErrNothingToDo) {
@@ -557,6 +567,11 @@ func StageAgentUpdate(spec ComponentSpec, dataDir string) (pendingPath, newVersi
 	}
 	pendingPath = pendingBinaryPath(exe)
 
+	// The manifest key this agent's own binary is published under. Signatures
+	// name it, so another kind's binary (served as "agent" too) can't pass.
+	if err := verifySignature(agentComponent, spec, sha); err != nil {
+		return "", newVersion, err
+	}
 	if err := downloadVerified(url, sha, pendingPath); err != nil {
 		return "", newVersion, err
 	}
