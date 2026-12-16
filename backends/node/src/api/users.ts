@@ -20,7 +20,7 @@
  * unauthenticated). Reads require owner|team_member (canManageUsers).
  *
  * Role mutations are tiered: owners and team members can add/remove the
- * feature roles (map:editor, feeder:pager, feeder:radio, wire:*), but
+ * feature roles (map:editor, feeder:rf, feeder:poller, wire:*), but
  * ONLY owners may add or remove the privileged roles (team_member, dev,
  * owner). Each mutating handler checks the specific roles being touched
  * against the actor's ownership, so a team member's PUT that carries an
@@ -42,6 +42,7 @@ import {
   isOwner,
   canonicalRole,
   isKnownRole,
+  storedRoleNames,
 } from '../services/auth/roles.js';
 
 export const usersRouter = new Hono();
@@ -472,10 +473,11 @@ usersRouter.delete('/api/users/:userId/roles/:role', requireRole(canManageUsers)
     const pool = await getPool();
     if (!pool) return c.json(DB_UNAVAILABLE, 503);
 
-    // Delete BOTH names so a pre-migration row is cleared too.
+    // Delete every name the role may be stored under, so a pre-migration
+    // row (legacy or merged-away name) is cleared too.
     await pool.query(
       'DELETE FROM user_roles WHERE user_id = $1 AND role = ANY($2::text[])',
-      [userId, [...new Set([role, submitted])]],
+      [userId, [...new Set([...storedRoleNames(role), submitted])]],
     );
 
     invalidateUserRolesCache(userId);

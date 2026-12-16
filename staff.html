@@ -2308,8 +2308,8 @@
        Legacy underscore names are kept so pre-migration rows still colour. */
     .role-badge.map-editor          { background: rgba(59, 130, 246, 0.18); color: #60a5fa; }
     .role-badge.map-manager         { background: rgba(59, 130, 246, 0.28); color: #93c5fd; }
-    .role-badge.feeder-pager        { background: rgba(168, 85, 247, 0.18); color: #c084fc; }
-    .role-badge.feeder-radio        { background: rgba(34, 197, 94, 0.18);  color: #4ade80; }
+    .role-badge.feeder-rf           { background: rgba(34, 197, 94, 0.18);  color: #4ade80; }
+    .role-badge.feeder-poller       { background: rgba(168, 85, 247, 0.18); color: #c084fc; }
     .role-badge.feeder-agency_data  { background: rgba(132, 204, 22, 0.18); color: #a3e635; }
     .role-badge.feeder-monitor      { background: rgba(6, 182, 212, 0.18);  color: #22d3ee; }
     .role-badge.feeder-manager      { background: rgba(16, 185, 129, 0.22); color: #34d399; }
@@ -20123,9 +20123,8 @@
       'staff':              { icon: 'fa-solid fa-user-shield',    label: 'Staff',        group: 'Site' },
       'wire:contributor':   { icon: 'fa-solid fa-camera',         label: 'Wire · Contributor', group: 'The Wire' },
       'wire:manager':       { icon: 'fa-solid fa-newspaper',      label: 'Wire · Manager',     group: 'The Wire' },
-      'feeder:radio':       { icon: 'fa-solid fa-walkie-talkie',  label: 'Feeder · Radio',     group: 'Feeder' },
-      'feeder:pager':       { icon: 'fa-solid fa-pager',          label: 'Feeder · Pager',     group: 'Feeder' },
-      'feeder:adsb':        { icon: 'fa-solid fa-plane-up',       label: 'Feeder · ADS-B',     group: 'Feeder' },
+      'feeder:rf':          { icon: 'fa-solid fa-tower-broadcast', label: 'Feeder · RF Node',  group: 'Feeder' },
+      'feeder:poller':      { icon: 'fa-solid fa-cloud-arrow-down', label: 'Feeder · Poller',  group: 'Feeder' },
       'feeder:agency_data': { icon: 'fa-solid fa-table',          label: 'Feeder · Agency data', group: 'Feeder' },
       'feeder:monitor':     { icon: 'fa-solid fa-eye',            label: 'Feeder · Monitor',   group: 'Feeder' },
       'feeder:manager':     { icon: 'fa-solid fa-screwdriver-wrench', label: 'Feeder · Manager', group: 'Feeder' },
@@ -20141,6 +20140,9 @@
       'pager_contributor':  { icon: 'fa-solid fa-pager',          label: 'Feeder · Pager (legacy)',     group: 'Feeder' },
       'radio_contributor':  { icon: 'fa-solid fa-walkie-talkie',  label: 'Feeder · Radio (legacy)',     group: 'Feeder' },
       'node_monitor':       { icon: 'fa-solid fa-eye',            label: 'Feeder · Monitor (legacy)',   group: 'Feeder' },
+      'feeder:radio':       { icon: 'fa-solid fa-tower-broadcast', label: 'Feeder · RF Node (was Radio)', group: 'Feeder' },
+      'feeder:pager':       { icon: 'fa-solid fa-tower-broadcast', label: 'Feeder · RF Node (was Pager)', group: 'Feeder' },
+      'feeder:adsb':        { icon: 'fa-solid fa-tower-broadcast', label: 'Feeder · RF Node (was ADS-B)', group: 'Feeder' },
     };
 
     /** Compact role labels for the table, where horizontal space is scarce.
@@ -20178,7 +20180,7 @@
     const ASSIGNABLE_ROLE_GROUPS = [
       { group: 'Site',     roles: ['support'] },
       { group: 'The Wire', roles: ['wire:contributor', 'wire:manager'] },
-      { group: 'Feeder',   roles: ['feeder:radio', 'feeder:pager', 'feeder:adsb', 'feeder:agency_data', 'feeder:monitor', 'feeder:manager'] },
+      { group: 'Feeder',   roles: ['feeder:rf', 'feeder:poller', 'feeder:agency_data', 'feeder:monitor', 'feeder:manager'] },
       { group: 'Map',      roles: ['map:editor', 'map:manager'] },
       { group: 'Alerts',   roles: ['alerts:ntfy'] },
     ];
@@ -20187,9 +20189,8 @@
     const ROLE_HINTS = {
       'wire:contributor': 'Post photos/video + articles to The Wire',
       'wire:manager': 'Approve Wire posts, action takedowns (can post too)',
-      'feeder:radio': 'Run a radio feeder node',
-      'feeder:pager': 'Run a pager feeder node',
-      'feeder:adsb': 'Run an ADS-B (aircraft) feeder node',
+      'feeder:rf': 'Run RF nodes of any kind: radio (PSN), pager or ADS-B',
+      'feeder:poller': 'Run a poll node (no radio, fetches aircraft data)',
       'feeder:agency_data': 'Edit agency reference tables (via approval)',
       'feeder:monitor': 'View-only Data + Nodes pages',
       'feeder:manager': 'Manage feeder nodes/config + review data changes',
@@ -20308,11 +20309,16 @@
         });
       });
     }
-    // Legacy → current, mirroring ROLE_ALIASES in the backend's roles.ts.
+    // Legacy → current, mirroring ROLE_ALIASES and MERGED_ROLES in the
+    // backend's roles.ts. The three receiver roles became one RF Node role in
+    // migration 155.
     const LEGACY_TO_NEW = {
       team_member: 'staff',
-      radio_contributor: 'feeder:radio',
-      pager_contributor: 'feeder:pager',
+      radio_contributor: 'feeder:rf',
+      pager_contributor: 'feeder:rf',
+      'feeder:radio': 'feeder:rf',
+      'feeder:pager': 'feeder:rf',
+      'feeder:adsb': 'feeder:rf',
       data_feeder: 'feeder:agency_data',
       node_monitor: 'feeder:monitor',
       media_feeder: 'wire:contributor',
@@ -20713,8 +20719,11 @@
         // Format request types
         const typeLabels = {
           'editor': '📝 Editor',
-          'pager_feeder': '📟 Pager',
-          'radio_feeder': '📻 Radio',
+          'pager_feeder': '📡 RF · Pager',
+          'radio_feeder': '📡 RF · PSN',
+          'adsb_feeder': '📡 RF · ADS-B',
+          'poller': '🛰️ Poller',
+          'media_feeder': '📸 Wire',
           'other': '🙋 Other'
         };
         const typesHtml = (req.request_type || []).map(t => `<span class="type-badge">${typeLabels[t] || escapeHtml(t)}</span>`).join(' ') || '—';
@@ -20826,8 +20835,11 @@
       // Format what they requested
       const typeLabels = {
         'editor': '📝 Map Editor',
-        'pager_feeder': '📟 Pager Feeder',
-        'radio_feeder': '📻 Radio Feeder',
+        'pager_feeder': '📡 RF Node (Pager)',
+        'radio_feeder': '📡 RF Node (PSN)',
+        'adsb_feeder': '📡 RF Node (ADS-B)',
+        'poller': '🛰️ Poller (no radio)',
+        'media_feeder': '📸 Wire Contributor',
         'other': '🙋 Other (staff / general — no default role)'
       };
       const requestedTypes = (req.request_type || []).map(t => typeLabels[t] || t).join(', ') || 'Not specified';
@@ -20840,8 +20852,9 @@
       const reqTypes = req.request_type || [];
       const preselect = [];
       if (reqTypes.includes('editor')) preselect.push('map:editor');
-      if (reqTypes.includes('pager_feeder')) preselect.push('feeder:pager');
-      if (reqTypes.includes('radio_feeder')) preselect.push('feeder:radio');
+      // Any RF node kind they plan to run is the one RF Node role.
+      if (['pager_feeder', 'radio_feeder', 'adsb_feeder'].some(t => reqTypes.includes(t))) preselect.push('feeder:rf');
+      if (reqTypes.includes('poller')) preselect.push('feeder:poller');
       if (reqTypes.includes('media_feeder')) preselect.push('wire:contributor');
       applyRoleChecks(preselect, 'approve-roles-box', 'privileged-roles-section');
       
@@ -21039,8 +21052,11 @@
       // Format request types
       const typeLabels = {
         'editor': '📝 Map Editor',
-        'pager_feeder': '📟 Pager Feeder',
-        'radio_feeder': '📻 Radio Feeder',
+        'pager_feeder': '📡 RF Node (Pager)',
+        'radio_feeder': '📡 RF Node (PSN)',
+        'adsb_feeder': '📡 RF Node (ADS-B)',
+        'poller': '🛰️ Poller (no radio)',
+        'media_feeder': '📸 Wire Contributor',
         'other': '🙋 Other (staff / general)'
       };
       const typesFormatted = (req.request_type || []).map(t => typeLabels[t] || t).join(', ') || 'Not specified';

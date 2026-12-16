@@ -270,14 +270,12 @@ feederRouter.get('/api/feeder/me', async (c) => {
     }
     // Which node kinds this user may create, by role — so the UI can offer only
     // what they're allowed (backend still enforces it on create).
-    const [radio, pager, adsb] = await Promise.all([
-      hasRole(userId, ['feeder:radio']),
-      hasRole(userId, ['feeder:pager']),
-      hasRole(userId, ['feeder:adsb']),
+    // One RF Node role covers every receiver kind; poll nodes have their own.
+    const [rf, poll] = await Promise.all([
+      hasRole(userId, [roleForKind('radio')]),
+      hasRole(userId, [roleForKind('poll')]),
     ]);
-    // A poll node needs the same role as an ADS-B receiver (it contributes
-    // aircraft positions), so it is offered wherever adsb is.
-    return c.json({ role: true, nodes, canCreate: { radio, pager, adsb, poll: adsb } });
+    return c.json({ role: true, nodes, canCreate: { radio: rf, pager: rf, adsb: rf, poll } });
   } catch (err) {
     log.error({ err, userId }, 'Error building feeder me');
     return c.json({ error: 'Failed to load feeder info' }, 500);

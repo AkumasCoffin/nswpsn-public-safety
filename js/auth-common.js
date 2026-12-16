@@ -1096,7 +1096,7 @@ async function openProfileModal() {
     // Referral link: contributors who can vouch for new applicants. Mirrors
     // canRefer on the backend (which is the real gate — this only decides
     // whether to show the card).
-    const REFERRAL_ROLES = ['feeder:radio', 'feeder:pager', 'wire:contributor', 'map:editor'];
+    const REFERRAL_ROLES = ['feeder:rf', 'feeder:radio', 'feeder:pager', 'feeder:adsb', 'wire:contributor', 'map:editor'];
     const refSect = document.getElementById('profile-referral-section');
     const mayRefer = !!ce.is_owner || REFERRAL_ROLES.some((r) => (ce.roles || []).includes(r));
     if (refSect) refSect.style.display = mayRefer ? 'block' : 'none';
@@ -1922,9 +1922,11 @@ async function checkAuthState() {
         buttons += menuItem('fleet-account', 'fa-truck', 'Fleet account', '#4ade80');
       }
 
-      // Radio Feeder - for radio contributors (links to their node
-      // download + status page). Distinct sky accent from Staff.
-      if (_hasAny('feeder:radio', 'radio_contributor', 'feeder:pager', 'pager_contributor')) {
+      // Feeder - for anyone who may run a node (links to their node
+      // download + status page). Distinct sky accent from Staff. The old
+      // per-kind names stay listed until migration 155 has run everywhere.
+      if (_hasAny('feeder:rf', 'feeder:poller', 'feeder:radio', 'radio_contributor',
+                  'feeder:pager', 'pager_contributor', 'feeder:adsb')) {
         buttons += menuItem('feeder', 'fa-satellite-dish', 'Feeder', '#38bdf8');
       }
 

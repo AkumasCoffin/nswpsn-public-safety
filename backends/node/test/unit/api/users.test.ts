@@ -137,13 +137,13 @@ describe('PUT /api/users/:userId/roles', () => {
     const res = await app.request('/api/users/abc/roles', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ roles: ['map:editor', 'feeder:pager'] }),
+      body: JSON.stringify({ roles: ['map:editor', 'feeder:rf'] }),
     });
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
     expect(body['user_id']).toBe('abc');
     // The base 'authed' role is always preserved by an atomic replace.
-    expect(body['roles']).toEqual(['map:editor', 'feeder:pager', 'authed']);
+    expect(body['roles']).toEqual(['map:editor', 'feeder:rf', 'authed']);
 
     // Verify the transaction shape.
     expect(txCalls[0]?.sql).toBe('BEGIN');
@@ -270,7 +270,7 @@ describe('team member role tiering', () => {
     const res = await app.request('/api/users/abc/roles', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ role: 'feeder:pager' }),
+      body: JSON.stringify({ role: 'feeder:rf' }),
     });
     expect(res.status).toBe(200);
     vi.mocked(roles.canAssignPrivilegedRoles).mockResolvedValue(true);
@@ -308,7 +308,7 @@ describe('team member role tiering', () => {
     const res = await app.request('/api/users/abc/roles', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ roles: ['staff', 'feeder:pager'] }),
+      body: JSON.stringify({ roles: ['staff', 'feeder:rf'] }),
     });
     expect(res.status).toBe(200);
     expect(txCalls[0]?.sql).toBe('BEGIN');

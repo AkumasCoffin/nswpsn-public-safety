@@ -39,7 +39,7 @@ vi.mock('../../../src/services/nodes/registry.js', () => ({
   touchNodeSeen: (...a: unknown[]) => touchNodeSeen(...(a as [])),
   updateNode: (...a: unknown[]) => updateNode(...(a as [])),
   getNode: vi.fn(async () => nodeRow),
-  roleForKind: () => 'feeder:pager',
+  roleForKind: () => 'feeder:rf',
 }));
 
 vi.mock('../../../src/services/auth/nodeToken.js', () => ({

@@ -98,7 +98,7 @@ describe('resolveRecipients', () => {
 describe('sendNotice', () => {
   const input = {
     sentBy: 'staff-1', sentByName: 'Staff One',
-    target: { audience: 'role' as const, role: 'feeder:radio' },
+    target: { audience: 'role' as const, role: 'feeder:rf' },
     title: 'Maintenance Sunday', body: 'The site will be down 0200-0300.', link: '/status',
   };
 
@@ -112,7 +112,7 @@ describe('sendNotice', () => {
     expect(order[order.length - 1]).toBe('COMMIT');
 
     const notice = sqlOf('INSERT INTO staff_notices');
-    expect(notice?.params?.slice(0, 6)).toEqual(['staff-1', 'Staff One', 'role', 'feeder:radio', null, 3]);
+    expect(notice?.params?.slice(0, 6)).toEqual(['staff-1', 'Staff One', 'role', 'feeder:rf', null, 3]);
 
     const fanout = sqlOf('INSERT INTO notifications');
     expect(fanout?.params?.[0]).toEqual(['a', 'b', 'c']);
@@ -161,14 +161,14 @@ describe('targetCounts', () => {
   it('counts each audience the way the send will resolve it', async () => {
     resultQueue = [{ rows: [
       { role: 'authed', user_id: 'a' }, { role: 'authed', user_id: 'b' }, { role: 'authed', user_id: 'c' },
-      { role: 'feeder:radio', user_id: 'a' },
+      { role: 'feeder:rf', user_id: 'a' },
       // The same person under both names of one role counts once.
       { role: 'media_feeder', user_id: 'b' }, { role: 'wire:contributor', user_id: 'b' },
     ] }];
     const out = await targetCounts(fakePool as never);
     expect(out.all).toBe(3);
     expect(out.byRole).toEqual([
-      { role: 'feeder:radio', count: 1 },
+      { role: 'feeder:rf', count: 1 },
       { role: 'wire:contributor', count: 1 },
     ]);
   });

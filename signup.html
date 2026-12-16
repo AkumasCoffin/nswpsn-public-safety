@@ -473,20 +473,40 @@
                 <span>📝 Map Editor</span>
                 <span style="color: #64748b; font-size: 0.8rem;">- Add/update incident markers</span>
               </label>
+              <!-- One RF Node role covers every receiver kind; the boxes say which
+                   the applicant plans to run first, so staff know what to help
+                   with. Any of them is approved as feeder:rf. -->
+              <div class="rf-group" style="border: 1px solid var(--border-subtle, #334155); border-radius: 8px; padding: 0.6rem 0.75rem;">
+                <div style="display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap;">
+                  <span>📡 RF Node operator</span>
+                  <span style="color: #64748b; font-size: 0.8rem;">- Run a receiver that feeds live data to the site</span>
+                </div>
+                <p style="color: #64748b; font-size: 0.78rem; margin: 0.35rem 0 0.55rem; line-height: 1.5;">
+                  One approval covers every RF node type, so you can add the others later.
+                  Tick what you plan to run first.
+                </p>
+                <div style="display: flex; flex-direction: column; gap: 0.5rem; padding-left: 0.25rem;">
+                  <label style="display: flex; align-items: center; gap: 0.6rem; cursor: pointer;">
+                    <input type="checkbox" name="request-type" value="radio_feeder" onchange="toggleFeederSetup()" style="width: 18px; height: 18px; accent-color: var(--accent);">
+                    <span>📻 Radio (PSN)</span>
+                    <span style="color: #64748b; font-size: 0.8rem;">- Stream emergency service radio</span>
+                  </label>
+                  <label style="display: flex; align-items: center; gap: 0.6rem; cursor: pointer;">
+                    <input type="checkbox" name="request-type" value="pager_feeder" onchange="toggleFeederSetup()" style="width: 18px; height: 18px; accent-color: var(--accent);">
+                    <span>📟 Pager</span>
+                    <span style="color: #64748b; font-size: 0.8rem;">- Decode emergency pager messages</span>
+                  </label>
+                  <label style="display: flex; align-items: center; gap: 0.6rem; cursor: pointer;">
+                    <input type="checkbox" name="request-type" value="adsb_feeder" onchange="toggleFeederSetup()" style="width: 18px; height: 18px; accent-color: var(--accent);">
+                    <span>✈️ ADS-B</span>
+                    <span style="color: #64748b; font-size: 0.8rem;">- Track aircraft on 1090 MHz</span>
+                  </label>
+                </div>
+              </div>
               <label style="display: flex; align-items: center; gap: 0.6rem; cursor: pointer;">
-                <input type="checkbox" name="request-type" value="pager_feeder" onchange="toggleFeederSetup()" style="width: 18px; height: 18px; accent-color: var(--accent);">
-                <span>📟 Pager Feeder</span>
-                <span style="color: #64748b; font-size: 0.8rem;">- Contribute pager data</span>
-              </label>
-              <label style="display: flex; align-items: center; gap: 0.6rem; cursor: pointer;">
-                <input type="checkbox" name="request-type" value="radio_feeder" onchange="toggleFeederSetup()" style="width: 18px; height: 18px; accent-color: var(--accent);">
-                <span>📻 Radio Feeder</span>
-                <span style="color: #64748b; font-size: 0.8rem;">- Stream radio audio</span>
-              </label>
-              <label style="display: flex; align-items: center; gap: 0.6rem; cursor: pointer;">
-                <input type="checkbox" name="request-type" value="adsb_feeder" onchange="toggleFeederSetup()" style="width: 18px; height: 18px; accent-color: var(--accent);">
-                <span>✈️ ADS-B Feeder</span>
-                <span style="color: #64748b; font-size: 0.8rem;">- Contribute aircraft positions</span>
+                <input type="checkbox" name="request-type" value="poller" onchange="toggleFeederSetup()" style="width: 18px; height: 18px; accent-color: var(--accent);">
+                <span>🛰️ Poller</span>
+                <span style="color: #64748b; font-size: 0.8rem;">- No radio needed: an always-on computer that fetches aircraft data for the site</span>
               </label>
               <label style="display: flex; align-items: center; gap: 0.6rem; cursor: pointer;">
                 <input type="checkbox" name="request-type" value="media_feeder" onchange="toggleFeederSetup()" style="width: 18px; height: 18px; accent-color: var(--accent);">
@@ -501,13 +521,13 @@
             </div>
           </div>
           
-          <!-- Feeder Setup (shown when pager or radio feeder selected) -->
+          <!-- Feeder Setup (shown when any RF node type is selected) -->
           <div class="form-group" id="feeder-setup-group" style="display: none; background: rgba(249, 115, 22, 0.1); border: 1px solid rgba(249, 115, 22, 0.3); border-radius: 8px; padding: 1rem; margin-top: -0.5rem;">
             <label class="form-label" style="margin-bottom: 0.5rem;">
               Can you acquire the equipment needed? <span class="required">*</span>
             </label>
             <div style="background: rgba(0, 0, 0, 0.2); border: 1px solid var(--border-subtle, #334155); border-radius: 8px; padding: 0.75rem 0.9rem; margin-bottom: 1rem;">
-              <p style="color: #94a3b8; font-size: 0.8rem; margin: 0 0 0.5rem;">To feed data you'll need:</p>
+              <p style="color: #94a3b8; font-size: 0.8rem; margin: 0 0 0.5rem;">Every RF node needs the same basics:</p>
               <ul style="margin: 0; padding-left: 1.2rem; color: #cbd5e1; font-size: 0.85rem; line-height: 1.65;">
                 <li>RTL-SDR (one or more)</li>
                 <li>Raspberry Pi, or a comparable server/PC capable of running continuously (24/7)</li>
@@ -1534,13 +1554,21 @@
       }
     });
 
+    // Any RF node kind (radio/PSN, pager, ADS-B) needs the equipment and
+    // experience questions. A poller has no radio, so it does not.
+    // The list lives inside the function (not a top-level const) because
+    // the ?want= handler above calls toggleFeederSetup while the script is
+    // still running, before a const declared down here would exist.
+    function isRfRequest(types) {
+      return ['radio_feeder', 'pager_feeder', 'adsb_feeder'].some(t => types.includes(t));
+    }
+
     function toggleFeederSetup() {
       const requestTypes = Array.from(document.querySelectorAll('input[name="request-type"]:checked')).map(cb => cb.value);
       const feederSetupGroup = document.getElementById('feeder-setup-group');
       const hasSetupRadios = document.querySelectorAll('input[name="has-setup"]');
       
-      if (requestTypes.includes('pager_feeder') || requestTypes.includes('radio_feeder')
-          || requestTypes.includes('adsb_feeder')) {
+      if (isRfRequest(requestTypes)) {
         feederSetupGroup.style.display = 'block';
       } else {
         feederSetupGroup.style.display = 'none';
@@ -1837,8 +1865,9 @@
         return;
       }
       
-      // If pager or radio feeder is selected, require setup info and tech experience
-      const isFeeder = requestTypes.includes('pager_feeder') || requestTypes.includes('radio_feeder');
+      // Any RF node type requires setup info and tech experience. ADS-B was
+      // missing here, so an ADS-B-only applicant skipped these checks.
+      const isFeeder = isRfRequest(requestTypes);
       if (isFeeder && !hasSetup) {
         messageEl.textContent = 'Please let us know if you can acquire the equipment needed.';
         messageEl.className = 'message error';

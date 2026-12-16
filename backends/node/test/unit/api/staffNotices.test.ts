@@ -186,7 +186,7 @@ describe('POST /api/staff/notices', () => {
   it('refuses an unknown role, and accepts a known one', async () => {
     expect((await post({ ...valid, audience: 'role', role: 'wizard' })).status).toBe(400);
     armSend();
-    expect((await post({ ...valid, audience: 'role', role: 'feeder:radio' })).status).toBe(200);
+    expect((await post({ ...valid, audience: 'role', role: 'feeder:rf' })).status).toBe(200);
   });
 
   it('refuses a people-pick with nobody in it, and a pick that is too big', async () => {
@@ -214,14 +214,14 @@ describe('GET /api/staff/notices', () => {
   it('returns what was sent, newest first', async () => {
     resultQueue = [{ rows: [{
       id: '2', sent_by: 'staff-1', sent_by_name: 'Staff One', audience: 'role',
-      target_role: 'feeder:radio', recipients: 5, title: 'Hi', body: 'There',
+      target_role: 'feeder:rf', recipients: 5, title: 'Hi', body: 'There',
       link: null, created_at: new Date('2026-10-05T01:00:00Z'),
     }] }];
     const res = await app().request('/api/staff/notices');
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.notices).toHaveLength(1);
-    expect(body.notices[0]).toMatchObject({ audience: 'role', targetRole: 'feeder:radio', recipients: 5 });
+    expect(body.notices[0]).toMatchObject({ audience: 'role', targetRole: 'feeder:rf', recipients: 5 });
   });
 
   it('is gated too', async () => {
@@ -234,10 +234,10 @@ describe('GET /api/staff/notices/targets', () => {
   it('reports how many each audience reaches', async () => {
     resultQueue = [{ rows: [
       { role: 'authed', user_id: 'a' }, { role: 'authed', user_id: 'b' },
-      { role: 'feeder:radio', user_id: 'a' },
+      { role: 'feeder:rf', user_id: 'a' },
     ] }];
     const body = await (await app().request('/api/staff/notices/targets')).json();
-    expect(body).toMatchObject({ all: 2, byRole: [{ role: 'feeder:radio', count: 1 }], fleets: [] });
+    expect(body).toMatchObject({ all: 2, byRole: [{ role: 'feeder:rf', count: 1 }], fleets: [] });
   });
 
   it('a fleet send needs at least one group and records the fleet', async () => {

@@ -17,7 +17,7 @@ export function isNodeKind(v: unknown): v is NodeKind {
 }
 
 /** Feeder role names, one per node kind. */
-export type FeederRole = 'feeder:radio' | 'feeder:pager' | 'feeder:adsb';
+export type FeederRole = 'feeder:rf' | 'feeder:poller';
 
 /**
  * The contributor role that gates a node KIND — the single definition.
@@ -32,18 +32,17 @@ export type FeederRole = 'feeder:radio' | 'feeder:pager' | 'feeder:adsb';
  * here (registry has no import cycle with any of its callers).
  */
 export function roleForKind(kind: string): FeederRole {
-  if (kind === 'pager') return 'feeder:pager';
-  // A poll node contributes aircraft positions, so it is an ADS-B
-  // contributor's node: no separate role to grant.
-  if (kind === 'adsb' || kind === 'poll') return 'feeder:adsb';
-  return 'feeder:radio';
+  // A poll node has no radio, so it has its own role (feeder:poller) rather
+  // than riding on the RF one. Every receiver kind (radio, pager, adsb) is an
+  // RF node: one approval covers them all (migration 155).
+  if (kind === 'poll') return 'feeder:poller';
+  return 'feeder:rf';
 }
 
 /** Every feeder role, for allowlists that accept any contributor. */
 export const FEEDER_ROLES: readonly FeederRole[] = [
-  'feeder:radio',
-  'feeder:pager',
-  'feeder:adsb',
+  'feeder:rf',
+  'feeder:poller',
 ];
 
 /** Auto-generated node name: `{kind}-{userslug}-{short-uuid}` (e.g.

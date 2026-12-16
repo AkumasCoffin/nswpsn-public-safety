@@ -4,7 +4,7 @@
  *   GET /api/referral-code — the caller's own stable referral code plus
  *                            simple stats (signups that used it / approved).
  *                            Created on first call. Gated on canRefer
- *                            (feeder:radio, feeder:pager, wire:contributor,
+ *                            (feeder:rf, wire:contributor,
  *                            map:editor, owner) — the code identifies its
  *                            owner as a voucher, so only contributor roles
  *                            get one.

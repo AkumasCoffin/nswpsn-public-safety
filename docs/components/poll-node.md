@@ -65,7 +65,10 @@ A node is a volunteer's machine, so its answers are checked, not trusted:
   that could be checked, is quarantined: paused for an hour, then probed.
 - Only aircraft the server already holds can be checked this way. An aircraft
   first seen in a poll node's answer is taken as given, so a node could add
-  made-up aircraft. Only `feeder:adsb` holders can run a poll node.
+  made-up aircraft. Only `feeder:poller` holders can run a poll node. That
+  is its own role, separate from the RF Node role (`feeder:rf`), because a
+  poll node has no radio. Migration 155 gave it to every former
+  `feeder:adsb` holder.
 - The public snapshot (`/api/adsb/aircraft` `upstreams`) lists all poll nodes
   as one `poll_nodes` entry, so no volunteer's node is named publicly.
 

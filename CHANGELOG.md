@@ -59,6 +59,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   assigns" keeps the coordinator step. The card also shows who is on duty.
   Migration 147.
 
+### Changed (node roles)
+- **roles:** one **RF Node** role (`feeder:rf`) replaces `feeder:radio`,
+  `feeder:pager` and `feeder:adsb`, so an approved operator can add a radio
+  (PSN), pager or ADS-B node without another approval. Poll nodes get their
+  own role, **Poller** (`feeder:poller`). Migration 155 moves every holder
+  across (former `feeder:adsb` holders get both), and the backend still reads
+  the old names until it has run.
+- **signup:** the three receiver options sit under one "RF Node operator"
+  group, with a separate Poller option that skips the equipment questions.
+  Staff approval pre-ticks the matching role.
+
+### Fixed (node roles)
+- **signup:** an ADS-B-only applicant skipped the equipment and experience
+  checks.
+- **staff:** approving an ADS-B request pre-ticked no role.
+- **account menu:** ADS-B-only operators had no "Feeder" link.
+
 ### Changed (aircraft polling)
 - **aircraft:** airplanes.live and adsb.one are no longer polled by default
   (both refuse non-feeders since Aug 2026); `ADSB_UPSTREAMS` turns them back on.

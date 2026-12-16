@@ -994,11 +994,11 @@
     function renderRadioCard(data) {
       const nodes = data.nodes || [];
       _feederNodes = nodes;
-      // Which node kinds this user may create (by role). Each kind has its own
-      // feeder:<kind> role, so adsb no longer piggybacks on radio. Default
-      // permissive for radio/pager if an older backend does not send the field;
-      // adsb defaults OFF, since a backend that predates the role would reject
-      // the create anyway and offering it would just produce a 403.
+      // Which node kinds this user may create (by role). One RF Node role
+      // (feeder:rf) covers radio, pager and adsb; poll nodes have their own
+      // (feeder:poller). The backend enforces it on create. Default permissive
+      // for radio/pager if an older backend does not send the field; adsb
+      // defaults OFF, since a backend that predates it would reject the create.
       const cc = data.canCreate || { radio: true, pager: true, adsb: false };
       const opts = [];
       if (cc.radio) opts.push('<option value="radio">PSN</option>');

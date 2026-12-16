@@ -442,16 +442,16 @@ describe('POST /api/editor-requests/:id/approve', () => {
     const res = await app.request('/api/editor-requests/1/approve', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ roles: ['map:editor', 'feeder:pager'] }),
+      body: JSON.stringify({ roles: ['map:editor', 'feeder:rf'] }),
     });
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
     expect(body['success']).toBe(true);
     expect(body['email']).toBe('a@b.com');
-    expect(body['roles']).toEqual(['map:editor', 'feeder:pager']);
+    expect(body['roles']).toEqual(['map:editor', 'feeder:rf']);
     const updateCall = calls[1];
     expect(updateCall?.sql).toContain("status = 'approved'");
-    expect(updateCall?.params?.[1]).toContain('Roles: map:editor,feeder:pager');
+    expect(updateCall?.params?.[1]).toContain('Roles: map:editor,feeder:rf');
   });
 
   it('assigns roles to the linked account and skips account creation', async () => {
@@ -468,7 +468,7 @@ describe('POST /api/editor-requests/:id/approve', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         // create_account true must NOT create an account for linked requests
-        body: JSON.stringify({ roles: ['map:editor', 'feeder:radio'], create_account: true }),
+        body: JSON.stringify({ roles: ['map:editor', 'feeder:rf'], create_account: true }),
       });
       expect(res.status).toBe(200);
       const body = (await res.json()) as Record<string, unknown>;
@@ -621,7 +621,7 @@ describe('who may read a role answer', () => {
 
 describe('GET /api/check-editor/:userId', () => {
   it('returns role booleans + has_access', async () => {
-    resultQueue = [{ rows: [{ role: 'map:editor' }, { role: 'feeder:pager' }] }];
+    resultQueue = [{ rows: [{ role: 'map:editor' }, { role: 'feeder:rf' }] }];
     const app = makeApp();
     const res = await app.request('/api/check-editor/user-1');
     expect(res.status).toBe(200);
@@ -631,7 +631,7 @@ describe('GET /api/check-editor/:userId', () => {
     expect(body['is_owner']).toBe(false);
     expect(body['is_team_member']).toBe(false);
     expect(body['is_map_editor']).toBe(true);
-    expect(body['roles']).toEqual(['map:editor', 'feeder:pager']);
+    expect(body['roles']).toEqual(['map:editor', 'feeder:rf']);
   });
 
   it('team_member alone does NOT grant has_access', async () => {

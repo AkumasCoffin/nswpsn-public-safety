@@ -12,8 +12,11 @@
  *   - owner              : everything, including assigning privileged roles.
  *   - staff              : user/role management + request review (was
  *                          team_member); cannot assign privileged roles.
- *   - feeder:radio       : radio feeder node (was radio_contributor)
- *   - feeder:pager       : pager feeder node (was pager_contributor)
+ *   - feeder:rf          : RF node of any kind: radio (PSN), pager or ADS-B
+ *                          (migration 155 merged feeder:radio, feeder:pager
+ *                          and feeder:adsb into it)
+ *   - feeder:poller      : poll node (no radio; fetches upstream data when the
+ *                          server asks). Its own role, not covered by feeder:rf
  *   - feeder:agency_data : agency reference-table editing (was data_feeder)
  *   - feeder:monitor     : view-only Data/Nodes pages (was node_monitor)
  *   - feeder:manager     : feeder node/config management + data-change review
@@ -50,6 +53,22 @@ const ROLE_ALIASES: Readonly<Record<string, string>> = {
   media_feeder: 'wire:contributor',
   map_editor: 'map:editor',
 };
+
+/**
+ * Roles FOLDED into others by migration 155 (one RF Node role for every
+ * receiver kind). Unlike ROLE_ALIASES this is many-to-one and one-way: a
+ * stored old name also grants the new one(s), but holding feeder:rf does NOT
+ * make someone a feeder:radio. feeder:adsb also carries feeder:poller, because
+ * poll nodes were gated on it until the split, so no ADS-B holder loses a
+ * poll node they already run. The first target is where an assignment of the
+ * old name lands.
+ */
+const MERGED_ROLES: Readonly<Record<string, readonly string[]>> = {
+  'feeder:radio': ['feeder:rf'],
+  'feeder:pager': ['feeder:rf'],
+  'feeder:adsb': ['feeder:rf', 'feeder:poller'],
+};
+
 const ROLE_ALIASES_REVERSE: Readonly<Record<string, string>> = Object.fromEntries(
   Object.entries(ROLE_ALIASES).map(([oldName, newName]) => [newName, oldName]),
 );
@@ -63,6 +82,11 @@ function expandAliases(roles: readonly string[]): string[] {
     const rev = ROLE_ALIASES_REVERSE[r];
     if (rev) out.add(rev);
   }
+  // Second pass so a legacy name reaches its merged role too
+  // (radio_contributor -> feeder:radio -> feeder:rf).
+  for (const r of [...out]) {
+    for (const m of MERGED_ROLES[r] ?? []) out.add(m);
+  }
   return [...out];
 }
 
@@ -74,8 +98,16 @@ function expandAliases(roles: readonly string[]): string[] {
  */
 export function storedRoleNames(role: string): string[] {
   const canonical = canonicalRole(role);
-  const legacy = ROLE_ALIASES_REVERSE[canonical];
-  return legacy ? [canonical, legacy] : [canonical];
+  const names = new Set([canonical]);
+  // Old names folded into this one (migration 155) still hold it.
+  for (const [old, targets] of Object.entries(MERGED_ROLES)) {
+    if (targets.includes(canonical)) names.add(old);
+  }
+  for (const n of [...names]) {
+    const legacy = ROLE_ALIASES_REVERSE[n];
+    if (legacy) names.add(legacy);
+  }
+  return [...names];
 }
 
 /**
@@ -83,7 +115,8 @@ export function storedRoleNames(role: string): string[] {
  * newly granted roles are always stored under the new name.
  */
 export function canonicalRole(role: string): string {
-  return ROLE_ALIASES[role] ?? role;
+  const renamed = ROLE_ALIASES[role] ?? role;
+  return MERGED_ROLES[renamed]?.[0] ?? renamed;
 }
 
 /**
@@ -96,9 +129,8 @@ export const KNOWN_ROLES: ReadonlySet<string> = new Set([
   'authed',
   'owner',
   'staff',
-  'feeder:radio',
-  'feeder:pager',
-  'feeder:adsb',
+  'feeder:rf',
+  'feeder:poller',
   'feeder:agency_data',
   'feeder:monitor',
   'feeder:manager',
@@ -158,7 +190,7 @@ export function invalidateUserRolesCache(userId: string): void {
  * the already-fetched list, so it costs no extra query.
  */
 export function canonicalRoles(roles: readonly string[]): string[] {
-  return roles.filter((r) => !ROLE_ALIASES[r]);
+  return roles.filter((r) => !ROLE_ALIASES[r] && !MERGED_ROLES[r]);
 }
 
 /**
@@ -318,11 +350,13 @@ export async function canFeedMedia(userId: string): Promise<boolean> {
  * Contributor roles that get a personal referral link (profile modal card +
  * GET /api/referral-code). A referral only ATTRIBUTES a signup to its
  * voucher — the review flow is unchanged — so this is the vouching set:
- * radio/pager/adsb feeders, Wire contributors, map editors, and the owner.
+ * RF node operators, Wire contributors, map editors, and the owner. Pollers
+ * are left out: running one needs no hardware or review of radio skill, so
+ * it is not the vetted standing a vouch is meant to carry.
  */
 export async function canRefer(userId: string): Promise<boolean> {
   return hasRole(userId, [
-    'owner', 'feeder:radio', 'feeder:pager', 'feeder:adsb',
+    'owner', 'feeder:rf',
     'wire:contributor', 'map:editor',
   ]);
 }

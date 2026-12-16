@@ -35,6 +35,8 @@ const {
   canonicalRole,
   canonicalRoles,
   isKnownRole,
+  storedRoleNames,
+  canRefer,
   _resetRolesCacheForTests,
 } = await import('../../../src/services/auth/roles.js');
 
@@ -71,6 +73,57 @@ describe('getUserRoles', () => {
     expect(canonicalRole('team_member')).toBe('staff');
     expect(canonicalRole('wire:manager')).toBe('wire:manager');
     expect(canonicalRole('owner')).toBe('owner');
+  });
+
+  describe('RF Node merge (migration 155)', () => {
+    it('old receiver roles still grant feeder:rf before the migration runs', async () => {
+      resultQueue = [{ rows: [{ role: 'feeder:pager' }] }];
+      expect(await hasRole('p', ['feeder:rf'])).toBe(true);
+      expect(await hasRole('p', ['feeder:poller'])).toBe(false);
+    });
+
+    it('feeder:adsb also carries feeder:poller, so ADS-B holders keep poll nodes', async () => {
+      resultQueue = [{ rows: [{ role: 'feeder:adsb' }] }];
+      const roles = await getUserRoles('a');
+      expect(roles).toContain('feeder:rf');
+      expect(roles).toContain('feeder:poller');
+    });
+
+    it('a pre-059 name reaches feeder:rf through both steps', async () => {
+      resultQueue = [{ rows: [{ role: 'radio_contributor' }] }];
+      expect(await hasRole('r', ['feeder:rf'])).toBe(true);
+    });
+
+    it('feeder:rf does not imply feeder:poller or the old names', async () => {
+      resultQueue = [{ rows: [{ role: 'feeder:rf' }] }];
+      const roles = await getUserRoles('rf');
+      expect(roles).toEqual(['feeder:rf']);
+    });
+
+    it('old names canonicalise to feeder:rf and are dropped from display', () => {
+      expect(canonicalRole('feeder:radio')).toBe('feeder:rf');
+      expect(canonicalRole('feeder:adsb')).toBe('feeder:rf');
+      expect(canonicalRole('pager_contributor')).toBe('feeder:rf');
+      expect(canonicalRoles(['feeder:adsb', 'feeder:rf', 'feeder:poller'])).toEqual(['feeder:rf', 'feeder:poller']);
+      expect(isKnownRole('feeder:rf')).toBe(true);
+      expect(isKnownRole('feeder:poller')).toBe(true);
+      expect(isKnownRole('feeder:radio')).toBe(true); // assignable, lands on feeder:rf
+    });
+
+    it('storedRoleNames() finds every row that holds the role', () => {
+      expect(storedRoleNames('feeder:rf').sort()).toEqual(
+        ['feeder:adsb', 'feeder:pager', 'feeder:radio', 'feeder:rf', 'pager_contributor', 'radio_contributor'],
+      );
+      expect(storedRoleNames('feeder:poller').sort()).toEqual(['feeder:adsb', 'feeder:poller']);
+      expect(storedRoleNames('map:editor')).toEqual(['map:editor', 'map_editor']);
+    });
+
+    it('RF operators can refer; pollers alone cannot', async () => {
+      resultQueue = [{ rows: [{ role: 'feeder:rf' }] }];
+      expect(await canRefer('rf')).toBe(true);
+      resultQueue = [{ rows: [{ role: 'feeder:poller' }] }];
+      expect(await canRefer('poller')).toBe(false);
+    });
   });
 
   it('isKnownRole() accepts current + legacy names, rejects junk', () => {
@@ -219,8 +272,8 @@ describe('isPrivilegedRole', () => {
   });
   it('does NOT flag feature or manager roles as privileged', () => {
     expect(isPrivilegedRole('map:editor')).toBe(false);
-    expect(isPrivilegedRole('feeder:pager')).toBe(false);
-    expect(isPrivilegedRole('feeder:radio')).toBe(false);
+    expect(isPrivilegedRole('feeder:rf')).toBe(false);
+    expect(isPrivilegedRole('feeder:poller')).toBe(false);
     // Managers run their own area but can't grant roles, so they're not
     // privileged — any staff may assign them.
     expect(isPrivilegedRole('wire:manager')).toBe(false);

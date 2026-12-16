@@ -363,8 +363,9 @@ Each source implements the registration pattern in
 
 ## 8. Flow: node enrol + auto-update
 
-1. **A node row exists for a contributor** (`radio_contributor` role), and
-   they open `/feeder`.
+1. **A node row exists for a contributor** (`feeder:rf` for a radio, pager
+   or ADS-B node, `feeder:poller` for a poll node; see `roleForKind` in
+   `services/nodes/registry.ts`), and they open `/feeder`.
 2. **They download an installer** for that node:
    `POST /api/feeder/download/{linux,windows}` (`api/feeder.ts`,
    `serveInstaller`, Supabase JWT, ownership-checked). The backend mints a
