@@ -62,7 +62,13 @@ const FIRMS_SOURCES: readonly FirmsSource[] = [
   { id: 'VIIRS_NOAA21_NRT', label: 'VIIRS NOAA-21',   satellite: 'NOAA-21' },
 ] as const;
 
-const DAY_RANGE = 1; // last 24 hours
+// FIRMS' DAY_RANGE counts UTC calendar days from today, not hours: 1 is
+// "today (UTC) so far", which emptied the feed at 00:00 UTC (11 AM AEDT) and
+// made each afternoon's passes most of it. 2 is today and yesterday; the
+// rows are then cut to a rolling 24 hours by acquisition time
+// (withinWindow), which is what the API documents.
+const DAY_RANGE = 2;
+const WINDOW_MS = 24 * 3600_000;
 const FIRMS_API_BASE = 'https://firms.modaps.eosdis.nasa.gov/api/area/csv';
 
 // Approx degrees per km — used to convert FIRMS scan/track (km) into
@@ -339,6 +345,21 @@ async function fetchOneFirmsSource(
   return { ok: true, features };
 }
 
+/**
+ * Keep the detections acquired in the last 24 hours. A row with no
+ * acquisition time is kept: it cannot be placed, and dropping it would
+ * hide a hotspot rather than an old one.
+ */
+export function withinWindow(features: FirmsFeature[], nowMs: number): FirmsFeature[] {
+  const cutoff = nowMs - WINDOW_MS;
+  return features.filter((f) => {
+    const iso = f.properties.acq_datetime;
+    if (!iso) return true;
+    const t = Date.parse(iso);
+    return !Number.isFinite(t) || t >= cutoff;
+  });
+}
+
 export async function fetchFirmsHotspots(): Promise<FirmsSnapshot> {
   const key = config.MAP_KEY;
   if (!key) {
@@ -365,14 +386,15 @@ export async function fetchFirmsHotspots(): Promise<FirmsSnapshot> {
     const r = results[i];
     if (!src || !r) continue;
     if (r.ok) {
-      _lastGoodBySource.set(src.id, { features: r.features, at: now });
-      features.push(...r.features);
+      const kept = withinWindow(r.features, now);
+      _lastGoodBySource.set(src.id, { features: kept, at: now });
+      features.push(...kept);
       sourceStatus.push({
         source: src.id,
         satellite: src.satellite,
         label: src.label,
         ok: true,
-        count: r.features.length,
+        count: kept.length,
       });
     } else {
       // Serve the source's last-good detections through a transient
@@ -381,14 +403,16 @@ export async function fetchFirmsHotspots(): Promise<FirmsSnapshot> {
       // satellite made its hotspots blink off the map.
       const mem = _lastGoodBySource.get(src.id);
       if (mem && now - mem.at < SOURCE_LAST_GOOD_MS) {
-        features.push(...mem.features);
+        // Re-cut: the window has moved on since that fetch.
+        const kept = withinWindow(mem.features, now);
+        features.push(...kept);
         sourceStatus.push({
           source: src.id,
           satellite: src.satellite,
           label: src.label,
           ok: false,
           stale: true,
-          count: mem.features.length,
+          count: kept.length,
           error: r.error,
         });
       } else {

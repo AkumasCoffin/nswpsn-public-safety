@@ -222,6 +222,12 @@ Four robustness details worth knowing before you touch the poll and dispatch pat
   seen with a `re-baselining <type>: N of M items new at once` warning and
   nothing is posted; without it, every channel subscribed to the type with no
   region would get the whole feed. Real bursts stay well under half a feed.
+  **`firms` is exempt** (`REBASELINE_EXEMPT`): a hotspot's id is its own grid
+  cell, satellite and acquisition time, so nothing upstream can re-key it, and
+  one satellite pass can genuinely be most of the feed. Until Dec 2026 the
+  backend's feed restarted each UTC day, so every afternoon's passes were, and
+  the guard silently dropped thousands of hotspots each evening. The
+  per-channel digest is what keeps a pass to one message.
 - An over-budget container is dropped rather than raised. By the time dispatch
   runs, the poller has already marked every alert in the batch as seen — so one
   bad container must degrade to "that container missing", never to an exception

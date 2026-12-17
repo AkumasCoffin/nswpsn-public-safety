@@ -475,6 +475,14 @@ class AlertPoller:
     # The same test for each state of a feed merging several states' records,
     # with a lower floor: one state may have only a few hundred.
     REBASELINE_STATE_MIN_NEW = 50
+    # Types the guard never applies to. A FIRMS id is the hotspot's own grid
+    # cell, satellite and acquisition time, so no upstream change can re-key
+    # it, and a big satellite pass is real news that can be most of the feed
+    # (the feed used to start afresh each UTC day, so every afternoon's passes
+    # were). The guard dropped them all, thousands of hotspots every evening
+    # from at least 10 Dec 2026; the per-channel digest in bot.py is what
+    # keeps a pass to one message.
+    REBASELINE_EXEMPT = frozenset({'firms'})
 
     @staticmethod
     def _record_state(item: Any) -> str:
@@ -552,7 +560,9 @@ class AlertPoller:
         # bot was not restarted to bootstrap it. Re-baseline quietly instead
         # of posting the whole feed to every channel subscribed without a
         # region. Real bursts stay well under half a feed.
-        if len(unseen) > self.REBASELINE_MIN_NEW and len(unseen) > len(candidates) * self.REBASELINE_SHARE:
+        exempt = alert_type in self.REBASELINE_EXEMPT
+        if (not exempt and len(unseen) > self.REBASELINE_MIN_NEW
+                and len(unseen) > len(candidates) * self.REBASELINE_SHARE):
             logger.warning(
                 f"re-baselining {alert_type}: {len(unseen)} of {len(candidates)} items new at once"
             )
@@ -564,7 +574,7 @@ class AlertPoller:
         # half new as a whole. The same test for each state absorbs that state
         # alone, and the others' news still goes out.
         state_of = {aid: self._record_state(item_by_id[aid]) for _, aid in candidates}
-        if len(set(state_of.values()) - {''}) > 1:
+        if not exempt and len(set(state_of.values()) - {''}) > 1:
             total = Counter(state_of.values())
             new = Counter(state_of[aid] for _, aid in unseen)
             quiet = {

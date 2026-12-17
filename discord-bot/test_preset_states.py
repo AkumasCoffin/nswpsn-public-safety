@@ -88,7 +88,7 @@ class FakeDB:
         return [a for a in alerts if a not in self.seen]
 
 
-async def cycle_with(total, new):
+async def cycle_with(total, new, alert_type='traffic_roadwork'):
     """Bootstrap a feed of `total` items, then swap `new` of them for unseen ids."""
     db = FakeDB()
     p = alert_poller.AlertPoller('http://x', 'k', db)
@@ -97,10 +97,10 @@ async def cycle_with(total, new):
     p._get_alert_timestamp = lambda t, item: alert_poller.datetime.now(alert_poller.timezone.utc)
     loop = asyncio.get_running_loop()
     ids = [f'old-{i}' for i in range(total)]
-    await p._new_alerts_for(loop, 'traffic_roadwork', {'ids': ids})
+    await p._new_alerts_for(loop, alert_type, {'ids': ids})
     ids = [f'new-{i}' for i in range(new)] + ids[new:]
-    out = await p._new_alerts_for(loop, 'traffic_roadwork', {'ids': ids})
-    again = await p._new_alerts_for(loop, 'traffic_roadwork', {'ids': ids})
+    out = await p._new_alerts_for(loop, alert_type, {'ids': ids})
+    again = await p._new_alerts_for(loop, alert_type, {'ids': ids})
     return out, again, db
 
 
@@ -113,6 +113,9 @@ out, _, _ = asyncio.run(cycle_with(300, 200))
 check(len(out) == 200, 'exactly 200 new is under the bar: alerted')
 out, _, _ = asyncio.run(cycle_with(220, 210))
 check(out == [], '210 of 220 new: re-baselined')
+# FIRMS: an afternoon satellite pass is most of a feed that starts each UTC day.
+out, again, _ = asyncio.run(cycle_with(300, 280, 'firms'))
+check(len(out) == 280 and again == [], 'firms is exempt: 280 of 300 new hotspots all alerted, once')
 
 
 async def states_cycle(old, swap):

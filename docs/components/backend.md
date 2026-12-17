@@ -188,6 +188,12 @@ authoritative live count.
 | `weather_current` | misc | 30m |
 | `data_breaches` | misc | 30m |
 
+**FIRMS is a rolling 24 hours.** FIRMS' `DAY_RANGE` counts UTC calendar days,
+so `src/sources/firms.ts` asks for 2 (today and yesterday) and keeps only rows
+acquired in the last 24 hours (`withinWindow`), including the last-good rows it
+serves through a satellite's outage. With `DAY_RANGE=1` the feed emptied at
+00:00 UTC (11 AM AEDT).
+
 **Ausgrid can be switched off.** It polls by default, from Ausgrid's
 `/api/outages-map/outages/` endpoints: today's list every poll, and the
 30-day list of planned work at most every half hour, kept in memory between
