@@ -885,8 +885,17 @@ async function pushOffer(topic: string, j: JobRow, token: string, lead: string):
 }
 
 /** Drivers still on a job or still deciding: notes and location changes go to them. */
+// Once someone has accepted, notes and updates go only to whoever accepted
+// (nox, Dec 18); before that, to everyone still holding the offer.
 const jobDrivers = (c: PoolClient | Awaited<ReturnType<typeof db>>, j: Pick<JobRow, 'id' | 'fleet_id'>) =>
-  topicsFor(c, `m.fleet_id = $1 AND m.user_id IN (SELECT user_id FROM fleet_job_offers WHERE job_id = $2 AND status IN ('sent', 'accepted'))`, [j.fleet_id, j.id]);
+  topicsFor(
+    c,
+    `m.fleet_id = $1 AND m.user_id IN (
+       SELECT user_id FROM fleet_job_offers o WHERE o.job_id = $2 AND (
+         o.status = 'accepted' OR (o.status = 'sent' AND NOT EXISTS (
+           SELECT 1 FROM fleet_job_offers a WHERE a.job_id = $2 AND a.status = 'accepted'))))`,
+    [j.fleet_id, j.id],
+  );
 
 async function pushToDrivers(topics: Topic[], j: JobRow, title: string, body: string): Promise<void> {
   const maps = mapsUrl(j);

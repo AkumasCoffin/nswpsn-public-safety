@@ -245,7 +245,6 @@
         presets: new Set(m.presets || []),
         talkgroups: new Set(m.talkgroups || []),
         keywords: (m.keywords || []).map((k) => ({ keyword: k.keyword, exact: !!k.exact, also: k.also || [] })),
-        updates: m.updates !== false,
       };
     }
     function setStatus() {
@@ -321,8 +320,7 @@
         <div class="al-onoff" role="group" aria-label="Alerts on or paused"><button data-enabled="1" class="${draft.enabled ? 'on' : ''}">On</button><button data-enabled="0" class="${draft.enabled ? '' : 'on'}">Paused</button></div>
         <label class="al-mode"><input type="radio" name="alMode" value="any" ${draft.mode === 'any' ? 'checked' : ''}><span>Any mention<small>Push as soon as one reception matches.</small></span></label>
         <label class="al-mode"><input type="radio" name="alMode" value="spike" ${draft.mode === 'spike' ? 'checked' : ''}><span>Spike + keyword<small>Only when the talkgroup is also busier than usual: ${l.spike_min}+ receptions in ${l.spike_window_min} minutes and ${l.spike_ratio}× its normal rate, which usually means a bigger job.</small></span></label>
-        ${me.ai ? `<label class="al-mode"><input type="checkbox" id="alUpdates" ${draft.updates ? 'checked' : ''}><span>Incident updates<small>A quiet follow-up when later receptions show something new about an incident you were alerted to (up to 3). Off: the first alert only.</small></span></label>
-        <p class="al-note" style="margin-bottom:0">Each match is checked by AI against the receptions around it, and only real incidents are sent: one alert per incident, however often it's mentioned. At most ${l.max_per_min} pushes a minute.</p>`
+        ${me.ai ? `<p class="al-note" style="margin-bottom:0">Each match is checked by AI against the receptions around it, and only real incidents are sent: one alert per incident, however often it's mentioned. At most ${l.max_per_min} pushes a minute.</p>`
         : `<p class="al-note" style="margin-bottom:0">Matches on one talkgroup are grouped into one push. After a keyword alerts on a talkgroup, that keyword stays quiet on that talkgroup for ${l.cooldown_min} min, so an ongoing job doesn't keep alerting; other keywords can still alert. At most ${l.max_per_min} pushes a minute.</p>`}`, false);
     }
 
@@ -640,7 +638,6 @@
 
     function wire() {
       wireRecent();
-      document.getElementById('alUpdates')?.addEventListener('change', (e) => { draft.updates = e.currentTarget.checked; markDirty(); });
       document.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', () => {
         navigator.clipboard?.writeText(b.dataset.copy).then(() => {
           b.innerHTML = '<i class="fa-solid fa-check" style="color:#22c55e"></i>';
@@ -709,7 +706,6 @@
           presets: [...draft.presets],
           talkgroups: [...draft.talkgroups],
           keywords: draft.keywords.map((k) => ({ keyword: k.keyword, exact: k.exact })),
-          updates: draft.updates,
         });
         draft = fromMe(me);
         dirty = false;

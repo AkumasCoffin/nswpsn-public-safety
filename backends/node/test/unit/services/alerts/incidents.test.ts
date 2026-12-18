@@ -9,6 +9,7 @@ import type { AiResult } from '../../../../src/services/alerts/aiCheck.js';
 const runAiCheck = vi.fn();
 const publish = vi.fn(async (..._a: unknown[]) => true);
 const createJob = vi.fn(async (_n: unknown) => 55);
+const addJobNote = vi.fn(async (..._a: unknown[]) => undefined);
 const insertDelivery = vi.fn(async (_d: unknown) => 900);
 let nextIncident = 1;
 
@@ -43,7 +44,7 @@ vi.mock('../../../../src/services/alerts/aiStore.js', () => ({
 }));
 vi.mock('../../../../src/services/alerts/fleets.js', () => ({
   createJob,
-  addJobNote: vi.fn(async () => undefined),
+  addJobNote,
   hashToken: (t: string) => `h-${t}`,
   newToken: () => 'tok',
 }));
@@ -86,6 +87,7 @@ beforeEach(() => {
   runAiCheck.mockReset();
   publish.mockClear();
   createJob.mockClear();
+  addJobNote.mockClear();
   insertDelivery.mockClear();
   const ctx = [];
   for (let i = 20; i < 80; i++) if (i !== 50) ctx.push(rx(i, `context ${i}`));
@@ -197,27 +199,36 @@ describe('AI-checked alerts', () => {
     expect(publish).toHaveBeenCalledTimes(2);
   });
 
-  it('asks the model for updates only while someone who got the alert wants them', async () => {
+  it('never asks the model for updates on personal alerts', async () => {
     runAiCheck.mockResolvedValue(ok(result('confirmed', { update_worthy: true })));
-    inc.ingestMatches([match({ updates: false })], Date.now());
+    inc.ingestMatches([match()], Date.now());
     await run();
     expect(runAiCheck).toHaveBeenCalledTimes(1);
+    inc.rememberReceptions([rx(82, 'driver freed')], T0 + 130);
+    await run(Date.now() + 4 * 60_000);
+    expect(runAiCheck).toHaveBeenCalledTimes(1);
+    expect(publish).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for fleet job updates only while the fleet wants them', async () => {
+    const fleet = { fleetId: 3, presetId: 7, name: 'North' };
+    runAiCheck.mockResolvedValue(ok(result('confirmed', { update_worthy: true })));
+    inc.ingestMatches([match({ userId: 'fleet:7', topic: '', fleet, updates: false })], Date.now());
+    await run();
     inc.rememberReceptions([rx(82, 'driver freed')], T0 + 130);
     await run(Date.now() + 4 * 60_000);
     expect(runAiCheck).toHaveBeenCalledTimes(1);
 
     inc._resetIncidentsForTests();
     runAiCheck.mockClear();
-    publish.mockClear();
     inc.rememberReceptions([HIT, ...Array.from({ length: 10 }, (_, i) => rx(40 + i, `context ${i}`))], T0 + 100);
-    inc.ingestMatches([match()], Date.now());
+    inc.ingestMatches([match({ userId: 'fleet:7', topic: '', fleet })], Date.now());
     await run();
     inc.rememberReceptions([rx(83, 'driver freed')], T0 + 130);
     runAiCheck.mockResolvedValue(ok(result('confirmed', { update_worthy: true, overview: 'Driver freed, one to hospital.' })));
     await run(Date.now() + 4 * 60_000);
     expect(runAiCheck).toHaveBeenCalledTimes(2);
-    expect(publish).toHaveBeenCalledTimes(2);
-    expect((publish.mock.calls[1]![1] as { title: string }).title).toMatch(/^Update: /);
+    expect(addJobNote).toHaveBeenCalledWith(55, 3, null, 'Update: Driver freed, one to hospital.');
   });
 
   it('sends each person one alert per incident', async () => {

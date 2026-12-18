@@ -22,7 +22,7 @@
  * ordinary chatter on a busy talkgroup doesn't keep it open.
  *
  * Sending: a person (or a fleet preset) gets one alert per incident, when one
- * of THEIR keywords is confirmed, then at most MAX_UPDATES quiet updates.
+ * of THEIR keywords is confirmed, then (fleet jobs only) at most MAX_UPDATES job updates.
  * Reported / possible stay pending and are re-checked as receptions arrive,
  * and are sent the moment one confirms. Nothing is ever sent unchecked: if the
  * model can't be reached, matches wait (and are dropped when the incident
@@ -305,9 +305,9 @@ export function ingestMatches(matches: Match[], nowMs: number): void {
       jobId: null,
       reportHash: null,
       updates: 0,
-      wantsUpdates: m.updates !== false,
+      wantsUpdates: wantsUpdatesFor(m),
     };
-    rec.wantsUpdates = m.updates !== false;
+    rec.wantsUpdates = wantsUpdatesFor(m);
     for (const l of m.labels) {
       rec.labels.add(l);
       if (!inc.labels.has(l)) {
@@ -371,6 +371,15 @@ export async function tickIncidents(nowMs: number, opts: TickOptions): Promise<v
 }
 
 /** Someone who got this incident still wants follow-ups (switch on, not reported, under the cap). */
+/**
+ * Only fleet jobs get follow-up checks (nox, Dec 18): personal alerts are the
+ * first alert only, which saves the model a check per incident. A fleet can
+ * still turn them off.
+ */
+function wantsUpdatesFor(m: Match): boolean {
+  return !!m.fleet && m.updates !== false;
+}
+
 function wantsUpdate(inc: Incident): boolean {
   for (const r of inc.recipients.values()) {
     if (r.state !== 'sent' || !r.wantsUpdates || r.updates >= MAX_UPDATES) continue;

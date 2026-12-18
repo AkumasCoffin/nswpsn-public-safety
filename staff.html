@@ -17529,7 +17529,6 @@
           <div class="fm-grid">
             <div><label for="alSubOn">Alerts</label><select class="nd-input" id="alSubOn"><option value="1" ${d.enabled ? 'selected' : ''}>On</option><option value="0" ${d.enabled ? '' : 'selected'}>Paused</option></select></div>
             <div><label for="alSubMode">When</label><select class="nd-input" id="alSubMode"><option value="any" ${d.mode === 'any' ? 'selected' : ''}>Any mention</option><option value="spike" ${d.mode === 'spike' ? 'selected' : ''}>Spike + keyword</option></select></div>
-            <div><label for="alSubUpd">Incident updates</label><select class="nd-input" id="alSubUpd"><option value="1" ${d.updates !== false ? 'selected' : ''}>On</option><option value="0" ${d.updates === false ? 'selected' : ''}>Off: first alert only</option></select></div>
           </div>
           <div class="al-sub">Presets</div>
           <div class="al-checks">${presets.map((p) => `<label><input type="checkbox" data-subpreset="${escapeHtml(p.key)}" ${(d.presets || []).includes(p.key) ? 'checked' : ''}> ${escapeHtml(p.label)}</label>`).join('') || '<span class="al-muted">No presets.</span>'}</div>
@@ -17551,7 +17550,6 @@
       const body = {
         enabled: document.getElementById('alSubOn').value === '1',
         mode: document.getElementById('alSubMode').value,
-        updates: document.getElementById('alSubUpd').value === '1',
         presets: [...document.querySelectorAll('[data-subpreset]')].filter((b) => b.checked).map((b) => b.dataset.subpreset),
         talkgroups,
         keywords,

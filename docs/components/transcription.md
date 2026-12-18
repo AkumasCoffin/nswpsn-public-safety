@@ -388,17 +388,18 @@ migration 156.
 - **Sending.** Push title is type and place; the body has incident type,
   detected possible address, overview, one key reception with the keyword in
   bold and a count of the rest, with View incident, Report false detection
-  and Map buttons. Up to three quiet updates (low priority) when the model says
-  something new happened. Fleet presets get a job with the type and overview
+  and Map buttons. Fleet presets get a job with the type and overview
   instead (`fleet_jobs.ai_type`, `ai_overview`), and updates as job notes.
 - **Model down.** Nothing is sent unchecked. A waiting match stays queued and
   is checked once the model answers again; if the incident closes first, it is
   dropped. (The earlier "send marked Unverified after 2 min" fallback was
   removed Dec 18: only verified alerts go out.)
-- **Incident updates switch.** Personal (`/alerts`, When to alert) and per
-  fleet (owner's Fleet settings), both on by default (migration 157). Off: the
-  first alert only. The model isn't asked for an update unless someone who got
-  the incident still wants them.
+- **Updates are for fleet jobs only.** Personal alerts get the first alert and
+  nothing more, so the model is never asked for an update for them. Fleets have
+  an Incident updates switch (owner's Fleet settings, on by default, migration
+  157; `alert_subscribers.updates` is unused). Once a driver has accepted, job
+  updates and notes go only to whoever accepted; before that, to everyone
+  still holding the offer.
 - **Pages.** `/alerts` lists the person's alerts (30 days) and
   `/alerts?alert=<id>` shows one: type, detected possible address, overview,
   key receptions with radio ID and talkgroup, context folded, each linking to
