@@ -16,6 +16,8 @@ export interface SubscriberRow {
   mode: 'any' | 'spike';
   presets: string[];
   talkgroups: number[];
+  /** Quiet follow-ups on AI-checked incidents (migration 157). */
+  updates: boolean;
   created_at: string;
   last_sent_at: string | null;
 }
@@ -56,6 +58,8 @@ export interface FleetPresetMatchRow {
   presets: string[];
   keywords: KeywordRow[];
   talkgroups: number[];
+  /** The fleet's "Incident updates" switch (migration 157); optional for test fixtures. */
+  updates?: boolean;
   /**
    * Someone would get a job from it right now: a driver on this preset is
    * Available, or (coordinator mode) a coordinator is on duty. While false the
@@ -92,7 +96,7 @@ export async function loadAlertConfig(force = false): Promise<AlertConfig> {
   const p = await pool();
   const [subs, kws, vocab, presets, settings, fleetPresets] = await Promise.all([
     p.query<SubscriberRow>(
-      `SELECT user_id, ntfy_user, topic, enabled, mode, presets, talkgroups,
+      `SELECT user_id, ntfy_user, topic, enabled, mode, presets, talkgroups, updates,
               created_at, last_sent_at
          FROM alert_subscribers`,
     ),
@@ -105,7 +109,7 @@ export async function loadAlertConfig(force = false): Promise<AlertConfig> {
     ),
     p.query<{ value: MatcherSettingsRow }>("SELECT value FROM alert_settings WHERE key = 'matcher'"),
     p.query<FleetPresetMatchRow>(
-      `SELECT fp.id, fp.fleet_id, fp.name, fp.mode, fp.presets, fp.keywords, fp.talkgroups,
+      `SELECT fp.id, fp.fleet_id, fp.name, fp.mode, fp.presets, fp.keywords, fp.talkgroups, f.updates,
               (EXISTS (SELECT 1 FROM fleet_members m
                          JOIN fleet_preset_drivers d ON d.user_id = m.user_id AND d.preset_id = fp.id
                         WHERE m.fleet_id = fp.fleet_id AND m.status = 'active' AND m.is_driver
@@ -141,7 +145,7 @@ export async function getSubscriber(
 ): Promise<(SubscriberRow & { keywords: KeywordRow[] }) | null> {
   const p = await pool();
   const s = await p.query<SubscriberRow>(
-    `SELECT user_id, ntfy_user, topic, enabled, mode, presets, talkgroups,
+    `SELECT user_id, ntfy_user, topic, enabled, mode, presets, talkgroups, updates,
             created_at, last_sent_at
        FROM alert_subscribers WHERE user_id = $1`,
     [userId],
@@ -176,6 +180,8 @@ export interface SubscriberUpdate {
   presets: string[];
   talkgroups: number[];
   keywords: KeywordRow[];
+  /** Left as it is when not given. */
+  updates?: boolean;
 }
 
 async function inTx<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
@@ -197,9 +203,10 @@ export async function updateSubscriber(userId: string, u: SubscriberUpdate): Pro
   await inTx(async (c) => {
     await c.query(
       `UPDATE alert_subscribers
-          SET enabled = $2, mode = $3, presets = $4, talkgroups = $5, updated_at = now()
+          SET enabled = $2, mode = $3, presets = $4, talkgroups = $5,
+              updates = COALESCE($6, updates), updated_at = now()
         WHERE user_id = $1`,
-      [userId, u.enabled, u.mode, u.presets, u.talkgroups],
+      [userId, u.enabled, u.mode, u.presets, u.talkgroups, u.updates ?? null],
     );
     await c.query('DELETE FROM alert_keywords WHERE user_id = $1', [userId]);
     for (const k of u.keywords) {
@@ -262,8 +269,12 @@ export interface AdminSubscriberRow {
   presets: string[];
   talkgroups: number;
   keywords: number;
+  updates: boolean;
   created_at: string;
   last_sent_at: string | null;
+  /** AI-checked alerts sent in the last 7 days, and how many they reported as false. */
+  alerts_7d: number;
+  reported_7d: number;
 }
 
 export async function listSubscribersForStaff(): Promise<AdminSubscriberRow[]> {
@@ -272,7 +283,9 @@ export async function listSubscribersForStaff(): Promise<AdminSubscriberRow[]> {
     `SELECT s.user_id, up.display_name, s.enabled, s.mode, s.presets,
             cardinality(s.talkgroups)::int AS talkgroups,
             (SELECT COUNT(*)::int FROM alert_keywords k WHERE k.user_id = s.user_id) AS keywords,
-            s.created_at, s.last_sent_at
+            s.updates, s.created_at, s.last_sent_at,
+            (SELECT COUNT(*)::int FROM alert_deliveries d WHERE d.user_id = s.user_id AND d.sent_at > now() - interval '7 days') AS alerts_7d,
+            (SELECT COUNT(*)::int FROM alert_deliveries d WHERE d.user_id = s.user_id AND d.sent_at > now() - interval '7 days' AND d.reported_at IS NOT NULL) AS reported_7d
        FROM alert_subscribers s
        LEFT JOIN user_profiles up ON up.user_id = s.user_id
       ORDER BY s.created_at`,

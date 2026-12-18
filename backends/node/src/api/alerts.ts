@@ -26,6 +26,8 @@
  *   PUT    /api/alerts/admin/presets               — replace the presets
  *   PUT    /api/alerts/admin/settings              — negators, window, cancel phrases, spike, cooldown
  *   POST   /api/alerts/admin/preview               — sentence → what matches
+ *   GET    /api/alerts/admin/subscribers/:userId   — someone's settings and recent alerts
+ *   PUT    /api/alerts/admin/subscribers/:userId   — change someone's settings
  *   DELETE /api/alerts/admin/subscribers/:userId   — revoke someone's alerts
  *   GET    /api/alerts/admin/ai                    — AI checker status, recent decisions, keyword stats
  */
@@ -73,7 +75,7 @@ import {
 } from '../services/alerts/store.js';
 import * as aiStore from '../services/alerts/aiStore.js';
 import { aiStatus, noteReported, typeLabel } from '../services/alerts/incidents.js';
-import { locationText, type AiLocation } from '../services/alerts/aiCheck.js';
+import { isAiConfigured, locationText, type AiLocation } from '../services/alerts/aiCheck.js';
 import { hashToken } from '../services/alerts/fleets.js';
 
 export const alertsRouter = new Hono();
@@ -172,6 +174,8 @@ const updateSchema = z.object({
   keywords: z
     .array(z.object({ keyword: z.string().min(1).max(60), exact: z.boolean().default(false) }))
     .max(200),
+  /** "Incident updates": quiet follow-ups after an AI-checked alert. Optional; unchanged when left out. */
+  updates: z.boolean().optional(),
 });
 
 interface TalkgroupOption {
@@ -220,6 +224,8 @@ async function subscriberView(userId: string): Promise<Record<string, unknown>> 
     mode: s.mode,
     presets: s.presets,
     talkgroups: s.talkgroups,
+    updates: s.updates,
+    ai: isAiConfigured(),
     keywords: s.keywords.map((k) => ({
       keyword: k.keyword,
       exact: k.exact,
@@ -322,6 +328,27 @@ alertsRouter.post('/api/alerts/me/password', userGate, async (c) => {
   }
 });
 
+/** Validate and store someone's settings; shared by the user's own page and staff. */
+async function saveSettings(userId: string, body: z.infer<typeof updateSchema>): Promise<{ error: string } | null> {
+  const kw = cleanKeywords(body.keywords, config.ALERTS_MAX_KEYWORDS);
+  if ('error' in kw) return { error: kw.error };
+  const cfg = await loadAlertConfig();
+  const presetKeys = new Set(cfg.presets.filter((p) => p.enabled).map((p) => p.key));
+  const presets = [...new Set(body.presets)].filter((k) => presetKeys.has(k));
+  const known = new Set((await talkgroupOptions()).map((t) => t.id));
+  // An empty catalog means "can't tell"; keep what was sent rather than wipe it.
+  const talkgroups = [...new Set(body.talkgroups)].filter((t) => known.size === 0 || known.has(t));
+  await updateSubscriber(userId, {
+    enabled: body.enabled,
+    mode: body.mode,
+    presets,
+    talkgroups,
+    keywords: kw.keywords,
+    updates: body.updates,
+  });
+  return null;
+}
+
 alertsRouter.put('/api/alerts/me', userGate, async (c) => {
   const userId = c.get('userId') as string;
   if (!(await canUseAlerts(userId))) return c.json({ error: 'personal alerts need the alerts role' }, 403);
@@ -330,22 +357,8 @@ alertsRouter.put('/api/alerts/me', userGate, async (c) => {
   try {
     const s = await getSubscriber(userId);
     if (!s) return c.json({ error: 'not set up' }, 404);
-    const body = parsed.data;
-    const kw = cleanKeywords(body.keywords, config.ALERTS_MAX_KEYWORDS);
-    if ('error' in kw) return c.json({ error: kw.error }, 400);
-    const cfg = await loadAlertConfig();
-    const presetKeys = new Set(cfg.presets.filter((p) => p.enabled).map((p) => p.key));
-    const presets = [...new Set(body.presets)].filter((k) => presetKeys.has(k));
-    const known = new Set((await talkgroupOptions()).map((t) => t.id));
-    // An empty catalog means "can't tell"; keep what was sent rather than wipe it.
-    const talkgroups = [...new Set(body.talkgroups)].filter((t) => known.size === 0 || known.has(t));
-    await updateSubscriber(userId, {
-      enabled: body.enabled,
-      mode: body.mode,
-      presets,
-      talkgroups,
-      keywords: kw.keywords,
-    });
+    const bad = await saveSettings(userId, parsed.data);
+    if (bad) return c.json(bad, 400);
     return c.json(await subscriberView(userId));
   } catch (err) {
     log.error({ err: (err as Error).message, userId }, 'alerts: save failed');
@@ -540,6 +553,43 @@ alertsRouter.post('/api/alerts/admin/preview', staffGate, async (c) => {
   } catch (err) {
     log.error({ err }, 'alerts admin: preview failed');
     return c.json({ error: 'preview failed' }, 500);
+  }
+});
+
+// Staff: one person's settings and recent alerts, and editing them.
+alertsRouter.get('/api/alerts/admin/subscribers/:userId', staffGate, async (c) => {
+  const userId = c.req.param('userId');
+  try {
+    const s = await getSubscriber(userId);
+    if (!s) return c.json({ error: 'not found' }, 404);
+    const [view, alerts] = await Promise.all([subscriberView(userId), aiStore.listMyAlerts(userId, 20)]);
+    // Never the ntfy login: staff don't need it to manage settings.
+    const { ntfy: _ntfy, ...rest } = view as Record<string, unknown>;
+    return c.json({
+      ...rest,
+      user_id: userId,
+      alerts: alerts.map((r) => ({ ...r, ...display(r.incident_type, r.location) })),
+    });
+  } catch (err) {
+    log.error({ err: (err as Error).message, userId }, 'alerts admin: subscriber load failed');
+    return c.json({ error: 'failed to load' }, 500);
+  }
+});
+
+alertsRouter.put('/api/alerts/admin/subscribers/:userId', staffGate, async (c) => {
+  const userId = c.req.param('userId');
+  const parsed = updateSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'invalid body', issues: parsed.error.issues }, 400);
+  try {
+    const s = await getSubscriber(userId);
+    if (!s) return c.json({ error: 'not found' }, 404);
+    const bad = await saveSettings(userId, parsed.data);
+    if (bad) return c.json(bad, 400);
+    log.info({ userId, by: c.get('userId') }, 'alerts admin: subscriber settings changed');
+    return c.json({ ok: true });
+  } catch (err) {
+    log.error({ err: (err as Error).message, userId }, 'alerts admin: subscriber save failed');
+    return c.json({ error: 'save failed' }, 500);
   }
 });
 

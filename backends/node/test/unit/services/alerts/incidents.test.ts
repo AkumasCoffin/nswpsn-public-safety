@@ -1,8 +1,7 @@
 /**
  * AI-checked alerts: a keyword match becomes an incident, the model checks
  * it with context from the same talkgroup or radio id, and only a confirmed
- * keyword is sent. The model being down sends it marked Unverified after the
- * wait. The model itself is mocked; aiCheck.test.ts covers its parsing.
+ * keyword is sent. The model being down sends nothing. The model itself is mocked; aiCheck.test.ts covers its parsing.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { AiResult } from '../../../../src/services/alerts/aiCheck.js';
@@ -18,7 +17,6 @@ vi.mock('../../../../src/config.js', () => ({
     ALERTS_AI_URL: 'http://ai.test:11434',
     ALERTS_AI_MODEL: 'm',
     ALERTS_AI_TIMEOUT_SECS: 30,
-    ALERTS_AI_OFFLINE_WAIT_SECS: 120,
     ALERTS_INCIDENT_OPEN_MIN: 30,
     SUMMARY_TZ: 'Australia/Sydney',
     PUBLIC_BASE_URL: 'https://api.example',
@@ -152,19 +150,14 @@ describe('AI-checked alerts', () => {
     expect(publish).not.toHaveBeenCalled();
   });
 
-  it('sends marked Unverified when the model stays down past the wait', async () => {
+  it('sends nothing while the model stays down', async () => {
     runAiCheck.mockResolvedValue(down);
     const now = Date.now();
     inc.ingestMatches([match()], now);
     await run(now);
-    expect(publish).not.toHaveBeenCalled();
-    await run(now + 60_000);
-    expect(publish).not.toHaveBeenCalled();
     await run(now + 121_000);
-    expect(publish).toHaveBeenCalledTimes(1);
-    const push = publish.mock.calls[0]![1] as { title: string; body: string };
-    expect(push.title).toMatch(/^Unverified: MVA/);
-    expect(push.body).toContain('Unverified');
+    await run(now + 10 * 60_000);
+    expect(publish).not.toHaveBeenCalled();
   });
 
   it('turns a fleet match into a job carrying the AI type and overview', async () => {
@@ -202,6 +195,29 @@ describe('AI-checked alerts', () => {
     await run();
     expect(inc._openIncidentsForTests()).toHaveLength(2);
     expect(publish).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks the model for updates only while someone who got the alert wants them', async () => {
+    runAiCheck.mockResolvedValue(ok(result('confirmed', { update_worthy: true })));
+    inc.ingestMatches([match({ updates: false })], Date.now());
+    await run();
+    expect(runAiCheck).toHaveBeenCalledTimes(1);
+    inc.rememberReceptions([rx(82, 'driver freed')], T0 + 130);
+    await run(Date.now() + 4 * 60_000);
+    expect(runAiCheck).toHaveBeenCalledTimes(1);
+
+    inc._resetIncidentsForTests();
+    runAiCheck.mockClear();
+    publish.mockClear();
+    inc.rememberReceptions([HIT, ...Array.from({ length: 10 }, (_, i) => rx(40 + i, `context ${i}`))], T0 + 100);
+    inc.ingestMatches([match()], Date.now());
+    await run();
+    inc.rememberReceptions([rx(83, 'driver freed')], T0 + 130);
+    runAiCheck.mockResolvedValue(ok(result('confirmed', { update_worthy: true, overview: 'Driver freed, one to hospital.' })));
+    await run(Date.now() + 4 * 60_000);
+    expect(runAiCheck).toHaveBeenCalledTimes(2);
+    expect(publish).toHaveBeenCalledTimes(2);
+    expect((publish.mock.calls[1]![1] as { title: string }).title).toMatch(/^Update: /);
   });
 
   it('sends each person one alert per incident', async () => {

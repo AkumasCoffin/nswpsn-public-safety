@@ -81,6 +81,8 @@ export interface CompiledSubscriber {
   sig: string;
   /** Set for a fleet preset (userId is then `fleet:<presetId>`). */
   fleet?: { fleetId: number; presetId: number; name: string };
+  /** Wants quiet follow-ups on AI-checked incidents (default true). */
+  updates?: boolean;
 }
 
 export interface CompiledIndex {
@@ -123,6 +125,7 @@ export function compileIndex(cfg: AlertConfig): CompiledIndex {
       talkgroups: s.talkgroups.length > 0 ? new Set(s.talkgroups) : null,
       rules,
       sig: JSON.stringify([s.mode, s.presets, s.talkgroups, s.keywords]),
+      updates: s.updates !== false,
     });
   }
   for (const f of cfg.fleetPresets ?? []) {
@@ -138,6 +141,7 @@ export function compileIndex(cfg: AlertConfig): CompiledIndex {
       rules,
       sig: JSON.stringify([f.mode, f.presets, f.talkgroups, f.keywords]),
       fleet: { fleetId: f.fleet_id, presetId: f.id, name: f.name },
+      updates: f.updates !== false,
     });
   }
   return { settings, subscribers };
@@ -516,6 +520,7 @@ export async function runTranscriptAlertsOnce(): Promise<void> {
     const planned = planPushes(index, receptions, allowed, now, spiking, ai ? 0 : cooldownMin(cfg) * 60_000);
     let sent = 0;
     const toCheck: Match[] = [];
+    const wantsUpdates = new Map(index.subscribers.map((x) => [x.userId, x.updates !== false]));
     for (const p of planned) {
       if (sent >= config.ALERTS_MAX_PER_TICK) {
         log.warn({ planned: planned.length, sent }, 'transcript alerts: per-tick cap reached');
@@ -538,6 +543,7 @@ export async function runTranscriptAlertsOnce(): Promise<void> {
           fleet: p.fleet,
           talkgroup: p.talkgroup,
           labels: p.labels,
+          updates: wantsUpdates.get(p.userId) ?? true,
           hits: p.hits.map((h) => ({ id: h.id, ts: h.ts, talkgroup: h.talkgroup, rid: h.rid ?? null, transcript: h.transcript })),
         });
         continue;

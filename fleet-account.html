@@ -892,6 +892,8 @@
         </div>
         <div style="margin-top:0.8rem"><label class="form-label">Service area</label><input class="form-input" id="flSArea" maxlength="120" value="${esc(data.fleet.service_area || '')}" placeholder="e.g. Newcastle, Lake Macquarie, Hunter Valley"></div>
         <p class="al-note">Vehicles and drivers help us plan for fleet tracking later on.</p>
+        <label class="fl-check" style="display:flex;gap:0.6rem;align-items:flex-start;margin-top:1rem;cursor:pointer"><input type="checkbox" id="flSUpdates" ${data.fleet.updates !== false ? 'checked' : ''} style="margin-top:0.2rem;accent-color:var(--accent)">
+          <span>Incident updates<small style="display:block;color:var(--text-soft);font-size:0.78rem;margin-top:0.15rem">Add a note to a job when later receptions show something new about the incident (up to 3 per job). Off: the job only.</small></span></label>
         <div class="al-save"><button class="btn btn-primary" id="flSSave">Save settings</button></div>`);
     }
 
@@ -1167,6 +1169,7 @@
         vehicle_count: numOrNull('flSVehicles'),
         driver_count: numOrNull('flSDrivers'),
         service_area: document.getElementById('flSArea').value.trim(),
+        updates: document.getElementById('flSUpdates').checked,
       })));
       on('flLeave', 'click', async () => {
         if (!(await uiConfirm(`Leave ${data.fleet.name}?`, { okText: 'Leave', danger: true }))) return;

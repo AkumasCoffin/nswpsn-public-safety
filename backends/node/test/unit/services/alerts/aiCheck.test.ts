@@ -54,6 +54,23 @@ describe('parseReply', () => {
     expect(ai.parseReply('{"status":"confirmed"}', ['x'])!.incident_type).toBe('');
   });
 
+  it('matches a verdict under a close spelling of the keyword', () => {
+    const r = ai.parseReply('{"verdicts":[{"keyword":"MVA","status":"confirmed"},{"keyword":"road closed","status":"possible"}]}', [
+      'Crash / MVA',
+      'Road closed / lanes blocked',
+    ]);
+    expect(r!.verdicts.map((v) => [v.keyword, v.status])).toEqual([
+      ['Crash / MVA', 'confirmed'],
+      ['Road closed / lanes blocked', 'possible'],
+    ]);
+  });
+
+  it('accepts an update reply with no verdicts', () => {
+    const t = '{"overview":"Crews have freed the driver.","update_worthy":true}';
+    expect(ai.parseReply(t, ['MVA'])).toBeNull();
+    expect(ai.parseReply(t, ['MVA', 'fire'], { allowNoVerdicts: true })!.update_worthy).toBe(true);
+  });
+
   it('returns null when it says nothing about the keywords', () => {
     expect(ai.parseReply('no json here', ['x'])).toBeNull();
     expect(ai.parseReply('{"verdicts":[{"keyword":"other","status":"confirmed"}]}', ['a', 'b'])).toBeNull();
@@ -128,6 +145,9 @@ describe('location rules', () => {
       'Kings Road near Main St, Seven Hills',
     );
     expect(ai.locationText(loc({ suburb: 'Huskisson', landmark: 'Huskisson' }))).toBe('Huskisson');
+    expect(ai.locationText(loc({ street: 'M4 westbound', cross_street: 'near Silverwater Road' }))).toBe(
+      'M4 westbound near Silverwater Road',
+    );
   });
 });
 
@@ -152,6 +172,6 @@ describe('runAiCheck', () => {
 
   it('treats an unreadable reply as a failure but not as down', async () => {
     fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ message: { content: 'hmm' } }) });
-    expect(await ai.runAiCheck(input)).toMatchObject({ ok: false, unreachable: false, error: 'unreadable reply' });
+    expect(await ai.runAiCheck(input)).toMatchObject({ ok: false, unreachable: false, error: expect.stringMatching(/^unreadable reply: hmm/) });
   });
 });

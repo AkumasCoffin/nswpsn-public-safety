@@ -372,6 +372,30 @@
 
     /* Section dividers — small uppercase label + a hairline. */
     .al-help { color: var(--text-soft); font-size: 0.8rem; margin: 0 0 0.6rem; line-height: 1.5; }
+    /* Alerts tab: header, cards, tables */
+    .al-head { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: flex-start; justify-content: space-between; margin-bottom: 0.9rem; }
+    .al-head h2 { margin: 0; font-size: 1.25rem; color: #fff; display: flex; align-items: center; gap: 0.55rem; }
+    .al-head h2 i { color: var(--accent); font-size: 1.05rem; }
+    .al-state { font-size: 0.8rem; color: var(--text-soft); margin-top: 0.25rem; max-width: 760px; line-height: 1.5; }
+    .al-card { border: 1px solid var(--border-subtle); border-radius: 12px; background: rgba(15,23,42,0.45); padding: 1rem 1.1rem 0.6rem; margin-bottom: 1rem; }
+    .al-card-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.8rem; margin-bottom: 0.7rem; }
+    .al-card-h h3 { margin: 0; font-size: 0.98rem; color: #fff; }
+    .al-card-note { font-size: 0.78rem; color: var(--text-soft); }
+    .al-row { display: flex; gap: 0.5rem; align-items: center; }
+    .al-row .al-in { flex: 1; }
+    .al-card .nd-table td, .al-card .nd-table th { vertical-align: middle; }
+    .al-muted { color: var(--text-soft); }
+    .al-res { display: inline-block; margin: 0.05rem 0.3rem 0.05rem 0; font-size: 0.74rem; white-space: nowrap; }
+    .al-res b { font-weight: 600; }
+    .al-res.confirmed b { color: #86efac; } .al-res.reported b, .al-res.possible b { color: #fde68a; } .al-res.not_incident b { color: #94a3b8; }
+    .al-err { color: #fca5a5; font-size: 0.74rem; display: block; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fm-stat.good .v { color: #4ade80; } .fm-stat.warn .v { color: #facc15; } .fm-stat.bad .v { color: #f87171; }
+    .fm-stat .v.sm { font-size: 1rem; padding: 0.2rem 0; }
+    .al-edit { border: 1px solid rgba(249,115,22,0.4); border-radius: 10px; background: rgba(249,115,22,0.05); padding: 0.9rem 1rem; margin: 0.6rem 0 0.8rem; }
+    .al-edit .fm-grid { margin-bottom: 0.6rem; }
+    .al-checks { display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; font-size: 0.82rem; }
+    .al-checks label { display: inline-flex; gap: 0.3rem; align-items: center; cursor: pointer; }
+    .al-checks input { accent-color: var(--accent); }
     .al-ta, .al-in { width: 100%; box-sizing: border-box; background: var(--bg-elevated-soft, rgba(255,255,255,0.04)); border: 1px solid var(--border-subtle); border-radius: 8px; color: var(--text-main); font: inherit; font-size: 0.82rem; padding: 0.5rem 0.6rem; }
     .al-ta { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
     .al-actions { display: flex; gap: 0.5rem; justify-content: flex-end; align-items: center; margin: 0.6rem 0 1.4rem; }
@@ -3343,7 +3367,6 @@
           </button>
           <div class="tab-dd-menu" id="requests-dd-menu" role="menu" aria-label="Moderation section">
             <button class="tab-dd-item active" role="menuitem" data-kind="signup" onclick="openRequestsView('signup')"><i class="fas fa-user-plus"></i> Signup requests</button>
-            <button class="tab-dd-item" role="menuitem" data-kind="fleets" id="dd-fleets-item" style="display:none;" onclick="openRequestsView('fleets')"><i class="fas fa-truck"></i> Fleets <span class="dd-count" id="dd-fleets-badge" style="display:none;"></span></button>
             <button class="tab-dd-item" role="menuitem" data-kind="data" onclick="openRequestsView('data')"><i class="fas fa-table"></i> Data changes <span class="dd-count" id="dd-data-badge" style="display:none;"></span></button>
             <button class="tab-dd-item" role="menuitem" data-kind="apikeys" id="dd-apikeys-item" onclick="openRequestsView('apikeys')"><i class="fas fa-key"></i> API keys <span class="dd-count" id="dd-apikeys-badge" style="display:none;"></span></button>
             <button class="tab-dd-item" role="menuitem" data-kind="approvals" onclick="openRequestsView('approvals')"><i class="fas fa-clock"></i> Wire approvals <span class="dd-count" id="dd-approvals-badge" style="display:none;"></span></button>
@@ -3393,9 +3416,17 @@
             <button class="tab-dd-item" role="menuitem" data-tkkind="suggestion" onclick="openTicketsView('suggestion')">💡 Suggestions <span class="dd-count" id="dd-suggestion-badge" style="display:none;"></span></button>
           </div>
         </div>
-        <button class="tab-btn" data-tab="alerts" onclick="switchTab('alerts')" style="display:none;">
-          <i class="fas fa-bell"></i> Alerts
-        </button>
+        <div class="tab-dd" id="alerts-dd" style="display:none;">
+          <button class="tab-btn" data-tab="alerts" id="alerts-tab-btn" aria-haspopup="menu" aria-expanded="false" onclick="toggleAlertsMenu(event)">
+            <i class="fas fa-bell"></i> Alerts
+            <span class="badge" id="alerts-badge" style="display:none;">0</span>
+            <i class="fas fa-caret-down tab-dd-caret"></i>
+          </button>
+          <div class="tab-dd-menu" id="alerts-dd-menu" role="menu" aria-label="Alerts section">
+            <button class="tab-dd-item active" role="menuitem" data-alkind="personal" onclick="openAlertsView('personal')"><i class="fas fa-user"></i> Personal alerts</button>
+            <button class="tab-dd-item" role="menuitem" data-alkind="fleets" onclick="openAlertsView('fleets')"><i class="fas fa-truck"></i> Fleet accounts <span class="dd-count" id="dd-fleets-badge" style="display:none;"></span></button>
+          </div>
+        </div>
       </div>
 
         <div class="header-actions">
@@ -3705,14 +3736,6 @@
           </div>
         </div>
 
-        <!-- Fleet signups: tow companies registering a fleet (signup page),
-             and people joining a fleet by invite. Both wait for staff. -->
-        <div id="requests-fleets-view" style="display:none;">
-          <div class="dev-section-h">Fleets</div>
-          <p class="al-help">Fleets register on the signup page and do nothing until you approve them. Coordinators and drivers the owner invites join straight away. Open a fleet with Manage to change its settings, members and jobs. See <a href="fleet-accounts" target="_blank" style="color:var(--accent)">what fleets get</a>.</p>
-          <div id="al-fleets"><div class="loading"><i class="fas fa-spinner"></i></div></div>
-        </div>
-
         <div id="requests-discord-view" style="display:none;">
           <div class="dev-section-h">Discord notifications</div>
           <div class="dev-card" style="max-width:760px;">
@@ -3853,53 +3876,80 @@
         <div id="dev-sources-grid"></div>
       </div>
 
-      <!-- Alerts Tab: per-user transcript keyword alerts (api/alerts.ts) -->
+      <!-- Alerts Tab: transcript keyword alerts (api/alerts.ts) and fleet
+           accounts (api/fleetAccounts.ts). Two views, picked from the tab's
+           dropdown: Personal alerts and Fleet accounts. -->
       <div id="alerts-tab" class="tab-content">
-        <div class="dev-section-h" style="margin-top:0; flex-wrap:wrap; gap:0.5rem;">
-          Transcript alerts
-          <span id="al-state" style="font-size:0.78rem; font-weight:400; color:var(--text-soft);"></span>
-          <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="alLoad()"><i class="fas fa-sync-alt"></i> Refresh</button>
+        <div id="al-view-personal">
+          <div class="al-head">
+            <div><h2><i class="fas fa-bell"></i> Personal alerts</h2><div class="al-state" id="al-state"></div></div>
+            <button class="btn btn-secondary btn-sm" onclick="alLoad()"><i class="fas fa-sync-alt"></i> Refresh</button>
+          </div>
+          <div class="fm-stats" id="al-stats"></div>
+
+          <section class="al-card">
+            <div class="al-card-h"><h3>Subscribers</h3><span class="al-card-note">Open someone to see and change their alert settings.</span></div>
+            <div id="al-subs"><div class="loading"><i class="fas fa-spinner"></i></div></div>
+            <div id="al-sub-edit"></div>
+          </section>
+
+          <section class="al-card">
+            <div class="al-card-h"><h3>AI check</h3><span class="al-card-note">Matches go to the local model first; only confirmed incidents are sent.</span></div>
+            <p class="al-help">Context: <input id="al-ai-context" class="al-num" type="number" min="10" max="30" placeholder="10"> receptions either side of a match, from the same talkgroup or radio ID. Fewer is faster; it drops to 10 on its own while checks are queued. Blank uses the server default (<span id="al-ai-context-def"></span>). Saved with the matching settings below.</p>
+            <div id="al-ai"><div class="al-help">Loading…</div></div>
+          </section>
+
+          <section class="al-card">
+            <div class="al-card-h"><h3>Abbreviations and synonyms</h3><span class="al-card-note">Shared by personal alerts and fleet presets.</span></div>
+            <p class="al-help">One group per line, terms separated by commas. Every term in a group matches every other, both ways: <code>afa, automatic fire alarm</code>.</p>
+            <textarea id="al-vocab" class="al-ta" rows="10" spellcheck="false"></textarea>
+            <div class="al-actions"><button class="btn btn-primary btn-sm" onclick="alSaveVocab()">Save abbreviations</button></div>
+          </section>
+
+          <section class="al-card">
+            <div class="al-card-h"><h3>Presets</h3><span class="al-card-note">Phrase lists users and fleets can tick.</span></div>
+            <p class="al-help">Phrases go through the abbreviations above. The key is permanent (users' choices are stored by key).</p>
+            <div id="al-presets"></div>
+            <div class="al-actions">
+              <button class="btn btn-secondary btn-sm" onclick="alAddPreset()"><i class="fas fa-plus"></i> Add preset</button>
+              <button class="btn btn-primary btn-sm" onclick="alSavePresets()">Save presets</button>
+            </div>
+          </section>
+
+          <section class="al-card">
+            <div class="al-card-h"><h3>Matching rules</h3><span class="al-card-note">Shared by personal alerts and fleet presets.</span></div>
+            <div class="al-sub">Don't alert when</div>
+            <p class="al-help">A hit preceded within <input id="al-window" class="al-num" type="number" min="0" max="6"> words by a negator does not count ("no persons trapped"). A cancel phrase anywhere in a transcript cancels all of its hits.</p>
+            <div class="al-two">
+              <label>Negators (comma separated)<textarea id="al-negators" class="al-ta" rows="4" spellcheck="false"></textarea></label>
+              <label>Cancel phrases (one per line)<textarea id="al-cancel" class="al-ta" rows="4" spellcheck="false"></textarea></label>
+            </div>
+            <div class="al-sub">Spike + keyword mode</div>
+            <p class="al-help">A spike-mode match alerts only while its talkgroup has at least <input id="al-spike-min" class="al-num" type="number" min="1" max="50" placeholder="4"> receptions in the last 5 minutes and at least <input id="al-spike-ratio" class="al-num" type="number" min="1" max="20" step="0.5" placeholder="3"> times its usual rate over the past hour. Blank uses the server default (<span id="al-spike-def"></span>).</p>
+            <div class="al-sub">Cooldown</div>
+            <p class="al-help">After a keyword alerts on a talkgroup, the same keyword there stays quiet for <input id="al-cooldown" class="al-num" type="number" min="1" max="240" placeholder="15"> minutes. Not used while the AI check is on: then each person gets one alert per incident. Blank uses the server default (<span id="al-cooldown-def"></span>).</p>
+            <div class="al-actions"><button class="btn btn-primary btn-sm" onclick="alSaveSettings()">Save matching settings</button></div>
+          </section>
+
+          <section class="al-card">
+            <div class="al-card-h"><h3>Try a sentence</h3><span class="al-card-note">Against all presets, without sending anything.</span></div>
+            <div class="al-row">
+              <input id="al-prev-text" class="al-in" placeholder="e.g. M V A Pacific Hwy, no persons trapped">
+              <button class="btn btn-secondary btn-sm" onclick="alPreview()">Check</button>
+            </div>
+            <div id="al-prev-out" class="al-help" style="margin-top:0.6rem"></div>
+          </section>
         </div>
 
-        <p class="al-help">Fleets are approved and managed under <a href="#" onclick="openRequestsView('fleets'); return false;" style="color:var(--accent)">Moderation &rsaquo; Fleets</a>.</p>
-
-        <h3 class="dev-section-h">Subscribers</h3>
-        <div id="al-subs"><div class="loading"><i class="fas fa-spinner"></i></div></div>
-
-        <h3 class="dev-section-h">Abbreviations and synonyms</h3>
-        <p class="al-help">One group per line, terms separated by commas. Every term in a group matches every other, both ways: <code>afa, automatic fire alarm</code>. Applies to presets and to every user's keywords.</p>
-        <textarea id="al-vocab" class="al-ta" rows="12" spellcheck="false"></textarea>
-        <div class="al-actions"><button class="btn btn-primary btn-sm" onclick="alSaveVocab()">Save abbreviations</button></div>
-
-        <h3 class="dev-section-h">Presets</h3>
-        <p class="al-help">Phrase lists users can tick. Phrases go through the abbreviations above. Key is permanent (users' choices are stored by key).</p>
-        <div id="al-presets"></div>
-        <div class="al-actions">
-          <button class="btn btn-secondary btn-sm" onclick="alAddPreset()"><i class="fas fa-plus"></i> Add preset</button>
-          <button class="btn btn-primary btn-sm" onclick="alSavePresets()">Save presets</button>
+        <!-- Fleet accounts: tow companies register on the signup page and do
+             nothing until approved here; members join by invite. -->
+        <div id="al-view-fleets" style="display:none;">
+          <div class="al-head">
+            <div><h2><i class="fas fa-truck"></i> Fleet accounts</h2><div class="al-state">Fleets register on the signup page and do nothing until you approve them. Open one with Manage to change its settings, members and jobs. See <a href="fleet-accounts" target="_blank" style="color:var(--accent)">what fleets get</a>.</div></div>
+            <button class="btn btn-secondary btn-sm" onclick="alCloseFleet()"><i class="fas fa-sync-alt"></i> Refresh</button>
+          </div>
+          <div id="al-fleets"><div class="loading"><i class="fas fa-spinner"></i></div></div>
         </div>
-
-        <h3 class="dev-section-h">Don't alert when</h3>
-        <p class="al-help">A hit preceded within <input id="al-window" class="al-num" type="number" min="0" max="6"> words by a negator does not count ("no persons trapped"). A cancel phrase anywhere in a transcript cancels all of its hits.</p>
-        <div class="al-two">
-          <label>Negators (comma separated)<textarea id="al-negators" class="al-ta" rows="4" spellcheck="false"></textarea></label>
-          <label>Cancel phrases (one per line)<textarea id="al-cancel" class="al-ta" rows="4" spellcheck="false"></textarea></label>
-        </div>
-        <h3 class="dev-section-h">Spike + keyword mode</h3>
-        <p class="al-help">A spike-mode match alerts only while its talkgroup has at least <input id="al-spike-min" class="al-num" type="number" min="1" max="50" placeholder="4"> receptions in the last 5 minutes and at least <input id="al-spike-ratio" class="al-num" type="number" min="1" max="20" step="0.5" placeholder="3"> times its usual rate over the past hour. Blank uses the server default (<span id="al-spike-def"></span>).</p>
-        <h3 class="dev-section-h">Cooldown</h3>
-        <p class="al-help">After a keyword alerts on a talkgroup, the same keyword on that talkgroup stays quiet for <input id="al-cooldown" class="al-num" type="number" min="1" max="240" placeholder="15"> minutes; mentions in that time are dropped, not saved up. Other keywords still alert. Applies to personal alerts and fleet jobs. Not used while the AI check is on: then each person gets one alert per incident. Blank uses the server default (<span id="al-cooldown-def"></span>).</p>
-        <h3 class="dev-section-h">AI check</h3>
-        <p class="al-help">Each keyword match goes to the local model with <input id="al-ai-context" class="al-num" type="number" min="10" max="30" placeholder="20"> receptions either side (same talkgroup or radio ID). Only matches it confirms as an incident are sent. Fewer receptions is faster; it drops to 10 on its own while checks are queued. Blank uses the server default (<span id="al-ai-context-def"></span>).</p>
-        <div class="al-actions"><button class="btn btn-primary btn-sm" onclick="alSaveSettings()">Save</button></div>
-        <div id="al-ai"><div class="al-help">Loading…</div></div>
-
-        <h3 class="dev-section-h">Try a sentence against all presets</h3>
-        <div class="al-actions" style="justify-content:flex-start">
-          <input id="al-prev-text" class="al-in" style="flex:1" placeholder="e.g. M V A Pacific Hwy, no persons trapped">
-          <button class="btn btn-secondary btn-sm" onclick="alPreview()">Check</button>
-        </div>
-        <div id="al-prev-out" class="al-help"></div>
       </div>
 
       <!-- Nodes Tab -->
@@ -5698,7 +5748,7 @@
         stopNodesPolling();
       }
 
-      if (tab === 'alerts') alLoad();
+      if (tab === 'alerts') alShowKind(_alKind);
 
       // Data tab: lazy first load + 30s refresh while active, stopped on
       // leave — same pattern as the Dev/Nodes polling above.
@@ -17357,7 +17407,7 @@
         return;
       }
       document.getElementById('al-state').textContent =
-        `${alData.ntfy_configured ? 'ntfy connected' : 'ntfy NOT configured'} · ${alData.live ? 'loop on' : 'loop off (TRANSCRIPT_ALERTS_ENABLED)'}`;
+        `${alData.ntfy_configured ? 'ntfy connected' : 'ntfy NOT configured'} · ${alData.live ? 'alert loop on' : 'alert loop off (TRANSCRIPT_ALERTS_ENABLED)'} · ${alData.ai_configured ? 'AI check on' : 'AI check off (ALERTS_AI_URL unset)'}`;
       alRenderSubs();
       document.getElementById('al-vocab').value = (alData.vocab || []).map((g) => g.join(', ')).join('\n');
       alRenderPresets(alData.presets || []);
@@ -17372,35 +17422,68 @@
       document.getElementById('al-cooldown-def').textContent = `${alData.cooldown_default ?? 15} min`;
       document.getElementById('al-cancel').value = (st.cancel_phrases || []).join('\n');
       document.getElementById('al-ai-context').value = st.ai_context ?? '';
-      document.getElementById('al-ai-context-def').textContent = `${alData.ai_context_default ?? 20}`;
+      document.getElementById('al-ai-context-def').textContent = `${alData.ai_context_default ?? 10}`;
       alLoadAi();
     }
-    // AI check: status, keywords it mostly rejects, and recent decisions.
+    const AL_TYPE = { MVA: 'MVA', rescue: 'Rescue', 'structure fire': 'Structure fire', 'bush/grass fire': 'Bush/grass fire', 'vehicle fire': 'Vehicle fire', alarm: 'Alarm', medical: 'Medical', hazmat: 'Hazmat', police: 'Police', other: 'Other' };
+    const AL_STATUS = { confirmed: 'Confirmed', reported: 'Reported', possible: 'Possible', not_incident: 'No incident' };
+    const alShortTime = (t) => {
+      if (!t) return '—';
+      const d = new Date(t);
+      const time = d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' });
+      return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}, ${time}`;
+    };
+    // Status tiles: subscribers and the AI check at a glance.
+    function alRenderStats(ai) {
+      const subs = (alData && alData.subscribers) || [];
+      const s = (ai && ai.status) || {};
+      const checks = (ai && ai.checks) || [];
+      const day = checks.filter((c) => Date.now() - new Date(c.created_at).getTime() < 864e5);
+      const okDay = day.filter((c) => c.ok);
+      const avg = okDay.length ? Math.round(okDay.reduce((a, c) => a + c.latency_ms, 0) / okDay.length / 1000) : null;
+      const tile = (v, k, cls = '', sm = false) => `<div class="fm-stat ${cls}"><div class="v${sm ? ' sm' : ''}">${v}</div><div class="k">${k}</div></div>`;
+      const model = !s.configured ? tile('Off', 'AI check', '', true) : s.down_since ? tile('Down', 'AI check', 'bad', true) : tile('Up', 'AI check', 'good', true);
+      document.getElementById('al-stats').innerHTML =
+        tile(subs.length, 'Subscribers')
+        + tile(subs.filter((x) => x.enabled).length, 'Alerts on', 'good')
+        + tile(subs.reduce((a, x) => a + (x.alerts_7d || 0), 0), 'Sent, 7 days')
+        + tile(subs.reduce((a, x) => a + (x.reported_7d || 0), 0), 'Reported false, 7 days', subs.some((x) => x.reported_7d) ? 'warn' : '')
+        + model
+        + tile(`${okDay.length}/${day.length}`, 'Checks ok, 24 h', day.length && okDay.length < day.length ? 'warn' : '')
+        + tile(avg == null ? '—' : `${avg} s`, 'Avg check', '', true)
+        + tile(`${s.queue ?? 0} · ${s.open ?? 0}`, 'Queued · open', '', true);
+    }
+    // AI check: status line, keywords it mostly rejects, and recent decisions.
     async function alLoadAi() {
       const box = document.getElementById('al-ai');
       let r;
       try { r = await alApi('GET', '/api/alerts/admin/ai'); }
-      catch (e) { box.innerHTML = `<div class="al-help">${escapeHtml(e.message)}</div>`; return; }
+      catch (e) { box.innerHTML = `<div class="al-help">${escapeHtml(e.message)}</div>`; alRenderStats(null); return; }
+      alRenderStats(r);
       const s = r.status || {};
-      const when = (t) => t ? new Date(t).toLocaleString('en-AU') : '—';
       const state = !s.configured ? 'Off: ALERTS_AI_URL is not set, so matches are sent without a check.'
-        : s.down_since ? `Unreachable since ${when(s.down_since)} (${escapeHtml(s.last_error || 'no reply')}). Matches wait 2 min, then go out marked Unverified.`
-        : `Up · model ${escapeHtml(s.model)} · last good reply ${when(s.last_ok_at)}`;
+        : s.down_since ? `<span style="color:#fca5a5">Unreachable since ${escapeHtml(alShortTime(s.down_since))}</span> (${escapeHtml(s.last_error || 'no reply')}). Waiting matches go out marked Unverified after 2 minutes.`
+        : `Model <code>${escapeHtml(s.model)}</code> · last good reply ${escapeHtml(alShortTime(s.last_ok_at))}`;
       const kw = (r.keywords || []).slice(0, 40);
-      const kwHtml = kw.length ? `<div class="al-scroll"><table class="nd-table"><thead><tr><th>Keyword (14 days)</th><th>Checked</th><th>Confirmed</th><th>No incident</th><th>Sent</th><th>Reported false</th><th></th></tr></thead><tbody>${kw.map((k) => `<tr>
-          <td>${escapeHtml(k.keyword)}</td><td>${k.checks}</td><td>${k.confirmed}</td><td>${k.rejected}</td><td>${k.sent}</td><td>${k.reported}</td>
-          <td>${k.noisy ? '<span class="pill pill-orange" title="Users with this keyword see a hint to make it more specific">Noisy</span>' : ''}</td></tr>`).join('')}</tbody></table></div>`
+      const kwHtml = kw.length ? `<div class="al-scroll"><table class="nd-table"><thead><tr><th>Keyword</th><th>Checked</th><th>Confirmed</th><th>No incident</th><th>Sent</th><th>Reported false</th><th></th></tr></thead><tbody>${kw.map((k) => `<tr>
+          <td><b>${escapeHtml(k.keyword)}</b></td><td>${k.checks}</td><td>${k.confirmed}</td><td>${k.rejected}</td><td>${k.sent}</td><td>${k.reported}</td>
+          <td>${k.noisy ? '<span class="al-pill pending" title="People with this keyword see a hint to make it more specific">Noisy</span>' : ''}</td></tr>`).join('')}</tbody></table></div>`
         : '<div class="al-help">No checks in the last 14 days.</div>';
-      const st = { confirmed: 'Confirmed', reported: 'Reported', possible: 'Possible', not_incident: 'No incident' };
       const checks = (r.checks || []).slice(0, 60);
+      const result = (c) => c.ok
+        ? ((c.verdicts || []).map((v) => `<span class="al-res ${escapeHtml(v.status)}">${escapeHtml(v.keyword)}: <b>${escapeHtml(AL_STATUS[v.status] || v.status)}</b></span>`).join('') || '<span class="al-muted">Update</span>')
+        : `<span class="al-err" title="${escapeHtml(c.error || '')}">${escapeHtml(c.error || 'failed')}</span>`;
       const chHtml = checks.length ? `<div class="al-scroll"><table class="nd-table"><thead><tr><th>Time</th><th>Kind</th><th>Talkgroup</th><th>Result</th><th>Type</th><th>Receptions</th><th>Took</th></tr></thead><tbody>${checks.map((c) => `<tr>
-          <td>${escapeHtml(when(c.created_at))}</td><td>${escapeHtml(c.kind)}</td><td>${escapeHtml(c.talkgroup_name || '—')}</td>
-          <td>${c.ok ? (c.verdicts || []).map((v) => `${escapeHtml(v.keyword)}: <b>${escapeHtml(st[v.status] || v.status)}</b>`).join('<br>') || '—' : `<span style="color:#fca5a5">${escapeHtml(c.error || 'failed')}</span>`}</td>
-          <td>${escapeHtml(c.incident_type || '')}</td><td>${c.receptions}</td><td>${(c.latency_ms / 1000).toFixed(1)} s</td></tr>`).join('')}</tbody></table></div>`
+          <td style="white-space:nowrap">${escapeHtml(alShortTime(c.created_at))}</td>
+          <td><span class="al-muted">${escapeHtml({ new: 'New', recheck: 'Recheck', update: 'Update' }[c.kind] || c.kind)}</span></td>
+          <td>${escapeHtml(c.talkgroup_name || '—')}</td>
+          <td>${result(c)}</td>
+          <td>${escapeHtml(AL_TYPE[c.incident_type] || c.incident_type || '')}</td><td>${c.receptions}</td><td style="white-space:nowrap">${(c.latency_ms / 1000).toFixed(1)} s</td></tr>`).join('')}</tbody></table></div>`
         : '<div class="al-help">No checks yet.</div>';
-      box.innerHTML = `<p class="al-help"><b>Status:</b> ${state} · ${s.queue ?? 0} queued · ${s.open ?? 0} open incidents</p>
-        <h4 class="al-help" style="margin-top:0.8rem"><b>Keywords</b></h4>${kwHtml}
-        <h4 class="al-help" style="margin-top:0.8rem"><b>Recent checks</b></h4>${chHtml}`;
+      box.innerHTML = `<p class="al-help">${state}</p>
+        <div class="al-sub">Keywords, last 14 days</div>${kwHtml}
+        <div class="al-sub">Recent checks</div>
+        <p class="al-help" style="margin-bottom:0.4rem"><b>New</b>: first check of an incident. <b>Recheck</b>: asked again with newer receptions while nothing is confirmed yet. <b>Update</b>: already sent; asked whether there's anything new worth a follow-up.</p>${chHtml}`;
     }
     function alRenderSubs() {
       const rows = alData.subscribers || [];
@@ -17408,20 +17491,113 @@
         document.getElementById('al-subs').innerHTML = '<div class="al-help">Nobody has set up alerts yet. Give someone the Alerts · ntfy role, then they set it up at /alerts.</div>';
         return;
       }
-      const when = (t) => t ? new Date(t).toLocaleString('en-AU') : '—';
       document.getElementById('al-subs').innerHTML = `<div class="al-scroll"><table class="nd-table"><thead><tr>
-          <th>User</th><th>On</th><th>Mode</th><th>Presets</th><th>Keywords</th><th>Talkgroups</th><th>Last push</th><th></th>
+          <th>User</th><th>State</th><th>Mode</th><th>Keywords</th><th>Presets</th><th>Talkgroups</th><th>Sent 7d</th><th>Last alert</th><th></th>
         </tr></thead><tbody>${rows.map((r) => `<tr>
-          <td>${escapeHtml(r.display_name || r.user_id)}</td>
-          <td>${r.enabled ? 'Yes' : 'No'}</td>
-          <td>${escapeHtml(r.mode)}</td>
-          <td>${escapeHtml((r.presets || []).join(', ') || '—')}</td>
+          <td><b>${escapeHtml(r.display_name || 'Unnamed user')}</b></td>
+          <td>${r.enabled ? '<span class="al-pill approved">On</span>' : '<span class="al-pill rejected">Paused</span>'}</td>
+          <td>${r.mode === 'spike' ? 'Spike + keyword' : 'Any mention'}</td>
           <td>${r.keywords}</td>
-          <td>${r.talkgroups || 'all'}</td>
-          <td>${escapeHtml(when(r.last_sent_at))}</td>
-          <td class="al-actbtns"><button class="btn btn-secondary btn-sm" onclick="alRevoke('${escapeHtml(r.user_id)}')">Revoke</button></td>
+          <td>${(r.presets || []).length}</td>
+          <td>${r.talkgroups || 'All'}</td>
+          <td>${r.alerts_7d || 0}${r.reported_7d ? ` <span class="al-muted">(${r.reported_7d} reported)</span>` : ''}</td>
+          <td style="white-space:nowrap">${escapeHtml(alShortTime(r.last_sent_at))}</td>
+          <td class="al-actbtns"><button class="btn btn-secondary btn-sm" onclick="alEditSub('${escapeHtml(r.user_id)}')">Open</button><button class="btn btn-secondary btn-sm" onclick="alRevoke('${escapeHtml(r.user_id)}')">Revoke</button></td>
         </tr>`).join('')}</tbody></table></div>`;
     }
+    // One person's settings, editable by staff. Keywords one per line; a
+    // leading "=" makes one exact (abbreviations not expanded).
+    let alSubOpen = null;
+    async function alEditSub(userId) {
+      const box = document.getElementById('al-sub-edit');
+      alSubOpen = userId;
+      box.innerHTML = '<div class="al-edit"><div class="loading"><i class="fas fa-spinner"></i></div></div>';
+      let d;
+      try { d = await alApi('GET', `/api/alerts/admin/subscribers/${encodeURIComponent(userId)}`); }
+      catch (e) { box.innerHTML = `<div class="al-edit"><div class="al-help">${escapeHtml(e.message)}</div></div>`; return; }
+      if (alSubOpen !== userId) return;
+      const name = ((alData.subscribers || []).find((x) => x.user_id === userId) || {}).display_name || 'Unnamed user';
+      const presets = (alData.presets || []).filter((p) => p.enabled !== false);
+      const kw = (d.keywords || []).map((k) => (k.exact ? '=' : '') + k.keyword).join('\n');
+      const alerts = (d.alerts || []).map((a) => `<tr><td style="white-space:nowrap">${escapeHtml(alShortTime(a.sent_at))}</td>
+          <td>${a.kind === 'unverified' ? '<span class="al-pill pending">Unverified</span> ' : ''}${escapeHtml(a.type_label || 'Incident')}${a.location_text ? ` · ${escapeHtml(a.location_text)}` : ''}</td>
+          <td>${escapeHtml((a.labels || []).join(', '))}</td><td>${escapeHtml(a.talkgroup_name || '')}</td>
+          <td>${a.reported ? '<span class="al-pill suspended">Reported</span>' : ''}</td></tr>`).join('');
+      box.innerHTML = `<div class="al-edit">
+          <div class="fm-head"><div><h3><i class="fas fa-user" style="color:var(--accent)"></i>${escapeHtml(name)}</h3><div class="fm-sub">Changes apply from the next alert check. They see the change on their /alerts page.</div></div>
+            <button class="btn btn-secondary btn-sm" onclick="alCloseSub()">Close</button></div>
+          <div class="fm-grid">
+            <div><label for="alSubOn">Alerts</label><select class="nd-input" id="alSubOn"><option value="1" ${d.enabled ? 'selected' : ''}>On</option><option value="0" ${d.enabled ? '' : 'selected'}>Paused</option></select></div>
+            <div><label for="alSubMode">When</label><select class="nd-input" id="alSubMode"><option value="any" ${d.mode === 'any' ? 'selected' : ''}>Any mention</option><option value="spike" ${d.mode === 'spike' ? 'selected' : ''}>Spike + keyword</option></select></div>
+            <div><label for="alSubUpd">Incident updates</label><select class="nd-input" id="alSubUpd"><option value="1" ${d.updates !== false ? 'selected' : ''}>On</option><option value="0" ${d.updates === false ? 'selected' : ''}>Off: first alert only</option></select></div>
+          </div>
+          <div class="al-sub">Presets</div>
+          <div class="al-checks">${presets.map((p) => `<label><input type="checkbox" data-subpreset="${escapeHtml(p.key)}" ${(d.presets || []).includes(p.key) ? 'checked' : ''}> ${escapeHtml(p.label)}</label>`).join('') || '<span class="al-muted">No presets.</span>'}</div>
+          <div class="al-two" style="margin-top:0.8rem">
+            <label>Keywords (one per line; start with = for exact)<textarea id="alSubKw" class="al-ta" rows="6" spellcheck="false">${escapeHtml(kw)}</textarea></label>
+            <label>Talkgroups (TGIDs, comma separated; blank = all)<textarea id="alSubTg" class="al-ta" rows="6" spellcheck="false">${escapeHtml((d.talkgroups || []).join(', '))}</textarea></label>
+          </div>
+          <div class="al-actions" style="margin-bottom:0.6rem"><button class="btn btn-primary btn-sm" onclick="alSaveSub('${escapeHtml(userId)}')">Save their settings</button></div>
+          <div class="al-sub">Their recent alerts</div>
+          ${alerts ? `<div class="al-scroll"><table class="nd-table"><thead><tr><th>Sent</th><th>Incident</th><th>Keyword</th><th>Talkgroup</th><th></th></tr></thead><tbody>${alerts}</tbody></table></div>` : '<div class="al-help">No AI-checked alerts in the last 30 days.</div>'}
+        </div>`;
+      box.scrollIntoView({ block: 'nearest' });
+    }
+    function alCloseSub() { alSubOpen = null; document.getElementById('al-sub-edit').innerHTML = ''; }
+    async function alSaveSub(userId) {
+      const keywords = String(document.getElementById('alSubKw').value).split('\n').map((l) => l.trim()).filter(Boolean)
+        .map((l) => (l.startsWith('=') ? { keyword: l.slice(1).trim(), exact: true } : { keyword: l, exact: false })).filter((k) => k.keyword);
+      const talkgroups = alSplit(document.getElementById('alSubTg').value.replace(/\n/g, ','), ',').map(Number).filter((n) => Number.isInteger(n) && n > 0);
+      const body = {
+        enabled: document.getElementById('alSubOn').value === '1',
+        mode: document.getElementById('alSubMode').value,
+        updates: document.getElementById('alSubUpd').value === '1',
+        presets: [...document.querySelectorAll('[data-subpreset]')].filter((b) => b.checked).map((b) => b.dataset.subpreset),
+        talkgroups,
+        keywords,
+      };
+      try { await alApi('PUT', `/api/alerts/admin/subscribers/${encodeURIComponent(userId)}`, body); showToast('Saved'); await alLoad(); alEditSub(userId); }
+      catch (e) { showToast(e.message, 'error'); }
+    }
+
+    // ---- Alerts dropdown-tab: Personal alerts / Fleet accounts ----
+    const STAFF_AL_KIND_KEY = 'staff_al_kind';
+    let _alKind = staffRecall(STAFF_AL_KIND_KEY) === 'fleets' ? 'fleets' : 'personal';
+    function toggleAlertsMenu(event) {
+      if (event) { event.preventDefault(); event.stopPropagation(); }
+      const menu = document.getElementById('alerts-dd-menu');
+      if (!menu) return;
+      closeOtherTabMenus('alerts');
+      const open = !menu.classList.contains('open');
+      menu.classList.toggle('open', open);
+      const btn = document.getElementById('alerts-tab-btn');
+      if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+    function closeAlertsMenu() {
+      const menu = document.getElementById('alerts-dd-menu');
+      if (menu) menu.classList.remove('open');
+      const btn = document.getElementById('alerts-tab-btn');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
+    // Show one view of the tab and load it.
+    function alShowKind(kind) {
+      _alKind = kind === 'fleets' ? 'fleets' : 'personal';
+      staffRemember(STAFF_AL_KIND_KEY, _alKind);
+      document.getElementById('al-view-personal').style.display = _alKind === 'personal' ? '' : 'none';
+      document.getElementById('al-view-fleets').style.display = _alKind === 'fleets' ? '' : 'none';
+      document.querySelectorAll('#alerts-dd-menu [data-alkind]').forEach((b) => b.classList.toggle('active', b.dataset.alkind === _alKind));
+      if (_alKind === 'fleets') alLoadFleets(); else alLoad();
+    }
+    function openAlertsView(kind) {
+      closeAlertsMenu();
+      _alKind = kind === 'fleets' ? 'fleets' : 'personal';
+      if (currentTab !== 'alerts') switchTab('alerts'); else alShowKind(_alKind);
+    }
+    document.addEventListener('click', (e) => {
+      const dd = document.getElementById('alerts-dd');
+      if (dd && !dd.contains(e.target)) closeAlertsMenu();
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAlertsMenu(); });
     function alPresetRow(p) {
       return `<div class="al-preset">
         <input class="al-in" data-f="key" placeholder="key" value="${escapeHtml(p.key || '')}" ${p.key ? 'readonly' : ''}>
@@ -17499,6 +17675,8 @@
       const n = (d.fleets || []).filter((f) => f.status === 'pending').length + (d.pending_members || []).length;
       const b = document.getElementById('dd-fleets-badge');
       if (b) { b.textContent = n; b.style.display = n ? '' : 'none'; }
+      const tb = document.getElementById('alerts-badge');
+      if (tb) { tb.textContent = n; tb.style.display = n ? '' : 'none'; }
     }
     let alFleetOpen = null;
     let alFleetShowRejected = false;
@@ -17539,7 +17717,7 @@
         + `<div class="al-sub" style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap"><span>All fleets (${otherFleets.length})</span><label style="text-transform:none;letter-spacing:0;font-size:0.8rem;display:inline-flex;gap:0.35rem;align-items:center;cursor:pointer"><input type="checkbox" ${alFleetShowRejected ? 'checked' : ''} onchange="alFleetShowRejected = this.checked; alLoadFleets()"> Show rejected</label></div>`
         + (otherFleets.length ? `<div class="al-scroll"><table class="nd-table">${head}<tbody>${otherFleets.map(fleetRow).join('')}</tbody></table></div>` : '<div class="al-help">No approved fleets yet.</div>');
     }
-    function alOpenFleet(id) { alFleetOpen = id; alLoadFleet(id); document.getElementById('requests-fleets-view')?.scrollIntoView({ block: 'start' }); }
+    function alOpenFleet(id) { alFleetOpen = id; alLoadFleet(id); document.getElementById('al-view-fleets')?.scrollIntoView({ block: 'start' }); }
     function alCloseFleet() { alFleetOpen = null; alLoadFleets(); }
     const AL_DUTY = { off: 'Off duty', on: 'Available', at_job: 'At job', busy: 'Busy' };
     const AL_JOB = { awaiting_fc: 'Needs assigning', offered: 'Offered', accepted: 'Accepted', done: 'Done', cancelled: 'Cancelled', missed: 'Missed' };
@@ -17658,8 +17836,8 @@
       if (nodBtn) nodBtn.style.display = tabs.nodes    ? '' : 'none';
       // Alerts curation (abbreviations, presets, subscribers): owner|staff,
       // the same set the backend's canManageUsers gate allows.
-      const alBtn = document.querySelector('[data-tab="alerts"]');
-      if (alBtn) alBtn.style.display = userPermissions.can_manage_users ? '' : 'none';
+      const alDd = document.getElementById('alerts-dd');
+      if (alDd) alDd.style.display = userPermissions.can_manage_users ? '' : 'none';
       // Notify users sits inside Moderation but carries its own permission:
       // reviewing a signup request and telling every account something are
       // not the same power, so the menu entry goes when the flag does.
@@ -17669,10 +17847,8 @@
       // user-management flag rather than the generic Moderation one.
       const akItem = document.getElementById('dd-apikeys-item');
       if (akItem) akItem.style.display = userPermissions.can_manage_users ? '' : 'none';
-      // Fleet signups (tow companies) are approved by user managers; the
-      // count shows on the menu entry straight away.
-      const flItem = document.getElementById('dd-fleets-item');
-      if (flItem) flItem.style.display = userPermissions.can_manage_users ? '' : 'none';
+      // Fleet signups (tow companies) are approved by user managers under
+      // Alerts › Fleet accounts; the count shows on the tab straight away.
       if (userPermissions.can_manage_users) alLoadFleets(true);
 
       // View-only Nodes tab: when the viewer can't manage nodes (node_monitor),
@@ -17723,7 +17899,7 @@
     let _dcFilter = 'pending';
     let _reqKind = 'signup';
     function switchRequestsView(kind) {
-      const views = { signup: 'requests-signup-view', data: 'requests-datachanges-view', apikeys: 'requests-apikeys-view', approvals: 'requests-approvals-view', takedowns: 'requests-takedowns-view', restrictions: 'requests-restrictions-view', notices: 'requests-notices-view', discord: 'requests-discord-view', fleets: 'requests-fleets-view' };
+      const views = { signup: 'requests-signup-view', data: 'requests-datachanges-view', apikeys: 'requests-apikeys-view', approvals: 'requests-approvals-view', takedowns: 'requests-takedowns-view', restrictions: 'requests-restrictions-view', notices: 'requests-notices-view', discord: 'requests-discord-view' };
       Object.entries(views).forEach(([k, id]) => { const el = document.getElementById(id); if (el) el.style.display = (k === kind) ? 'block' : 'none'; });
       if (kind === 'data') loadDataChanges();
       else if (kind === 'apikeys') loadApiKeysView();
@@ -17732,7 +17908,6 @@
       else if (kind === 'restrictions') loadRestrictions();
       else if (kind === 'notices') loadNotices();
       else if (kind === 'discord') loadDiscordNotify();
-      else if (kind === 'fleets') alLoadFleets();
     }
     // Requests dropdown lives in the tab bar and behaves exactly like the Data
     // tab dropdown (toggleDataMenu/openDataMode).
@@ -17784,6 +17959,7 @@
     // One tab-bar menu open at a time. Each toggle stops its click reaching
     // the document-level closers, so it closes the other menus itself.
     function closeOtherTabMenus(keep) {
+      if (keep !== 'alerts') closeAlertsMenu();
       if (keep !== 'tickets') closeTicketsMenu();
       if (keep !== 'requests') closeRequestsMenu();
       if (keep !== 'auth') closeAuthMenu();

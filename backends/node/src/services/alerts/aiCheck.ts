@@ -185,17 +185,32 @@ export function extractJson(text: string): Record<string, unknown> | null {
   }
 }
 
-export function parseReply(text: string, keywords: string[]): AiResult | null {
+/** "Crash / MVA" and "crash mva" are the same keyword to the model. */
+function kwKey(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, '');
+}
+
+export function parseReply(
+  text: string,
+  keywords: string[],
+  opts: { allowNoVerdicts?: boolean } = {},
+): AiResult | null {
   const o = extractJson(text);
   if (!o) return null;
   const verdicts: AiVerdict[] = [];
-  const raw = Array.isArray(o['verdicts']) ? (o['verdicts'] as unknown[]) : [];
-  for (const kw of keywords) {
-    const lower = kw.toLowerCase();
-    const v = raw.find(
-      (x): x is Record<string, unknown> =>
-        !!x && typeof x === 'object' && str((x as Record<string, unknown>)['keyword']).toLowerCase() === lower,
-    );
+  const raw = (Array.isArray(o['verdicts']) ? (o['verdicts'] as unknown[]) : []).filter(
+    (x): x is Record<string, unknown> => !!x && typeof x === 'object',
+  );
+  for (const [i, kw] of keywords.entries()) {
+    const want = kwKey(kw);
+    let v = raw.find((x) => kwKey(str(x['keyword'])) === want);
+    // Close spellings: "MVA" for "Crash / MVA", or the other way round.
+    v ??= raw.find((x) => {
+      const k = kwKey(str(x['keyword']));
+      return k.length >= 3 && (want.includes(k) || k.includes(want));
+    });
+    // One entry per keyword, in order, under other names.
+    if (!v && raw.length === keywords.length && !raw[i]!['keyword']) v = raw[i];
     let status: AiStatus | null = v ? toStatus(v) : null;
     // Bare-key answers: {"MVA": true}.
     if (!status && typeof o[kw] === 'boolean') status = o[kw] ? 'confirmed' : 'not_incident';
@@ -208,7 +223,7 @@ export function parseReply(text: string, keywords: string[]): AiResult | null {
     if (!status) continue;
     verdicts.push({ keyword: kw, status, reason: str(v?.['reason'] ?? o['reason'], 300) });
   }
-  if (verdicts.length === 0) return null;
+  if (verdicts.length === 0 && !opts.allowNoVerdicts) return null;
   const loc = (o['location'] && typeof o['location'] === 'object' ? o['location'] : {}) as Record<string, unknown>;
   const relevantRaw = Array.isArray(o['relevant']) ? o['relevant'] : Array.isArray(o['relevant_calls']) ? o['relevant_calls'] : [];
   const type = str(o['incident_type'], 40).toLowerCase();
@@ -328,7 +343,8 @@ export function filterLocation(
 
 /** One line for the push and the page: "15 Kings Road, Seven Hills". */
 export function locationText(l: AiLocation): string {
-  const street = [l.street, l.cross_street ? `near ${l.cross_street}` : ''].filter(Boolean).join(' ');
+  const cross = l.cross_street.replace(/^\s*(near|at|corner of|cnr\.?)\s+/i, '');
+  const street = [l.street, cross ? `near ${cross}` : ''].filter(Boolean).join(' ');
   const parts = [street, l.suburb, l.landmark && !street ? l.landmark : ''].filter(Boolean);
   // "Huskisson, Huskisson": the model repeats itself.
   return [...new Set(parts)].join(', ');
@@ -363,6 +379,8 @@ export async function runAiCheck(input: PromptInput): Promise<CheckOutcome> {
         model: config.ALERTS_AI_MODEL,
         stream: false,
         think: false,
+        // Stay loaded between checks: a reload costs ~15 s on CPU.
+        keep_alive: '30m',
         format: 'json',
         options: { temperature: 0.1 },
         messages: buildMessages(input),
@@ -374,8 +392,13 @@ export async function runAiCheck(input: PromptInput): Promise<CheckOutcome> {
       return { ok: false, result: null, error: `HTTP ${res.status}`, latencyMs, unreachable: res.status >= 500 };
     }
     const body = (await res.json()) as { message?: { content?: string } };
-    const result = parseReply(body.message?.content ?? '', input.keywords);
-    if (!result) return { ok: false, result: null, error: 'unreadable reply', latencyMs, unreachable: false };
+    const content = body.message?.content ?? '';
+    const result = parseReply(content, input.keywords, { allowNoVerdicts: Boolean(input.previousOverview) });
+    if (!result) {
+      // Keep the start of it, so the staff view shows why.
+      const snippet = content.replace(/\s+/g, ' ').trim().slice(0, 160);
+      return { ok: false, result: null, error: `unreadable reply: ${snippet || '(empty)'}`, latencyMs, unreachable: false };
+    }
     return { ok: true, result, error: '', latencyMs, unreachable: false };
   } catch (err) {
     return {

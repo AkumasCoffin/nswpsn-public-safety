@@ -351,8 +351,13 @@ migration 156.
   Ollama's own `qwen3:4b` tags: they think regardless of `think: false`. Set
   `num_thread` in the Modelfile; inside the LXC Ollama sees every host core and
   stalls. Ollama does not enforce a JSON schema, so the prompt spells out the
-  shape and the parser accepts the usual variations. About 25 s a check at 20
-  either side on CPU.
+  shape and the parser accepts the usual variations (and keeps the start of a
+  reply it can't read, for the staff view). Each request asks Ollama to keep
+  the model loaded for 30 min. On CPU it reads about 88 tokens a second and
+  writes about 12: roughly 35 s a check at 10 either side, 50 s at 20.
+  Set `LLAMA_ARG_CACHE_RAM=1024` in the ollama service: its prompt cache
+  otherwise grows to 8 GB and the container is OOM-killed (seen Dec 18 2026;
+  ollama/ollama#18264).
 - **Incidents.** A match joins an open incident on the same talkgroup if that
   incident's last match or key reception was under 10 minutes before;
   otherwise it starts a new one. Radio IDs are used for context but not for
@@ -360,7 +365,7 @@ migration 156.
   per-keyword cooldown is off: each person gets one alert per incident
   instead, so a keyword the model turned down can still alert on a real job
   minutes later. Each incident is checked once with
-  every matched keyword in one request, with `ALERTS_CONTEXT_EITHER_SIDE` (20)
+  every matched keyword in one request, with `ALERTS_CONTEXT_EITHER_SIDE` (10)
   receptions either side of the first match, from the same talkgroup or the
   same radio IDs only; staff can set 10 to 30 on the Alerts tab, and it drops to
   10 while three or more checks are queued. One check runs at a time, oldest
@@ -386,16 +391,22 @@ migration 156.
   and Map buttons. Up to three quiet updates (low priority) when the model says
   something new happened. Fleet presets get a job with the type and overview
   instead (`fleet_jobs.ai_type`, `ai_overview`), and updates as job notes.
-- **Model down.** If it can't be reached, a waiting match is sent after
-  `ALERTS_AI_OFFLINE_WAIT_SECS` (120) marked Unverified. A match the model has
-  answered for is never sent unchecked.
+- **Model down.** Nothing is sent unchecked. A waiting match stays queued and
+  is checked once the model answers again; if the incident closes first, it is
+  dropped. (The earlier "send marked Unverified after 2 min" fallback was
+  removed Dec 18: only verified alerts go out.)
+- **Incident updates switch.** Personal (`/alerts`, When to alert) and per
+  fleet (owner's Fleet settings), both on by default (migration 157). Off: the
+  first alert only. The model isn't asked for an update unless someone who got
+  the incident still wants them.
 - **Pages.** `/alerts` lists the person's alerts (30 days) and
   `/alerts?alert=<id>` shows one: type, detected possible address, overview,
   key receptions with radio ID and talkgroup, context folded, each linking to
   the reception on rdio. Only the person it was sent to can open it. Report
   false detection logs it and stops updates to that person. Keywords the model
   mostly rejects, or that people often report, get a hint on the page. Staff
-  see model status, keyword stats and recent checks on the Alerts tab.
+  see model status, keyword stats and recent checks under Alerts › Personal
+  alerts, where they can also open anyone's alert settings and change them.
 - **Skipped matching.** Fleet presets with no driver Available and no
   coordinator on duty are not matched at all (`FleetPresetMatchRow.active`), so
   they cost no model time; paused personal alerts were already skipped.

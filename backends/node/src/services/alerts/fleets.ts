@@ -41,6 +41,8 @@ export interface FleetRow {
   service_area?: string;
   /** 'fc': coordinators assign (drivers if none on duty); 'self': drivers take jobs directly. */
   assign_mode?: AssignMode;
+  /** AI-checked jobs get follow-up notes (migration 157). */
+  updates?: boolean;
 }
 
 export type AssignMode = 'fc' | 'self';
@@ -238,7 +240,7 @@ export async function isActiveFleetMember(userId: string): Promise<boolean> {
 export async function getFleet(fleetId: number): Promise<FleetRow | null> {
   const p = await db();
   const r = await p.query<FleetRow>(
-    `SELECT id, name, owner_user_id, status, job_timeout_min, created_at, vehicle_count, driver_count, service_area, assign_mode
+    `SELECT id, name, owner_user_id, status, job_timeout_min, created_at, vehicle_count, driver_count, service_area, assign_mode, updates
        FROM fleets WHERE id = $1`,
     [fleetId],
   );
@@ -297,13 +299,24 @@ export async function setAssignMode(fleetId: number, mode: AssignMode): Promise<
 
 export async function updateFleet(
   fleetId: number,
-  u: { name: string; job_timeout_min: number; vehicle_count: number | null; driver_count: number | null; service_area: string },
+  u: {
+    name: string;
+    job_timeout_min: number;
+    vehicle_count: number | null;
+    driver_count: number | null;
+    service_area: string;
+    /** Left as it is when not given. */
+    updates?: boolean;
+  },
 ): Promise<void> {
   const p = await db();
   await p.query(
-    `UPDATE fleets SET name = $2, job_timeout_min = $3, vehicle_count = $4, driver_count = $5, service_area = $6 WHERE id = $1`,
-    [fleetId, u.name, u.job_timeout_min, u.vehicle_count, u.driver_count, u.service_area],
+    `UPDATE fleets SET name = $2, job_timeout_min = $3, vehicle_count = $4, driver_count = $5, service_area = $6,
+            updates = COALESCE($7, updates)
+      WHERE id = $1`,
+    [fleetId, u.name, u.job_timeout_min, u.vehicle_count, u.driver_count, u.service_area, u.updates ?? null],
   );
+  invalidateAlertConfig();
 }
 
 /**
@@ -756,7 +769,13 @@ const onDutyPresetDrivers = (c: PoolClient, fleetId: number, presetId: number | 
     [fleetId, presetId ?? -1],
   );
 
-function jobTitle(j: Pick<JobRow, 'id' | 'labels' | 'talkgroup_name' | 'talkgroup'> & Partial<Pick<JobRow, 'source'>>): string {
+function jobTitle(
+  j: Pick<JobRow, 'id' | 'labels' | 'talkgroup_name' | 'talkgroup'> & Partial<Pick<JobRow, 'source' | 'ai_type' | 'location_address'>>,
+): string {
+  // AI-checked radio job: what happened and where, like the personal alert.
+  if (j.ai_type && j.source !== 'pager') {
+    return `Job #${j.id} · ${j.ai_type} · ${j.location_address || j.talkgroup_name || `TG ${j.talkgroup}`}`;
+  }
   if (j.source === 'pager') return `Job #${j.id}: ${j.labels.join(', ')} (pager)${j.talkgroup_name ? ` - ${j.talkgroup_name}` : ''}`;
   return `Job #${j.id}: ${j.labels.join(', ')} - ${j.talkgroup_name || `TG ${j.talkgroup}`}`;
 }
@@ -765,7 +784,47 @@ function mdEscape(s: string): string {
   return s.replace(/[\\`*_[\]()<>#|~]/g, (ch) => `\\${ch}`);
 }
 
-function jobBody(j: Pick<JobRow, 'preset_name' | 'talkgroup' | 'talkgroup_name' | 'labels' | 'receptions'> & Partial<Pick<JobRow, 'source' | 'ai_type' | 'ai_overview'>>, lead: string): string {
+function escRe(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * AI-checked radio job, laid out like the personal alert (option B): lead,
+ * type, detected possible address, overview, ONE key reception with the
+ * keyword in bold, a count of the rest, and a small footer line.
+ */
+function aiJobBody(
+  j: Pick<JobRow, 'preset_name' | 'talkgroup' | 'talkgroup_name' | 'labels' | 'receptions'> &
+    Partial<Pick<JobRow, 'ai_type' | 'ai_overview' | 'location_address'>>,
+  lead: string,
+): string {
+  let body = `${lead}\n\n**Incident type:** ${mdEscape(j.ai_type || '')}\n`;
+  if (j.location_address) body += `**Detected possible address:** ${mdEscape(j.location_address)}\n`;
+  if (j.ai_overview) body += `**Overview:** ${mdEscape(j.ai_overview)}\n`;
+  const rx = [...j.receptions].sort((a, b) => a.ts - b.ts);
+  const terms = j.labels.map((l) => l.trim()).filter((l) => l.length >= 2).sort((a, b) => b.length - a.length);
+  const hasTerm = (t: string) => terms.some((l) => t.toLowerCase().includes(l.toLowerCase()));
+  const key = [...rx].reverse().find((r) => hasTerm(r.text)) ?? rx[rx.length - 1];
+  if (key) {
+    const t = new Date(key.ts * 1000).toLocaleTimeString('en-AU', { timeZone: config.SUMMARY_TZ, hour12: false });
+    let text = mdEscape(key.text.trim().slice(0, 600));
+    // Bold the longest keyword found (one only, so overlapping keywords don't nest).
+    const hit = terms.find((l) => key.text.toLowerCase().includes(l.toLowerCase()));
+    if (hit) text = text.replace(new RegExp(escRe(mdEscape(hit)), 'gi'), (m) => `**${m}**`);
+    body += `\n**Key reception · ${t}:**\n"${text}"\n`;
+  }
+  const more = Math.max(0, rx.length - (key ? 1 : 0));
+  if (more > 0) body += `\n+${more} more reception${more === 1 ? '' : 's'} on the job page\n`;
+  body += `\n_Keyword: ${mdEscape(j.labels.join(', '))} · ${mdEscape(j.talkgroup_name || '')} (TG ${j.talkgroup}) · Preset: ${mdEscape(j.preset_name)}_`;
+  return body.slice(0, 3800);
+}
+
+function jobBody(
+  j: Pick<JobRow, 'preset_name' | 'talkgroup' | 'talkgroup_name' | 'labels' | 'receptions'> &
+    Partial<Pick<JobRow, 'source' | 'ai_type' | 'ai_overview' | 'location_address'>>,
+  lead: string,
+): string {
+  if (j.ai_type && j.source !== 'pager') return aiJobBody(j, lead);
   let body = j.source === 'pager'
     ? `${lead}\n\n**Preset:** ${mdEscape(j.preset_name)}\n**Pager:** ${mdEscape(j.labels.join(', '))}\n`
     : `${lead}\n\n**Preset:** ${mdEscape(j.preset_name)}\n**Matched:** ${mdEscape(j.labels.join(', '))}\n` +
@@ -810,7 +869,8 @@ async function pushOffer(topic: string, j: JobRow, token: string, lead: string):
   const loc = locationLine(j);
   const push: Push = {
     title: jobTitle(j),
-    body: jobBody(j, loc ? `${lead}\n\n${loc.trim()}` : lead),
+    // AI jobs show the address in their own layout.
+    body: jobBody(j, loc && !(j.ai_type && j.source !== 'pager') ? `${lead}\n\n${loc.trim()}` : lead),
     priority: 'urgent',
     tags: ['rotating_light'],
     click: null,

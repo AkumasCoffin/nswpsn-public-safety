@@ -580,17 +580,11 @@ const Schema = z.object({
     .string()
     .default('90')
     .transform((s) => Number.parseInt(s, 10)),
-  // While the model is unreachable a match waits this long, then goes out
-  // marked Unverified, so an outage never silences alerts.
-  ALERTS_AI_OFFLINE_WAIT_SECS: z
-    .string()
-    .default('120')
-    .transform((s) => Number.parseInt(s, 10)),
   // Receptions either side of the match sent as context (same talkgroup or
   // same radio id). Staff can override it on the Alerts tab (10-30).
   ALERTS_CONTEXT_EITHER_SIDE: z
     .string()
-    .default('20')
+    .default('10')
     .transform((s) => Number.parseInt(s, 10)),
   // An incident stays open this long after its last related reception.
   ALERTS_INCIDENT_OPEN_MIN: z

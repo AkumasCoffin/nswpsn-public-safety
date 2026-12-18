@@ -5,8 +5,8 @@
  * database and nothing is sent.
  *
  * Run where the model is reachable (its firewall only allows the web host):
- *   npm run ai-alert-check            # 8 filler receptions either side
- *   npm run ai-alert-check -- 20      # 20 either side, as the live default
+ *   npm run ai-alert-check            # 10 filler receptions either side, as the live default
+ *   npm run ai-alert-check -- 20      # 20 either side
  * Needs ALERTS_AI_URL (and the usual backends/.env).
  */
 import { config } from '../src/config.js';
@@ -19,7 +19,7 @@ import {
   type AiStatus,
 } from '../src/services/alerts/aiCheck.js';
 
-const N = Number(process.argv[2]) || 8;
+const N = Number(process.argv[2]) || 10;
 
 const filler = [
   'Sydney, Tanker 7 returning to station.', 'Copy that, Pumper 12 available.',

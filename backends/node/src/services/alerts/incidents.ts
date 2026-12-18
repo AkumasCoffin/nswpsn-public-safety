@@ -24,8 +24,9 @@
  * Sending: a person (or a fleet preset) gets one alert per incident, when one
  * of THEIR keywords is confirmed, then at most MAX_UPDATES quiet updates.
  * Reported / possible stay pending and are re-checked as receptions arrive,
- * and are sent the moment one confirms. If the model can't be reached for
- * ALERTS_AI_OFFLINE_WAIT_SECS, waiting matches go out marked Unverified.
+ * and are sent the moment one confirms. Nothing is ever sent unchecked: if the
+ * model can't be reached, matches wait (and are dropped when the incident
+ * closes). nox, Dec 18: only verified alerts go out.
  *
  * Context: receptions on the same talkgroup or from the same RIDs, from an
  * in-memory buffer the loop fills from its normal read. No extra rdio queries.
@@ -67,6 +68,8 @@ export interface Match {
   talkgroup: number;
   labels: string[];
   hits: Rx[];
+  /** Wants quiet follow-ups (default true). */
+  updates?: boolean;
 }
 
 interface Recipient {
@@ -81,6 +84,7 @@ interface Recipient {
   jobId: number | null;
   reportHash: string | null;
   updates: number;
+  wantsUpdates: boolean;
 }
 
 export interface Incident {
@@ -137,7 +141,7 @@ let lastError = '';
 let startedUp = false;
 let lastPrune = 0;
 let vocabNow: string[][] = [];
-let contextNow = 20;
+let contextNow = 10;
 
 export function _resetIncidentsForTests(): void {
   buffer.clear();
@@ -301,7 +305,9 @@ export function ingestMatches(matches: Match[], nowMs: number): void {
       jobId: null,
       reportHash: null,
       updates: 0,
+      wantsUpdates: m.updates !== false,
     };
+    rec.wantsUpdates = m.updates !== false;
     for (const l of m.labels) {
       rec.labels.add(l);
       if (!inc.labels.has(l)) {
@@ -352,16 +358,26 @@ export async function tickIncidents(nowMs: number, opts: TickOptions): Promise<v
     if (inc.state === 'pending' && fresh && nowMs - inc.lastCheckMs >= RECHECK_GAP_MS && inc.checks < MAX_RECHECKS) {
       enqueue(inc, 'recheck');
     } else if (
-      (inc.state === 'confirmed' || inc.state === 'unverified') &&
+      inc.state === 'confirmed' &&
       fresh &&
+      wantsUpdate(inc) &&
       nowMs - inc.lastCheckMs >= UPDATE_GAP_MS &&
       inc.updatesSent < MAX_UPDATES
     ) {
       enqueue(inc, 'update');
     }
-    await offlineFallback(inc, nowMs);
   }
   void drain();
+}
+
+/** Someone who got this incident still wants follow-ups (switch on, not reported, under the cap). */
+function wantsUpdate(inc: Incident): boolean {
+  for (const r of inc.recipients.values()) {
+    if (r.state !== 'sent' || !r.wantsUpdates || r.updates >= MAX_UPDATES) continue;
+    if (r.deliveryId && reportedIds.has(r.deliveryId)) continue;
+    return true;
+  }
+  return false;
 }
 
 async function closeOne(inc: Incident): Promise<void> {
@@ -370,20 +386,6 @@ async function closeOne(inc: Incident): Promise<void> {
   if (i >= 0) open.splice(i, 1);
   for (const r of inc.recipients.values()) if (r.state === 'waiting') r.state = 'dropped';
   if (inc.dbId) await store.closeIncident(inc.dbId).catch(() => undefined);
-}
-
-/** The model has been unreachable (or unreadable) for too long: send what waits, marked Unverified. */
-async function offlineFallback(inc: Incident, nowMs: number): Promise<void> {
-  // The model answered for this one: it just isn't confirmed (yet). Never send unchecked.
-  if (inc.okChecks > 0) return;
-  const wait = config.ALERTS_AI_OFFLINE_WAIT_SECS * 1000;
-  const waiting = [...inc.recipients.values()].filter((r) => r.state === 'waiting' && nowMs - r.since >= wait);
-  if (waiting.length === 0) return;
-  if (inc.checks === 0 && downSince === null) return; // never tried and not known down: let the queue get to it
-  inc.state = 'unverified';
-  await ensureDbRow(inc);
-  await persist(inc);
-  for (const r of waiting) await deliver(inc, r, 'unverified');
 }
 
 // ---------------------------------------------------------------------------
@@ -484,7 +486,7 @@ async function checkOne(inc: Incident, kind: 'new' | 'recheck' | 'update', n: nu
     lastError = out.error;
     if (out.unreachable) downSince = downSince ?? Date.now();
     log.warn({ incident: inc.dbId, kind, error: out.error, ms: out.latencyMs }, 'alert AI check failed');
-    // Try again on the next tick that brings new receptions, or the offline fallback sends it.
+    // Retried on a later tick (at most once a minute). Nothing is sent unchecked.
     inc.needsCheck = true;
     if (inc.checks < MAX_RECHECKS) inc.lastCheckedMaxId = 0;
     return;
@@ -529,7 +531,7 @@ async function apply(inc: Incident, kind: 'new' | 'recheck' | 'update', res: AiR
   };
 
   const confirmed = new Set([...inc.status].filter(([, s]) => s === 'confirmed').map(([k]) => k));
-  if (confirmed.size > 0) inc.state = inc.state === 'unverified' ? 'unverified' : 'confirmed';
+  if (confirmed.size > 0) inc.state = 'confirmed';
   else if ([...inc.status.values()].length > 0 && [...inc.status.values()].every((s) => s === 'not_incident')) {
     if (inc.state === 'pending') inc.state = 'rejected';
   }
@@ -550,7 +552,7 @@ async function apply(inc: Incident, kind: 'new' | 'recheck' | 'update', res: AiR
   // Alerts for recipients whose keyword is now confirmed.
   for (const r of inc.recipients.values()) {
     if (r.state !== 'waiting') continue;
-    if ([...r.labels].some((l) => confirmed.has(l))) await deliver(inc, r, 'alert');
+    if ([...r.labels].some((l) => confirmed.has(l))) await deliver(inc, r);
   }
 
   // Quiet updates.
@@ -674,23 +676,17 @@ export interface PushParts {
  * a pointer to the rest on AusAware. No score: the model's yes is the reason
  * it was sent.
  */
-export function alertPush(inc: Incident, labels: string[], kind: 'alert' | 'unverified'): PushParts {
+export function alertPush(inc: Incident, labels: string[]): PushParts {
   const res = inc.result;
   const loc = inc.location ? locationText(inc.location) : '';
   const place = loc || inc.tgName;
   const keyList = [...inc.keyIds].map((id) => buffer.get(id)).filter((r): r is Rx => !!r);
   const hits = [...inc.hitIds].map((id) => buffer.get(id)).filter((r): r is Rx => !!r).sort((a, b) => a.id - b.id);
   const key = hits.find((h) => inc.keyIds.has(h.id)) ?? hits[hits.length - 1] ?? keyList[0];
-  if (kind === 'unverified' || !res) {
-    let body = `**Unverified:** the AI check is unavailable, so this is a keyword match only.\n` +
-      `**Matched:** ${mdEscape(labels.join(', '))}\n**Talkgroup:** ${mdEscape(inc.tgName)}\n`;
-    if (key) body += `\n**${hhmmss(key.ts)}:** "${boldTerms(mdEscape(key.transcript.trim().slice(0, 600)), labels)}"\n`;
-    return { title: `Unverified: ${labels.join(', ')} - ${inc.tgName}`, body };
-  }
-  const type = typeLabel(res.incident_type);
+  const type = typeLabel(res?.incident_type ?? '');
   let body = `**Incident type:** ${mdEscape(type)}\n`;
   if (loc) body += `**Detected possible address:** ${mdEscape(loc)}\n`;
-  if (res.overview) body += `**Overview:** ${mdEscape(res.overview)}\n`;
+  if (res?.overview) body += `**Overview:** ${mdEscape(res.overview)}\n`;
   if (key) {
     body += `\n**Key reception · ${hhmmss(key.ts)} · ${mdEscape(inc.tgName)}:**\n"${boldTerms(mdEscape(key.transcript.trim().slice(0, 600)), labels)}"\n`;
   }
@@ -715,12 +711,14 @@ export function updatePush(inc: Incident): PushParts {
   return { title: `Update: ${type} · ${loc || inc.tgName}`, body: body.slice(0, 3800) };
 }
 
-async function deliver(inc: Incident, r: Recipient, kind: 'alert' | 'unverified'): Promise<void> {
+async function deliver(inc: Incident, r: Recipient): Promise<void> {
+  // Only ever called once the model has confirmed: nothing goes out unchecked.
+  const kind = 'alert' as const;
   r.state = 'sent';
   await ensureDbRow(inc);
   const labels = [...r.labels];
   const confirmedLabels = labels.filter((l) => inc.status.get(l) === 'confirmed');
-  const shown = kind === 'alert' && confirmedLabels.length ? confirmedLabels : labels;
+  const shown = confirmedLabels.length ? confirmedLabels : labels;
   if (r.fleet) {
     const keyRx = [...new Set([...inc.keyIds, ...inc.hitIds])]
       .map((id) => buffer.get(id))
@@ -734,10 +732,10 @@ async function deliver(inc: Incident, r: Recipient, kind: 'alert' | 'unverified'
       presetName: r.fleet.name,
       talkgroup: inc.talkgroup,
       talkgroupName: inc.tgName,
-      labels: kind === 'unverified' ? ['Unverified', ...shown] : shown,
+      labels: shown,
       receptions: keyRx.map((h) => ({ id: h.id, ts: h.ts, text: h.transcript.trim() })),
       location: loc ? { lat: null, lng: null, address: loc } : null,
-      ai: kind === 'alert' && inc.result
+      ai: inc.result
         ? { type: typeLabel(inc.result.incident_type), overview: inc.result.overview, incidentId: inc.dbId }
         : { type: '', overview: '', incidentId: inc.dbId },
     }).catch((err) => {
@@ -763,7 +761,7 @@ async function deliver(inc: Incident, r: Recipient, kind: 'alert' | 'unverified'
         return null;
       });
   }
-  const parts = alertPush(inc, shown, kind);
+  const parts = alertPush(inc, shown);
   const actions: string[] = [];
   if (inc.dbId) actions.push(`view, View incident, ${actionUrl(`${siteBase()}/alerts?alert=${inc.dbId}`)}`);
   if (r.deliveryId) {
@@ -771,14 +769,14 @@ async function deliver(inc: Incident, r: Recipient, kind: 'alert' | 'unverified'
   }
   const maps = mapsUrl(inc.location);
   if (maps && actions.length < 3) actions.push(`view, Map, ${actionUrl(maps)}`);
-  const push: Push = { title: parts.title, body: parts.body, priority: 'high', tags: [kind === 'unverified' ? 'warning' : 'rotating_light'], click: null };
+  const push: Push = { title: parts.title, body: parts.body, priority: 'high', tags: ['rotating_light'], click: null };
   const ok = await publish(r.topic, push, actions.length ? actions.join('; ') : undefined);
   if (ok) await markSent(r.userId).catch(() => undefined);
   log.info({ incident: inc.dbId, userId: r.userId, labels: shown, kind, ok }, 'AI alert');
 }
 
 async function sendUpdate(inc: Incident, r: Recipient): Promise<void> {
-  if (r.updates >= MAX_UPDATES) return;
+  if (r.updates >= MAX_UPDATES || !r.wantsUpdates) return;
   // Reported as a false detection: no more about this one.
   if (r.deliveryId && (await isReported(r.deliveryId))) return;
   r.updates += 1;

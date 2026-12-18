@@ -218,6 +218,7 @@ fleetsRouter.patch('/api/fleets/admin/:id{[0-9]+}', staffGate, async (c) => {
       driver_count: countSchema.nullable().default(null),
       service_area: z.string().trim().max(120).default(''),
       assign_mode: z.enum(['fc', 'self']),
+      updates: z.boolean().optional(),
     })
     .safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'name 2 to 80 characters, timeout 1 to 120 minutes, counts 1 to 1000' }, 400);
@@ -311,6 +312,7 @@ fleetsRouter.patch('/api/fleets/:id{[0-9]+}', async (c) => {
       vehicle_count: countSchema.nullable().default(null),
       driver_count: countSchema.nullable().default(null),
       service_area: z.string().trim().max(120).default(''),
+      updates: z.boolean().optional(),
     })
     .safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: 'name 2 to 80 characters, timeout 1 to 120 minutes, counts 1 to 1000' }, 400);
