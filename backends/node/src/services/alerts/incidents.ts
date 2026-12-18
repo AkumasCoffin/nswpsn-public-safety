@@ -376,7 +376,6 @@ export async function tickIncidents(nowMs: number, opts: TickOptions): Promise<v
   void drain();
 }
 
-/** Someone who got this incident still wants follow-ups (switch on, not reported, under the cap). */
 /**
  * Only fleet jobs get follow-up checks (nox, Dec 18): personal alerts are the
  * first alert only, which saves the model a check per incident. A fleet can
@@ -386,6 +385,7 @@ function wantsUpdatesFor(m: Match): boolean {
   return !!m.fleet && m.updates !== false;
 }
 
+/** Someone who got this incident still wants follow-ups (switch on, not reported, under the cap). */
 function wantsUpdate(inc: Incident): boolean {
   for (const r of inc.recipients.values()) {
     if (r.state !== 'sent' || !r.wantsUpdates || r.updates >= MAX_UPDATES) continue;

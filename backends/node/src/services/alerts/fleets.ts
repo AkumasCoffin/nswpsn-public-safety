@@ -884,9 +884,11 @@ async function pushOffer(topic: string, j: JobRow, token: string, lead: string):
   ]);
 }
 
-/** Drivers still on a job or still deciding: notes and location changes go to them. */
-// Once someone has accepted, notes and updates go only to whoever accepted
-// (nox, Dec 18); before that, to everyone still holding the offer.
+/**
+ * Who gets a job's notes, updates and location changes: once someone has
+ * accepted, only whoever accepted (nox, Dec 18); before that, everyone still
+ * holding the offer.
+ */
 const jobDrivers = (c: PoolClient | Awaited<ReturnType<typeof db>>, j: Pick<JobRow, 'id' | 'fleet_id'>) =>
   topicsFor(
     c,
