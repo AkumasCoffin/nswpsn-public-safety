@@ -179,6 +179,9 @@
     .fl-notes { margin-top: 0.55rem; display: flex; flex-direction: column; gap: 0.35rem; }
     .fl-note { font-size: 0.84rem; padding: 0.45rem 0.6rem; border-radius: 8px; background: rgba(59,130,246,0.08); border: 1px solid rgba(59,130,246,0.25); color: var(--text-main); }
     .fl-note .by { display: block; font-size: 0.72rem; color: var(--text-soft); margin-bottom: 0.1rem; }
+    .fl-note.ai { background: rgba(168,85,247,0.08); border-color: rgba(168,85,247,0.3); }
+    .fl-note.ai .by { color: #d8b4fe; }
+    .fl-note.sys { background: rgba(148,163,184,0.08); border-color: rgba(148,163,184,0.25); }
     .fl-panel { margin-top: 0.6rem; padding: 0.7rem; border-radius: 10px; border: 1px solid rgba(249,115,22,0.35); background: rgba(2,6,23,0.4); }
     .fl-panel .fl-sec { margin-top: 0; }
     .fl-pick-drivers { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0.4rem; }
@@ -489,6 +492,18 @@
       if (j.location_lat != null && j.location_lng != null) return `https://www.google.com/maps/search/?api=1&query=${j.location_lat.toFixed(6)},${j.location_lng.toFixed(6)}`;
       return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(j.location_address || '')}`;
     }
+    // A note with no author was added by AusAware itself: an AI update on a
+    // radio job, or a pager stop message. Only notes people write show a name.
+    function noteHtml(n) {
+      const text = String(n.text || '');
+      let cls = '', icon = 'fa-regular fa-note-sticky', by = n.author_name || 'Coordinator', body = text;
+      if (!n.author) {
+        if (/^Update:\s*/.test(text)) { cls = ' ai'; icon = 'fa-solid fa-robot'; by = 'AI update'; body = text.replace(/^Update:\s*/, ''); }
+        else if (/^Stop message:\s*/.test(text)) { cls = ' sys'; icon = 'fa-solid fa-pager'; by = 'Pager stop message'; body = text.replace(/^Stop message:\s*/, ''); }
+        else { cls = ' sys'; icon = 'fa-solid fa-circle-info'; by = 'AusAware'; }
+      }
+      return `<div class="fl-note${cls}"><span class="by"><i class="${icon}"></i> ${esc(by)} · ${fmtTime(n.created_at)}</span>${esc(body)}</div>`;
+    }
     function dueText(iso) {
       const s = Math.round((new Date(iso).getTime() - Date.now()) / 1000);
       if (s <= 0) return 'timing out…';
@@ -646,7 +661,7 @@
         ? `<div class="fl-crew">${crew.map((c) => `<span class="pill ${CREW[c.status]?.[1] || 'pill-gray'}" title="${esc(CREW[c.status]?.[0] || c.status)}">${esc(c.display_name || 'Unnamed')} · ${esc(CREW[c.status]?.[0] || c.status)}</span>`).join('')}</div>`
         : '';
       const notes = (j.notes || []).length
-        ? `<div class="fl-notes">${j.notes.map((n) => `<div class="fl-note"><span class="by"><i class="fa-regular fa-note-sticky"></i> ${esc(n.author_name || 'Coordinator')} · ${fmtTime(n.created_at)}</span>${esc(n.text)}</div>`).join('')}</div>`
+        ? `<div class="fl-notes">${j.notes.map(noteHtml).join('')}</div>`
         : '';
       return `<div class="fl-job st-${esc(j.status)}${takenByOther || (ctx === 'driver' && ['withdrawn', 'declined'].includes(j.offer_status)) ? ' taken' : ''}${focusJob === j.id ? ' focus' : ''}${waiting ? ' mine' : ''}" id="flJob${j.id}">
         <div class="fl-job-head"><span class="fl-job-title"><span class="id">#${j.id}</span>${esc(j.labels.join(', '))}${pager ? ' <span class="fl-src"><i class="fa-solid fa-pager"></i>Pager</span>' : ''}</span>${pill}</div>

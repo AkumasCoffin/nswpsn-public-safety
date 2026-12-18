@@ -193,6 +193,9 @@
     .fl-notes { margin-top: 0.55rem; display: flex; flex-direction: column; gap: 0.35rem; }
     .fl-note { font-size: 0.84rem; padding: 0.45rem 0.6rem; border-radius: 8px; background: rgba(59,130,246,0.08); border: 1px solid rgba(59,130,246,0.25); color: var(--text-main); }
     .fl-note .by { display: block; font-size: 0.72rem; color: var(--text-soft); margin-bottom: 0.1rem; }
+    .fl-note.ai { background: rgba(168,85,247,0.08); border-color: rgba(168,85,247,0.3); }
+    .fl-note.ai .by { color: #d8b4fe; }
+    .fl-note.sys { background: rgba(148,163,184,0.08); border-color: rgba(148,163,184,0.25); }
     .fl-panel { margin-top: 0.6rem; padding: 0.7rem; border-radius: 10px; border: 1px solid rgba(249,115,22,0.35); background: rgba(2,6,23,0.4); }
     .fl-panel .fl-sec { margin-top: 0; }
     .fl-pick-drivers { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0.4rem; }
@@ -398,7 +401,7 @@
         <div class="fl-job-meta"><span><i class="fa-solid fa-tower-broadcast"></i>Traffic Ops North · TG 4102</span><span><i class="fa-solid fa-layer-group"></i>North Shore</span><span><i class="fa-regular fa-clock"></i>18 Dec, 09:13</span><span><i class="fa-solid fa-user"></i>Jo Nguyen</span><span class="loc"><i class="fa-solid fa-location-dot"></i><a href="https://www.google.com/maps/search/?api=1&amp;query=Mona%20Vale%20Road%2C%20St%20Ives" target="_blank" rel="noopener">Mona Vale Road, St Ives</a></span></div>
         <div class="fl-ai"><span class="ty">MVA</span>A single vehicle hit the guard rail on Mona Vale Road. The car is undriveable.</div>
         <div class="fl-crew"><span class="pill pill-green" title="on job">Jo Nguyen · on job</span></div>
-        <div class="fl-notes"><div class="fl-note"><span class="by"><i class="fa-regular fa-note-sticky"></i> Coordinator · 18 Dec, 09:22</span>Update: Driver out of the car, police on scene.</div></div>
+        <div class="fl-notes"><div class="fl-note ai"><span class="by"><i class="fa-solid fa-robot"></i> AI update · 18 Dec, 09:22</span>Driver out of the car, police on scene.</div></div>
         <div class="fl-rx-wrap"><div class="fl-rx"><b>09:13:16</b> Single vehicle into the guard rail, Mona Vale Road, car undriveable</div></div>
         <div class="fl-job-actions"><button tabindex="-1" class="btn btn-secondary"><i class="fa-solid fa-user-plus"></i> Add driver</button><button tabindex="-1" class="btn btn-secondary"><i class="fa-regular fa-note-sticky"></i> Note</button><button tabindex="-1" class="btn btn-secondary"><i class="fa-solid fa-location-dot"></i> Location</button><button tabindex="-1" class="btn btn-secondary">Mark done</button><button tabindex="-1" class="btn btn-danger">Cancel</button><button tabindex="-1" class="btn btn-secondary">History</button></div>
         
