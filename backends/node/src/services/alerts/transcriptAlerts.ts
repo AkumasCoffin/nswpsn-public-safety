@@ -152,6 +152,7 @@ export function compileIndex(cfg: AlertConfig): CompiledIndex {
 // ---------------------------------------------------------------------------
 
 let timer: NodeJS.Timeout | null = null;
+let sweepTimer: NodeJS.Timeout | null = null;
 let running = false;
 /** Highest reception id seen on the first tick; nothing at or below it is pushed. */
 let globalBaseline: number | null = null;
@@ -603,6 +604,12 @@ export function startTranscriptAlertLoop(): void {
   setTimeout(() => void runTranscriptAlertsOnce(), 5_000).unref?.();
   timer = setInterval(() => void runTranscriptAlertsOnce(), secs * 1000);
   timer.unref?.();
+  // Job timers: a job whose accept window ran out moves on within ~5 s, not
+  // at the next (slower) alert tick.
+  sweepTimer = setInterval(() => {
+    void sweepExpiredJobs().catch((err) => log.warn({ err: (err as Error).message }, 'fleet job sweep failed'));
+  }, 5_000);
+  sweepTimer.unref?.();
   log.info(
     {
       secs,
@@ -618,5 +625,9 @@ export function stopTranscriptAlertLoop(): void {
   if (timer) {
     clearInterval(timer);
     timer = null;
+  }
+  if (sweepTimer) {
+    clearInterval(sweepTimer);
+    sweepTimer = null;
   }
 }

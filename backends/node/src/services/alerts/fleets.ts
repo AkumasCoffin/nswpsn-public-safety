@@ -1294,7 +1294,40 @@ export async function setJobLocation(jobId: number, fleetId: number, by: string,
  * drivers; an offer nobody took is missed (broadcast) or handed back to the
  * FC (assigned). Run from the alert loop's tick.
  */
+let sweeping = false;
 export async function sweepExpiredJobs(): Promise<void> {
+  // Runs every few seconds on its own timer and from the alert tick.
+  if (sweeping) return;
+  sweeping = true;
+  try {
+    await sweepOnce();
+  } finally {
+    sweeping = false;
+  }
+}
+
+/**
+ * A cheap fingerprint of everything the fleet page shows: job events (created,
+ * offered, accepted, missed, notes, location...), new jobs, member duty and
+ * roles, and the fleet's settings and presets. The page polls this and
+ * reloads only when it changes, so the board updates within seconds.
+ */
+export async function fleetVersion(fleetId: number): Promise<string> {
+  const p = await db();
+  const r = await p.query<{ v: string }>(
+    `SELECT concat_ws(':',
+       (SELECT coalesce(max(e.id), 0) FROM fleet_job_events e JOIN fleet_jobs j ON j.id = e.job_id WHERE j.fleet_id = $1),
+       (SELECT coalesce(max(id), 0) FROM fleet_jobs WHERE fleet_id = $1),
+       (SELECT md5(coalesce(string_agg(m::text, ',' ORDER BY m.user_id), '')) FROM fleet_members m WHERE m.fleet_id = $1),
+       (SELECT md5(coalesce(string_agg(fp::text, ',' ORDER BY fp.id), '')) FROM fleet_presets fp WHERE fp.fleet_id = $1),
+       (SELECT md5(f::text) FROM fleets f WHERE f.id = $1)
+     ) AS v`,
+    [fleetId],
+  );
+  return r.rows[0]?.v ?? '';
+}
+
+async function sweepOnce(): Promise<void> {
   const p = await getPool();
   if (!p) return;
   // 'All go' jobs already under way: picked drivers who never answered drop off.

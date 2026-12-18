@@ -500,6 +500,13 @@
         const s = (new Date(el.dataset.due).getTime() - Date.now()) / 1000;
         el.lastChild.textContent = dueText(el.dataset.due);
         el.classList.toggle('urgent', s < 60);
+        // Timer done: the server moves the job on within ~5 s; look sooner
+        // than the next poll, and once more in case the sweep hadn't run yet.
+        if (s <= 0 && !el.dataset.fired) {
+          el.dataset.fired = '1';
+          setTimeout(() => void liveTick(true), 1500);
+          setTimeout(() => void liveTick(true), 6500);
+        }
       });
     }, 1000);
 
@@ -1199,13 +1206,36 @@
       render();
     }
 
-    // Keep the board current without disturbing an open editor or a half-typed field.
-    setInterval(() => {
-      if (document.hidden || editing || panel || !fleetId || inviteCode) return;
+    // Live board: poll a cheap fingerprint every 4 s and reload only when it
+    // changes (a new job, accept, decline, timeout, note, duty change...).
+    // A change waits while an editor, a panel or a half-typed field is open,
+    // and is picked up as soon as it closes.
+    let liveVersion = null;
+    let liveStale = false;
+    let liveBusy = false;
+    function liveBlocked() {
+      if (editing || panel) return true;
       const a = document.activeElement;
-      if (a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA')) return;
-      refresh().catch(() => undefined);
-    }, 20000);
+      return !!(a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA'));
+    }
+    async function liveTick(force = false) {
+      if (liveBusy || document.hidden || !fleetId || inviteCode) return;
+      liveBusy = true;
+      try {
+        const r = await api('GET', `/api/fleets/${fleetId}/version`);
+        if (force || (liveVersion !== null && r.v !== liveVersion)) liveStale = true;
+        liveVersion = r.v;
+        if (liveStale && !liveBlocked()) {
+          liveStale = false;
+          await refresh();
+        }
+      } catch { /* next tick */ } finally {
+        liveBusy = false;
+      }
+    }
+    setInterval(() => void liveTick(), 4000);
+    // Back on the tab: catch up at once.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) void liveTick(true); });
     setTimeout(load, 0);
   })();
   </script>

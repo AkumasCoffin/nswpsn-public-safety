@@ -507,6 +507,11 @@ vehicles (`api/fleet.ts`, `wire?tab=fleet`), which are unrelated. Code:
   ("Missed job alerts" on the fleet page, `fleet_members.notify_missed`, off by
   default, migration 151) and never sent while that person is At job or Busy.
   Missed jobs always stay on the board. The timeout is per fleet (`job_timeout_min`, default 5).
+  Expired jobs are swept every 5 s on their own timer (`sweepExpiredJobs`),
+  not only on the alert tick. The fleet page is live: it polls
+  `GET /api/fleets/:id/version` (a fingerprint of job events, members, presets
+  and settings) every 4 s and reloads the board when it changes, holding off
+  while an editor, panel or text field is open.
 - **Coordinator tools** (migration 152). A coordinator assigns a job to one or
   more drivers (`POST .../jobs/:jobId/assign` with `user_ids` and `kind`):
   `all` ("All go": every picked driver who accepts is on the job, e.g. several

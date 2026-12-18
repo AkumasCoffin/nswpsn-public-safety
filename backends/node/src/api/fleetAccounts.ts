@@ -56,6 +56,7 @@ import {
   jobsForDriver,
   listInvites,
   listJobs,
+  fleetVersion,
   listMembers,
   listPresets,
   myMemberships,
@@ -511,6 +512,18 @@ async function savePresetRoute(c: Context, presetId: number | null) {
 // Choices for a pager preset: incident types seen in the last 14 days (most
 // common first) and every capcode Pagermon knows. Cached for ten minutes.
 let pagerOptsCache: { at: number; body: { types: FacetCount[]; capcodes: PagerCapcodeEntry[] } } | null = null;
+// The page polls this every few seconds and reloads the board when it changes.
+fleetsRouter.get('/api/fleets/:id{[0-9]+}/version', async (c) => {
+  const m = await member(c);
+  if (m instanceof Response) return m;
+  try {
+    c.header('Cache-Control', 'no-store');
+    return c.json({ v: await fleetVersion(m.fleetId) });
+  } catch (err) {
+    return fail(c, err, 'version');
+  }
+});
+
 fleetsRouter.get('/api/fleets/:id{[0-9]+}/pager-options', async (c) => {
   const m = await member(c);
   if (m instanceof Response) return m;
