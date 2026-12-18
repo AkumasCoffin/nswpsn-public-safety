@@ -4,7 +4,7 @@
   <script defer src="https://analytics.forcequit.xyz/script.js" data-website-id="32d5fcbf-4330-4223-a341-12b063edf831"></script>
   <meta charset="UTF-8" />
   <title>AusAware – Fleet accounts for tow companies and news crews</title>
-  <meta name="description" content="AusAware fleet accounts turn NSW radio transcripts and pager messages into jobs for your crew: area presets, keywords, talkgroups, driver status and first-to-accept jobs over ntfy.">
+  <meta name="description" content="AusAware fleet accounts turn NSW radio transcripts and pager messages into jobs for your crew: AI-verified alerts, area presets, keywords, talkgroups, driver status and first-to-accept jobs over ntfy.">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0" />
   <meta name="theme-color" content="#0f172a">
   <meta name="author" content="Forcequit">
@@ -12,14 +12,14 @@
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://ausaware.forcequit.xyz/fleet-accounts">
   <meta property="og:title" content="AusAware – Fleet accounts for tow companies and news crews">
-  <meta property="og:description" content="Turn NSW radio transcripts and pager messages into jobs for your crew: area presets, keywords, talkgroups, driver status and first-to-accept jobs.">
+  <meta property="og:description" content="Turn NSW radio transcripts and pager messages into jobs for your crew: AI-verified alerts, area presets, keywords, talkgroups, driver status and first-to-accept jobs.">
   <meta property="og:image" content="https://ausaware.forcequit.xyz/assets/AusAware_filled_background.jpg">
   <meta property="og:site_name" content="AusAware">
 
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:url" content="https://ausaware.forcequit.xyz/fleet-accounts">
   <meta name="twitter:title" content="AusAware – Fleet accounts for tow companies and news crews">
-  <meta name="twitter:description" content="Turn NSW radio transcripts and pager messages into jobs for your crew: area presets, keywords, talkgroups, driver status and first-to-accept jobs.">
+  <meta name="twitter:description" content="Turn NSW radio transcripts and pager messages into jobs for your crew: AI-verified alerts, area presets, keywords, talkgroups, driver status and first-to-accept jobs.">
   <meta name="twitter:image" content="https://ausaware.forcequit.xyz/assets/AusAware_filled_background.jpg">
 
   <link rel="canonical" href="https://ausaware.forcequit.xyz/fleet-accounts">
@@ -35,6 +35,8 @@
   <script src="js/agencies.js?v=1"></script>
   <style>
     /* Dashboard styles copied from fleet-account.html so the sample matches the real page. */
+    /* Page-specific bits only. Layout, cards, inputs, buttons and pills are the
+       site's own (.main-header, .card-grid, .card, .form-input, .btn, .pill). */
     .al-msg { text-align: center; color: var(--text-muted); padding: 2.5rem 1rem; }
     .al-kv { display: grid; grid-template-columns: max-content 1fr auto; gap: 0.5rem 0.8rem; align-items: center; }
     .al-kv .form-label { margin: 0; }
@@ -93,11 +95,13 @@
     .fl-job-head { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
     .fl-job-title { font-weight: 600; color: var(--text-main); margin-right: auto; }
     .fl-job-meta { font-size: 0.78rem; color: var(--text-soft); margin-top: 0.25rem; }
+    .fl-ai { margin-top: 0.45rem; font-size: 0.85rem; line-height: 1.45; color: var(--text-main); }
+    .fl-ai .ty { display: inline-block; margin-right: 0.45rem; padding: 0.05rem 0.45rem; border-radius: 6px; background: rgba(249,115,22,0.14); color: var(--accent); font-size: 0.74rem; font-weight: 600; }
     .fl-rx { font-size: 0.84rem; margin-top: 0.5rem; padding-left: 0.6rem; border-left: 2px solid var(--border-subtle); color: var(--text-main); }
     .fl-rx b { color: var(--text-soft); font-weight: 500; font-variant-numeric: tabular-nums; }
     .fl-job-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-top: 0.6rem; }
     .fl-job-actions select { width: auto; min-width: 180px; padding: 0.4rem 0.5rem; }
-    .fl-job-actions .btn { padding: 0.4rem 0.8rem; font-size: 0.82rem; }
+    .fl-job-actions .btn { padding: 0.4rem 0.8rem; font-size: 0.82rem; gap: 0.4rem; }
     .fl-events { font-size: 0.78rem; color: var(--text-soft); margin-top: 0.5rem; }
     .fl-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
     .fl-me { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.2rem 2rem; align-items: start; }
@@ -161,6 +165,11 @@
     .fl-job-meta .due { color: #fde68a; }
     .fl-rx-wrap { margin-top: 0.55rem; padding: 0.5rem 0.65rem; border-radius: 8px; background: rgba(2,6,23,0.45); border: 1px solid rgba(148,163,184,0.1); }
     .fl-rx-wrap .fl-rx { margin-top: 0; padding: 0.15rem 0 0.15rem 0.6rem; }
+    .fl-rx .who { color: #fbbf24; font-weight: 500; margin-right: 0.25rem; }
+    .fl-src { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; padding: 0.12rem 0.45rem; border-radius: 999px; background: rgba(251,191,36,0.12); color: #fbbf24; border: 1px solid rgba(251,191,36,0.28); }
+    .al-tg.cap { grid-template-columns: auto 1fr 5.5rem; }
+    .al-tg.cap .tgid { text-align: right; }
+    .al-tg-more { padding: 0.6rem 0.75rem; color: var(--text-soft); font-size: 0.8rem; }
     .fl-rx-wrap .fl-rx + .fl-rx { margin-top: 0.3rem; }
     .fl-avatar { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 0.74rem; font-weight: 700; color: #fff; background: #334155; position: relative; }
     .fl-avatar .dot { position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--bg-elevated); background: #64748b; }
@@ -170,6 +179,34 @@
     .fl-person + .fl-person { border-top: 1px solid rgba(148,163,184,0.08); }
     .fl-person .nm { color: var(--text-main); font-size: 0.86rem; flex: 1; min-width: 0; overflow-wrap: anywhere; }
     .fl-me-block + .fl-me-block { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid rgba(148,163,184,0.12); }
+    /* tabs */
+    .fl-tabs { display: flex; gap: 0.3rem; border-bottom: 1px solid var(--border-subtle); flex-wrap: wrap; }
+    .fl-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--text-soft); padding: 0.6rem 1rem; cursor: pointer; font-size: 0.9rem; font-weight: 600; margin-bottom: -1px; display: inline-flex; gap: 0.45rem; align-items: center; }
+    .fl-tabs button.on { color: #fff; border-bottom-color: var(--accent); }
+    @media (max-width: 700px) { .fl-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .fl-tabs button { padding: 0.55rem 0.7rem; font-size: 0.84rem; white-space: nowrap; } }
+    .fl-tabs button .n { font-size: 0.7rem; background: var(--accent); color: #fff; border-radius: 999px; padding: 0.05rem 0.45rem; }
+    /* job extras */
+    .fl-job-meta .loc a { color: #93c5fd; }
+    .fl-job-meta .due.urgent { color: #fca5a5; font-weight: 600; }
+    .fl-crew { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.45rem; }
+    .fl-crew .pill { text-transform: none; letter-spacing: 0; font-size: 0.74rem; }
+    .fl-notes { margin-top: 0.55rem; display: flex; flex-direction: column; gap: 0.35rem; }
+    .fl-note { font-size: 0.84rem; padding: 0.45rem 0.6rem; border-radius: 8px; background: rgba(59,130,246,0.08); border: 1px solid rgba(59,130,246,0.25); color: var(--text-main); }
+    .fl-note .by { display: block; font-size: 0.72rem; color: var(--text-soft); margin-bottom: 0.1rem; }
+    .fl-panel { margin-top: 0.6rem; padding: 0.7rem; border-radius: 10px; border: 1px solid rgba(249,115,22,0.35); background: rgba(2,6,23,0.4); }
+    .fl-panel .fl-sec { margin-top: 0; }
+    .fl-pick-drivers { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0.4rem; }
+    .fl-pick-drivers .al-opt { padding: 0.45rem 0.6rem; }
+    .fl-pick-drivers .al-opt.dim { opacity: 0.5; cursor: not-allowed; }
+    .fl-kind { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-top: 0.7rem; }
+    .fl-kind .fl-duty button { padding: 0.4rem 0.8rem; font-size: 0.82rem; }
+    .fl-panel-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: flex-end; margin-top: 0.7rem; }
+    .fl-panel-actions .btn { padding: 0.45rem 0.9rem; font-size: 0.84rem; }
+    .fl-map { height: 260px; border-radius: 8px; margin-top: 0.6rem; border: 1px solid var(--border-subtle); background: #0b1220; }
+    .fl-geo-results { margin-top: 0.4rem; display: flex; flex-direction: column; gap: 0.25rem; }
+    .fl-geo-results button { text-align: left; background: rgba(15,23,42,0.6); border: 1px solid var(--border-subtle); color: var(--text-main); border-radius: 8px; padding: 0.45rem 0.6rem; cursor: pointer; font-size: 0.82rem; }
+    .fl-geo-results button:hover { border-color: rgba(249,115,22,0.6); }
+    .fl-geo-note { font-size: 0.72rem; color: var(--text-soft); margin-top: 0.4rem; }
     @media (max-width: 1250px) {
       .fl-dash { grid-template-columns: 1fr; }
       .fl-side { order: -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem; align-items: start; }
@@ -209,8 +246,8 @@
       .fl-job-actions select { flex: 1 1 100%; }
       .al-actions .btn { flex: 1 1 auto; justify-content: center; }
     }
-  
-    /* ---- about page ---- */
+
+    /* This page's own. */
     .fa-hero { background: radial-gradient(circle at 100% 0, rgba(34,197,94,0.10), transparent 50%), radial-gradient(circle at 0 0, rgba(249,115,22,0.16), transparent 55%), var(--bg-elevated); }
     .fa-hero .card-body { padding: 1.6rem 1.6rem 1.5rem; }
     .fa-kicker { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--accent); font-weight: 600; }
@@ -304,6 +341,7 @@
         <div class="fa-kicker">For tow companies and news crews</div>
         <h2>Hear about the jobs in your area first, and get the right person moving.</h2>
         <p>AusAware transcribes NSW emergency radio. A fleet account watches those transcripts, and emergency pager messages, for what matters to your business in the areas you cover, and turns each match into a job your team can accept from their phone.</p>
+        <p><b>Every radio alert is verified by AI before it's sent.</b> An AI model reads the radio traffic around each match, and only incidents confirmed on air become jobs, each with the incident type, a short overview and a detected possible address. Chatter, cancelled jobs and false alarms never reach your phone.</p>
         <p>It's built for tow companies and news crews, but it may suit other teams that respond to incidents too.</p>
         <div class="fa-cta"><a class="btn btn-primary" href="signup?as=fleet"><i class="fa-solid fa-truck"></i> Register a fleet</a><a class="btn btn-secondary" href="#sample"><i class="fa-solid fa-table-columns"></i> See a sample dashboard</a></div>
         <div class="fa-who">
@@ -313,35 +351,108 @@
         </div>
       </div></article>
 
-      <article class="card card-wide"><div class="card-header"><div class="card-title">What you get</div><div class="card-tag">Features</div></div><div class="card-body"><div class="fa-feats"><div class="fa-feat"><span class="ic"><i class="fa-solid fa-layer-group"></i></span><div><b>Presets per area</b><span>One preset for each area you cover, with its own keywords, talkgroups and drivers.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-tags"></i></span><div><b>Keywords that understand radio</b><span>Ready-made phrase lists plus your own words. Abbreviations work both ways, so MVA also matches "motor vehicle accident". Mentions that say it isn't happening are ignored: "no persons trapped" won't set off a "persons trapped" keyword, and "false alarm" cancels the match.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-tower-broadcast"></i></span><div><b>Talkgroup filter</b><span>Choose which radio talkgroups to watch, such as the ones that cover your area. Search by name, short label or TGID (talkgroup number), or leave it on all.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-pager"></i></span><div><b>Pager messages too</b><span>Pager presets turn emergency pages into jobs, filtered by capcode (the brigade or station paged) and incident type, such as MVA. Every page of the same incident goes on one job, and a stop message is passed on to the drivers.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-chart-line"></i></span><div><b>Spike detection</b><span>Optional: only create a job when the talkgroup is also much busier than usual, which usually means a bigger incident.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-route"></i></span><div><b>Two ways to route jobs</b><span>Either a coordinator picks a driver for each job, or every available driver is offered it and the first to accept gets it.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-user-clock"></i></span><div><b>Driver status</b><span>Off duty, Available, At job or Busy. Only Available drivers are offered jobs, and accepting sets them to At job.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-bell"></i></span><div><b>Push to phones with ntfy</b><span>Each member gets the fleet's jobs on their own private channel in the free ntfy app, with Accept and Decline right on the notification.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-hourglass-half"></i></span><div><b>Timeouts and missed jobs</b><span>If nobody takes a job in time it's marked missed on the board. You can opt in to a push when that happens; it's never sent while you're at a job.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-volume-xmark"></i></span><div><b>No repeat spam</b><span>After a keyword alerts on a talkgroup, that keyword stays quiet on that talkgroup for a while, so an ongoing incident doesn't keep pinging everyone.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-user-plus"></i></span><div><b>Invite your crew</b><span>Invite coordinators and drivers with a one-time link. Members keep their own accounts and can be in more than one fleet.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-user-shield"></i></span><div><b>Personal alerts stay separate</b><span>Fleet jobs come on their own channel, so members can still set up their own personal keyword alerts.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-clipboard-list"></i></span><div><b>Job board and history</b><span>Open jobs, who took what, and the transcript lines that triggered each job, all in one place.</span></div></div></div></div></article>
+      <article class="card card-wide"><div class="card-header"><div class="card-title">What you get</div><div class="card-tag">Features</div></div><div class="card-body"><div class="fa-feats"><div class="fa-feat"><span class="ic"><i class="fa-solid fa-robot"></i></span><div><b>Verified by AI</b><span>Every keyword match is checked by an AI model against the receptions around it before anyone is notified. Only confirmed incidents are sent, with the type, an overview and a detected possible address. Jobs then get short updates when something new happens, such as a person freed or a road reopened.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-layer-group"></i></span><div><b>Presets per area</b><span>One preset for each area you cover, with its own keywords, talkgroups and drivers.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-tags"></i></span><div><b>Keywords that understand radio</b><span>Ready-made phrase lists plus your own words. Abbreviations work both ways, so MVA also matches "motor vehicle accident". Mentions that say it isn't happening are ignored: "no persons trapped" won't set off a "persons trapped" keyword, and "false alarm" cancels the match.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-tower-broadcast"></i></span><div><b>Talkgroup filter</b><span>Choose which radio talkgroups to watch, such as the ones that cover your area. Search by name, short label or TGID (talkgroup number), or leave it on all.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-pager"></i></span><div><b>Pager messages too</b><span>Pager presets turn emergency pages into jobs, filtered by capcode (the brigade or station paged) and incident type, such as MVA. Every page of the same incident goes on one job, and a stop message is passed on to the drivers.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-chart-line"></i></span><div><b>Spike detection</b><span>Optional: only create a job when the talkgroup is also much busier than usual, which usually means a bigger incident.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-route"></i></span><div><b>Two ways to route jobs</b><span>Either a coordinator picks a driver for each job, or every available driver is offered it and the first to accept gets it.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-user-clock"></i></span><div><b>Driver status</b><span>Off duty, Available, At job or Busy. Only Available drivers are offered jobs, and accepting sets them to At job.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-bell"></i></span><div><b>Push to phones with ntfy</b><span>Each member gets the fleet's jobs on their own private channel in the free ntfy app, with Accept and Decline right on the notification.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-hourglass-half"></i></span><div><b>Timeouts and missed jobs</b><span>If nobody takes a job in time it's marked missed on the board. You can opt in to a push when that happens; it's never sent while you're at a job.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-volume-xmark"></i></span><div><b>No repeat spam</b><span>After a keyword alerts on a talkgroup, that keyword stays quiet on that talkgroup for a while, so an ongoing incident doesn't keep pinging everyone.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-user-plus"></i></span><div><b>Invite your crew</b><span>Invite coordinators and drivers with a one-time link. Members keep their own accounts and can be in more than one fleet.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-user-shield"></i></span><div><b>Personal alerts stay separate</b><span>Fleet jobs come on their own channel, so members can still set up their own personal keyword alerts.</span></div></div><div class="fa-feat"><span class="ic"><i class="fa-solid fa-clipboard-list"></i></span><div><b>Job board and history</b><span>Open jobs, who took what, and the transcript lines that triggered each job, all in one place.</span></div></div></div></div></article>
 
       <article class="card card-wide"><div class="card-header"><div class="card-title">How it works</div><div class="card-tag">4 steps</div></div><div class="card-body"><ol class="fa-steps">
         <li><b>Register</b>Sign up and register your fleet with your vehicles, drivers and service area. Our team checks and approves it.</li>
         <li><b>Set up presets</b>Make a preset for each area: pick keywords and talkgroups and the drivers who cover it.</li>
         <li><b>Invite your crew</b>Send invite links. Each member installs the ntfy app and subscribes to their fleet jobs channel.</li>
-        <li><b>Take jobs</b>Matches become jobs. A coordinator assigns them, or available drivers accept them first come, first served.</li>
+        <li><b>Take jobs</b>Matches are verified by AI, then become jobs. A coordinator assigns them, or available drivers accept them first come, first served.</li>
       </ol></div></article>
 
       <article class="card card-wide" id="sample"><div class="card-body fa-sample-head"><div><h3>Sample dashboard</h3><p>What an owner or coordinator sees. All names and jobs below are made up.</p></div><a class="btn btn-secondary" href="signup?as=fleet"><i class="fa-solid fa-truck"></i> Register a fleet</a></div></article>
-      <div class="card-wide fa-sample" role="img" aria-label="Sample fleet dashboard with made-up data"><span class="fa-ribbon">Sample · made-up data</span><article class="card card-wide fl-hero"><div class="card-body"><div class="fl-hero-top">
-  <div class="fl-hero-name"><span class="fl-hero-icon"><i class="fa-solid fa-truck"></i></span><div><h2>Sample Towing Co.</h2><div class="fl-hero-sub"><span><i class="fa-solid fa-location-dot"></i>North Shore, Hills District</span><span><i class="fa-solid fa-truck-pickup"></i>5 vehicles · 5 drivers</span><span><i class="fa-solid fa-users"></i>6 members</span></div></div></div>
-  <div class="fl-hero-pills"><span class="pill pill-blue">Coordinator assigns</span><span class="pill pill-white">Owner, Coordinator</span></div></div>
-  <div class="fl-stats"><div class="fl-stat hot"><div class="v">3</div><div class="k">Open jobs</div></div><div class="fl-stat warn"><div class="v">2</div><div class="k">Need assigning</div></div><div class="fl-stat good"><div class="v">2</div><div class="k">Drivers available</div></div><div class="fl-stat "><div class="v">1</div><div class="k">Drivers at a job</div></div><div class="fl-stat "><div class="v">9</div><div class="k">Jobs, last 24h</div></div><div class="fl-stat bad"><div class="v">1</div><div class="k">Missed, last 24h</div></div></div></div></article>
-  <div class="fl-dash"><div class="fl-col fl-main"><article class="card card-wide"><div class="card-header"><div class="card-title">Job board</div><div class="card-tag">3 open</div></div><div class="card-body"><div class="fl-job st-awaiting_fc"><div class="fl-job-head"><span class="fl-job-title"><span class="id">#1042</span>Crash / MVA, Tow requested</span><span class="pill pill-yellow">Needs assigning</span></div>
-      <div class="fl-job-meta"><span><i class="fa-solid fa-tower-broadcast"></i>Traffic Ops North · TG 4102</span><span><i class="fa-solid fa-layer-group"></i>North Shore</span><span><i class="fa-regular fa-clock"></i>14 Dec, 08:41</span><span class="due"><i class="fa-solid fa-hourglass-half"></i>times out 08:46</span></div><div class="fl-rx-wrap"><div class="fl-rx"><b>08:41:12</b> Car versus pole, Pacific Highway at Pymble, request a tow truck to attend</div><div class="fl-rx"><b>08:40:31</b> Two vehicle MVA, no persons trapped, lane one blocked</div></div><div class="fl-job-actions"><select class="form-input" tabindex="-1"><option>Assign to…</option></select><button class="btn btn-secondary" tabindex="-1">Assign</button><button class="btn btn-danger" tabindex="-1">Cancel</button></div></div><div class="fl-job st-offered"><div class="fl-job-head"><span class="fl-job-title"><span class="id">#1041</span>Heavy vehicle</span><span class="pill pill-orange">Offered</span></div>
-      <div class="fl-job-meta"><span><i class="fa-solid fa-tower-broadcast"></i>Traffic Ops West · TG 4108</span><span><i class="fa-solid fa-layer-group"></i>Hills District</span><span><i class="fa-regular fa-clock"></i>14 Dec, 08:33</span><span class="due"><i class="fa-solid fa-hourglass-half"></i>times out 08:38</span></div><div class="fl-rx-wrap"><div class="fl-rx"><b>08:33:05</b> Truck broken down M2 westbound near Windsor Road, heavy tow required</div></div><div class="fl-job-actions"><select class="form-input" tabindex="-1"><option>Assign to…</option></select><button class="btn btn-secondary" tabindex="-1">Assign</button><button class="btn btn-danger" tabindex="-1">Cancel</button></div></div><div class="fl-job st-accepted"><div class="fl-job-head"><span class="fl-job-title"><span class="id">#1039</span>Crash / MVA</span><span class="pill pill-green">Accepted</span></div>
-      <div class="fl-job-meta"><span><i class="fa-solid fa-tower-broadcast"></i>Traffic Ops North · TG 4102</span><span><i class="fa-solid fa-layer-group"></i>North Shore</span><span><i class="fa-regular fa-clock"></i>14 Dec, 08:12</span><span><i class="fa-solid fa-user"></i>Jo Nguyen</span></div><div class="fl-rx-wrap"><div class="fl-rx"><b>08:12:47</b> Single vehicle into the guard rail, Mona Vale Road, car undriveable</div></div><div class="fl-job-actions"><button class="btn btn-secondary" tabindex="-1">Mark done</button><button class="btn btn-danger" tabindex="-1">Cancel</button></div></div><div class="fl-sec">Recent</div><div class="fl-job st-done"><div class="fl-job-head"><span class="fl-job-title"><span class="id">#1036</span>Tow requested</span><span class="pill pill-gray">Done</span></div>
-      <div class="fl-job-meta"><span><i class="fa-solid fa-tower-broadcast"></i>Traffic Ops North · TG 4102</span><span><i class="fa-solid fa-layer-group"></i>North Shore</span><span><i class="fa-regular fa-clock"></i>14 Dec, 07:20</span><span><i class="fa-solid fa-user"></i>Alex Reid</span></div></div><div class="fl-job st-missed"><div class="fl-job-head"><span class="fl-job-title"><span class="id">#1035</span>Persons trapped</span><span class="pill pill-red">Missed</span></div>
-      <div class="fl-job-meta"><span><i class="fa-solid fa-tower-broadcast"></i>Traffic Ops West · TG 4108</span><span><i class="fa-solid fa-layer-group"></i>Hills District</span><span><i class="fa-regular fa-clock"></i>14 Dec, 06:58</span></div></div></div></article></div><div class="fl-col fl-side"><article class="card card-wide"><div class="card-header"><div class="card-title">Your status</div><div class="card-tag">Available</div></div><div class="card-body"><div class="fl-me-block"><div class="fl-duty"><button tabindex="-1">Off duty</button><button tabindex="-1" class="on" data-duty="on">Available</button></div>
-  <p class="al-note">While a coordinator is on duty, new jobs come to coordinators to assign.</p></div>
-  <div class="fl-me-block"><div class="fl-sec" style="margin-top:0">Fleet jobs channel</div><p style="margin:0">Each member gets this fleet's jobs on their own private ntfy topic, separate from their personal alerts.</p></div></div></article><article class="card card-wide"><div class="card-header"><div class="card-title">Job routing</div><div class="card-tag">Coordinator</div></div><div class="card-body"><div class="fl-route"><div class="fl-duty"><button tabindex="-1" class="on">Coordinator assigns</button><button tabindex="-1">Self assign</button></div>
-  <p class="al-note" style="margin:0">New jobs wait for an on-duty coordinator to assign a driver.</p></div>
-  <div class="fl-onduty"><div><div class="form-label">Coordinators on duty</div><div class="fl-person"><span class="fl-avatar" style="background:#7c3aed" aria-hidden="true">SC<span class="dot on"></span></span><span class="nm">Sam Carter</span></div></div>
-  <div><div class="form-label">Drivers available</div><div class="fl-person"><span class="fl-avatar" style="background:#b45309" aria-hidden="true">AR<span class="dot on"></span></span><span class="nm">Alex Reid</span></div><div class="fl-person"><span class="fl-avatar" style="background:#be123c" aria-hidden="true">PS<span class="dot on"></span></span><span class="nm">Priya Shah</span></div></div>
-  <div><div class="form-label">At a job</div><div class="fl-person"><span class="fl-avatar" style="background:#0e7490" aria-hidden="true">JN<span class="dot at_job"></span></span><span class="nm">Jo Nguyen</span></div></div>
-  <div><div class="form-label">Busy</div><div class="fl-person"><span class="fl-avatar" style="background:#15803d" aria-hidden="true">RM<span class="dot busy"></span></span><span class="nm">Riley Moss</span></div></div></div></div></article></div></div><article class="card card-wide"><div class="card-header"><div class="card-title">Fleet presets</div><div class="card-tag">2</div></div><div class="card-body"><p>One preset per area you cover. Each has its own keywords and talkgroups and its own drivers.</p><div class="fl-members"><div class="fl-preset-row"><span class="name">North Shore</span><span class="meta tg">3 talkgroups</span><span class="meta drv">3 drivers</span><button class="btn btn-secondary" tabindex="-1">Edit</button></div><div class="fl-preset-row"><span class="name">Hills District</span><span class="meta tg">2 talkgroups</span><span class="meta drv">2 drivers</span><button class="btn btn-secondary" tabindex="-1">Edit</button></div></div></div></article><article class="card card-wide"><div class="card-header"><div class="card-title">Members</div><div class="card-tag">6 active</div></div><div class="card-body"><div class="fl-members"><div class="fl-member head"><span>Name</span><span>Role</span><span>Status</span><span>Alerts</span><span></span></div><div class="fl-member"><span class="name"><span class="fl-avatar" style="background:#7c3aed" aria-hidden="true">SC<span class="dot on"></span></span><span>Sam Carter</span><span class="pill pill-gray">Owner</span></span><span class="roles">Owner, Coordinator</span><span class="status"><span class="pill pill-green">Available</span></span><span class="ntfy"><span class="pill pill-green">ntfy</span></span><span class="act"></span></div><div class="fl-member"><span class="name"><span class="fl-avatar" style="background:#0e7490" aria-hidden="true">JN<span class="dot at_job"></span></span><span>Jo Nguyen</span></span><span class="roles">Driver</span><span class="status"><span class="pill pill-blue">At job</span></span><span class="ntfy"><span class="pill pill-green">ntfy</span></span><span class="act"></span></div><div class="fl-member"><span class="name"><span class="fl-avatar" style="background:#b45309" aria-hidden="true">AR<span class="dot on"></span></span><span>Alex Reid</span></span><span class="roles">Driver</span><span class="status"><span class="pill pill-green">Available</span></span><span class="ntfy"><span class="pill pill-green">ntfy</span></span><span class="act"></span></div><div class="fl-member"><span class="name"><span class="fl-avatar" style="background:#be123c" aria-hidden="true">PS<span class="dot on"></span></span><span>Priya Shah</span></span><span class="roles">Driver</span><span class="status"><span class="pill pill-green">Available</span></span><span class="ntfy"><span class="pill pill-green">ntfy</span></span><span class="act"></span></div><div class="fl-member"><span class="name"><span class="fl-avatar" style="background:#15803d" aria-hidden="true">RM<span class="dot busy"></span></span><span>Riley Moss</span></span><span class="roles">Driver</span><span class="status"><span class="pill pill-yellow">Busy</span></span><span class="ntfy"><span class="pill pill-green">ntfy</span></span><span class="act"></span></div><div class="fl-member"><span class="name"><span class="fl-avatar" style="background:#1d4ed8" aria-hidden="true">CD<span class="dot "></span></span><span>Chris Doyle</span></span><span class="roles">Driver</span><span class="status"><span class="pill pill-gray">Off duty</span></span><span class="ntfy"><span class="pill pill-green">ntfy</span></span><span class="act"></span></div></div></div></article></div>
+      <div class="card-wide fa-sample" role="img" aria-label="Sample fleet dashboard with made-up data"><span class="fa-ribbon">Sample · made-up data</span><article class="card card-wide fl-hero"><div class="card-body">
+        <div class="fl-hero-top">
+          <div class="fl-hero-name"><span class="fl-hero-icon"><i class="fa-solid fa-truck"></i></span>
+            <div><h2>Sample Towing Co.</h2><div class="fl-hero-sub"><span><i class="fa-solid fa-location-dot"></i>North Shore, Hills District</span><span><i class="fa-solid fa-truck-pickup"></i>5 vehicles · 5 drivers</span><span><i class="fa-solid fa-users"></i>6 members</span></div></div></div>
+          <div class="fl-hero-pills"><span class="pill pill-blue">Coordinator assigns</span><span class="pill pill-white">Owner, Coordinator</span></div>
+        </div>
+        <div class="fl-stats"><div class="fl-stat hot"><div class="v">3</div><div class="k">Open jobs</div></div><div class="fl-stat warn"><div class="v">2</div><div class="k">Need assigning</div></div><div class="fl-stat good"><div class="v">2</div><div class="k">Drivers available</div></div><div class="fl-stat "><div class="v">1</div><div class="k">Drivers at a job</div></div><div class="fl-stat "><div class="v">5</div><div class="k">Jobs, last 24h</div></div><div class="fl-stat bad"><div class="v">1</div><div class="k">Missed, last 24h</div></div></div>
+        
+      </div></article><nav class="card-wide fl-tabs" role="tablist"><button tabindex="-1" role="tab" class="on" aria-selected="true"><i class="fa-solid fa-briefcase"></i>Jobs<span class="n">2</span></button><button tabindex="-1" role="tab" class="" aria-selected="false"><i class="fa-solid fa-users"></i>Team &amp; presets</button><button tabindex="-1" role="tab" class="" aria-selected="false"><i class="fa-solid fa-gear"></i>Settings</button></nav><div class="card-wide fl-dash"><div class="fl-col fl-main">
+      <article class="card card-wide">
+        <div class="card-header"><div class="card-title">Job board</div><div class="card-tag">3 open</div></div>
+        <div class="card-body">
+        <div class="fl-job st-awaiting_fc">
+        <div class="fl-job-head"><span class="fl-job-title"><span class="id">#1042</span>Crash / MVA, Tow requested</span><span class="pill pill-yellow">Needs assigning</span></div>
+        <div class="fl-job-meta"><span><i class="fa-solid fa-tower-broadcast"></i>Traffic Ops North · TG 4102</span><span><i class="fa-solid fa-layer-group"></i>North Shore</span><span><i class="fa-regular fa-clock"></i>18 Dec, 09:41</span><span class="due"><i class="fa-solid fa-hourglass-half"></i>3:58 left</span><span class="loc"><i class="fa-solid fa-location-dot"></i><a href="https://www.google.com/maps/search/?api=1&amp;query=Pacific%20Highway%20at%20Pymble" target="_blank" rel="noopener">Pacific Highway at Pymble</a></span></div>
+        <div class="fl-ai"><span class="ty">MVA</span>Two vehicles collided on the Pacific Highway at Pymble. No persons trapped; one lane blocked and a tow truck has been requested.</div>
+        
+        
+        <div class="fl-rx-wrap"><div class="fl-rx"><b>09:40:16</b> Two vehicle MVA, no persons trapped, lane one blocked</div><div class="fl-rx"><b>09:41:16</b> Car versus pole, Pacific Highway at Pymble, request a tow truck to attend</div></div>
+        <div class="fl-job-actions"><button tabindex="-1" class="btn btn-primary"><i class="fa-solid fa-user-plus"></i> Assign</button><button tabindex="-1" class="btn btn-secondary"><i class="fa-regular fa-note-sticky"></i> Note</button><button tabindex="-1" class="btn btn-secondary"><i class="fa-solid fa-location-dot"></i> Location</button><button tabindex="-1" class="btn btn-danger">Cancel</button><button tabindex="-1" class="btn btn-secondary">History</button></div>
+        
+        
+      </div><div class="fl-job st-awaiting_fc">
+        <div class="fl-job-head"><span class="fl-job-title"><span class="id">#1041</span>Breakdown, Heavy tow</span><span class="pill pill-yellow">Needs assigning</span></div>
+        <div class="fl-job-meta"><span><i class="fa-solid fa-tower-broadcast"></i>Traffic Ops West · TG 4108</span><span><i class="fa-solid fa-layer-group"></i>Hills District</span><span><i class="fa-regular fa-clock"></i>18 Dec, 09:39</span><span class="due"><i class="fa-solid fa-hourglass-half"></i>1:58 left</span><span class="loc"><i class="fa-solid fa-location-dot"></i><a href="https://www.google.com/maps/search/?api=1&amp;query=M2%20westbound%20near%20Windsor%20Road" target="_blank" rel="noopener">M2 westbound near Windsor Road</a></span></div>
+        <div class="fl-ai"><span class="ty">Other</span>A truck has broken down on the M2 westbound near Windsor Road and needs a heavy tow.</div>
+        
+        
+        <div class="fl-rx-wrap"><div class="fl-rx"><b>09:39:16</b> Truck broken down M2 westbound near Windsor Road, heavy tow required</div></div>
+        <div class="fl-job-actions"><button tabindex="-1" class="btn btn-primary"><i class="fa-solid fa-user-plus"></i> Assign</button><button tabindex="-1" class="btn btn-secondary"><i class="fa-regular fa-note-sticky"></i> Note</button><button tabindex="-1" class="btn btn-secondary"><i class="fa-solid fa-location-dot"></i> Location</button><button tabindex="-1" class="btn btn-danger">Cancel</button><button tabindex="-1" class="btn btn-secondary">History</button></div>
+        
+        
+      </div><div class="fl-job st-accepted">
+        <div class="fl-job-head"><span class="fl-job-title"><span class="id">#1040</span>Crash / MVA</span><span class="pill pill-green">Accepted</span></div>
+        <div class="fl-job-meta"><span><i class="fa-solid fa-tower-broadcast"></i>Traffic Ops North · TG 4102</span><span><i class="fa-solid fa-layer-group"></i>North Shore</span><span><i class="fa-regular fa-clock"></i>18 Dec, 09:13</span><span><i class="fa-solid fa-user"></i>Jo Nguyen</span><span class="loc"><i class="fa-solid fa-location-dot"></i><a href="https://www.google.com/maps/search/?api=1&amp;query=Mona%20Vale%20Road%2C%20St%20Ives" target="_blank" rel="noopener">Mona Vale Road, St Ives</a></span></div>
+        <div class="fl-ai"><span class="ty">MVA</span>A single vehicle hit the guard rail on Mona Vale Road. The car is undriveable.</div>
+        <div class="fl-crew"><span class="pill pill-green" title="on job">Jo Nguyen · on job</span></div>
+        <div class="fl-notes"><div class="fl-note"><span class="by"><i class="fa-regular fa-note-sticky"></i> Coordinator · 18 Dec, 09:22</span>Update: Driver out of the car, police on scene.</div></div>
+        <div class="fl-rx-wrap"><div class="fl-rx"><b>09:13:16</b> Single vehicle into the guard rail, Mona Vale Road, car undriveable</div></div>
+        <div class="fl-job-actions"><button tabindex="-1" class="btn btn-secondary"><i class="fa-solid fa-user-plus"></i> Add driver</button><button tabindex="-1" class="btn btn-secondary"><i class="fa-regular fa-note-sticky"></i> Note</button><button tabindex="-1" class="btn btn-secondary"><i class="fa-solid fa-location-dot"></i> Location</button><button tabindex="-1" class="btn btn-secondary">Mark done</button><button tabindex="-1" class="btn btn-danger">Cancel</button><button tabindex="-1" class="btn btn-secondary">History</button></div>
+        
+        
+      </div>
+        <div class="fl-sec">Recent</div><div class="fl-job st-done">
+        <div class="fl-job-head"><span class="fl-job-title"><span class="id">#1038</span>Tow requested</span><span class="pill pill-gray">Done</span></div>
+        <div class="fl-job-meta"><span><i class="fa-solid fa-tower-broadcast"></i>Traffic Ops North · TG 4102</span><span><i class="fa-solid fa-layer-group"></i>North Shore</span><span><i class="fa-regular fa-clock"></i>18 Dec, 08:21</span><span><i class="fa-solid fa-user"></i>Alex Reid</span></div>
+        <div class="fl-ai"><span class="ty">MVA</span>Minor crash in a car park, one car needs towing.</div>
+        
+        
+        
+        <div class="fl-job-actions"><button tabindex="-1" class="btn btn-secondary">History</button></div>
+        
+        
+      </div><div class="fl-job st-missed">
+        <div class="fl-job-head"><span class="fl-job-title"><span class="id">#1035</span>Persons trapped</span><span class="pill pill-red">Missed</span></div>
+        <div class="fl-job-meta"><span><i class="fa-solid fa-tower-broadcast"></i>Traffic Ops West · TG 4108</span><span><i class="fa-solid fa-layer-group"></i>Hills District</span><span><i class="fa-regular fa-clock"></i>18 Dec, 07:59</span><span class="loc"><i class="fa-solid fa-location-dot"></i><a href="https://www.google.com/maps/search/?api=1&amp;query=Old%20Northern%20Road%2C%20Glenorie" target="_blank" rel="noopener">Old Northern Road, Glenorie</a></span></div>
+        <div class="fl-ai"><span class="ty">Rescue</span>Car rolled on Old Northern Road; one person trapped, crews working to free them.</div>
+        
+        
+        
+        <div class="fl-job-actions"><button tabindex="-1" class="btn btn-secondary">History</button></div>
+        
+        
+      </div></div>
+      </article></div><div class="fl-col fl-side">
+      <article class="card card-wide">
+        <div class="card-header"><div class="card-title">Your status</div><div class="card-tag">Available</div></div>
+        <div class="card-body">
+        <div class="fl-me-block"><div class="fl-duty"><button tabindex="-1" class="">Off duty</button><button tabindex="-1" class="on">Available</button></div>
+        <p class="al-note">While a coordinator is on duty, new jobs come to coordinators to assign.</p></div>
+        <div class="fl-me-block"><label class="al-mode" style="margin:0"><input tabindex="-1" type="checkbox" style=""><span>Missed job alerts<small>Get a push when a job nobody took is marked missed. Off by default; never sent while you're At job or Busy. Missed jobs always show on the board.</small></span></label></div>
+        <div class="fl-me-block"><div class="fl-sec" style="margin-top:0">Fleet jobs channel</div><p style="margin:0">Each member gets this fleet's jobs on their own private ntfy topic, separate from their personal alerts.</p></div></div>
+      </article>
+      <article class="card card-wide">
+        <div class="card-header"><div class="card-title">Job routing</div><div class="card-tag">Coordinator</div></div>
+        <div class="card-body">
+        <div class="fl-route">
+          <div class="fl-duty" role="group" aria-label="Job routing">
+            <button tabindex="-1" data-route="fc" class="on">Coordinator assigns</button>
+            <button tabindex="-1" data-route="self" class="">Self assign</button>
+          </div>
+          <p class="al-note" style="margin:0">New jobs wait for an on-duty coordinator to assign a driver.</p>
+        </div>
+        <div class="fl-onduty">
+          <div><div class="form-label">Coordinators on duty</div><div class="fl-person"><span class="fl-avatar" style="background:#7c3aed" aria-hidden="true">SC<span class="dot on"></span></span><span class="nm">Sam Carter</span></div></div>
+          <div><div class="form-label">Drivers available</div><div class="fl-person"><span class="fl-avatar" style="background:#15803d" aria-hidden="true">AR<span class="dot on"></span></span><span class="nm">Alex Reid</span></div><div class="fl-person"><span class="fl-avatar" style="background:#1d4ed8" aria-hidden="true">PS<span class="dot on"></span></span><span class="nm">Priya Shah</span></div></div>
+          <div><div class="form-label">At a job</div><div class="fl-person"><span class="fl-avatar" style="background:#a21caf" aria-hidden="true">JN<span class="dot at_job"></span></span><span class="nm">Jo Nguyen</span></div></div>
+          <div><div class="form-label">Busy</div><div class="fl-person"><span class="fl-avatar" style="background:#7c3aed" aria-hidden="true">MT<span class="dot busy"></span></span><span class="nm">Mia Torres</span></div></div>
+        </div></div>
+      </article></div></div></div>
 
-      <article class="card card-wide"><div class="card-header"><div class="card-title">Good to know</div></div><div class="card-body"><p class="fa-fine" style="margin-top:0">Transcripts are made by speech recognition, so words can be missed or misheard. A job is a lead to check, not a confirmed incident. AusAware has no affiliation with NSW Police, Fire and Rescue NSW, NSW Ambulance, the RFS, the SES or any other agency.</p>
+      <article class="card card-wide"><div class="card-header"><div class="card-title">Good to know</div></div><div class="card-body"><p class="fa-fine" style="margin-top:0">Transcripts are made by speech recognition, so words can be missed or misheard. The AI check removes most false alerts, but it can still be wrong, so treat a job as a strong lead to check. AusAware has no affiliation with NSW Police, Fire and Rescue NSW, NSW Ambulance, the RFS, the SES or any other agency.</p>
         <p class="fa-fine">Already in a fleet? Open <a href="fleet-account">Fleet account</a> from your profile menu. Want alerts just for yourself? See <a href="alerts">Transcript alerts</a>.</p></div></article>
     </section>
   </main>
