@@ -28,8 +28,16 @@
  * model can't be reached, matches wait (and are dropped when the incident
  * closes). nox, Dec 18: only verified alerts go out.
  *
- * Context: receptions on the same talkgroup or from the same RIDs, from an
- * in-memory buffer the loop fills from its normal read. No extra rdio queries.
+ * Context: receptions on the same talkgroup, plus receptions from the same
+ * RIDs on other talkgroups within RID_CONTEXT_SECS of a keyword match (a unit
+ * keeps talking about other jobs afterwards), from an in-memory buffer the
+ * loop fills from its normal read. No extra rdio queries.
+ *
+ * Model failures: a check that fails is retried at most once a minute with
+ * the same kind and doesn't move the "already checked" mark, so old receptions
+ * never look new to an update. The model being unreachable doesn't count
+ * against MAX_RECHECKS (an outage can't strand an incident); an unreadable
+ * answer does.
  */
 import { config } from '../../config.js';
 import { log } from '../../lib/log.js';
@@ -117,6 +125,13 @@ export interface Incident {
   updateTexts: string[];
   /** The overview the first alert carried. */
   alertOverview: string;
+  /** When each keyword match was heard (bounds RID-linked context). */
+  hitTimes: number[];
+  /** Receptions this incident used, kept past the shared buffer's eviction so
+   *  the stored record, pushes and jobs keep the triggering transcript. */
+  rxKept: Map<number, Rx>;
+  /** The kind of a check that failed, to retry once the gap has passed. */
+  retry: 'new' | 'recheck' | 'update' | null;
   closed: boolean;
 }
 
@@ -129,6 +144,10 @@ const BUFFER_MAX = 30_000;
 const QUEUE_BUSY = 3;
 /** A match this long after an incident's last match / key reception starts a new incident. */
 const LINK_GAP_SECS = 10 * 60;
+/** A matched RID's receptions on OTHER talkgroups count as context only this close to a match. */
+const RID_CONTEXT_SECS = 5 * 60;
+/** Receptions an incident keeps for itself (hits and key receptions always stay). */
+const RX_KEPT_MAX = 400;
 
 // ---------------------------------------------------------------------------
 // State (one API process runs the loop).
@@ -197,12 +216,32 @@ export function rememberReceptions(rows: Rx[], nowSecs: number): void {
   }
 }
 
+function nearAHit(inc: Incident, ts: number): boolean {
+  for (const t of inc.hitTimes) if (Math.abs(ts - t) <= RID_CONTEXT_SECS) return true;
+  return false;
+}
+
 function related(inc: Incident): Rx[] {
   const out: Rx[] = [];
   for (const r of buffer.values()) {
-    if (r.talkgroup === inc.talkgroup || (r.rid != null && inc.rids.has(r.rid))) out.push(r);
+    if (r.talkgroup === inc.talkgroup || inc.hitIds.has(r.id)) out.push(r);
+    else if (r.rid != null && inc.rids.has(r.rid) && nearAHit(inc, r.ts)) out.push(r);
   }
   return out.sort((a, b) => a.id - b.id);
+}
+
+/** A reception by id: the shared buffer, else the incident's own copy. */
+function rxOf(inc: Incident, id: number): Rx | undefined {
+  return buffer.get(id) ?? inc.rxKept.get(id);
+}
+
+function keep(inc: Incident, r: Rx): void {
+  inc.rxKept.set(r.id, r);
+  if (inc.rxKept.size <= RX_KEPT_MAX) return;
+  for (const id of [...inc.rxKept.keys()].sort((a, b) => a - b)) {
+    if (inc.rxKept.size <= RX_KEPT_MAX) break;
+    if (!inc.hitIds.has(id) && !inc.keyIds.has(id)) inc.rxKept.delete(id);
+  }
 }
 
 /**
@@ -267,6 +306,9 @@ function newIncident(talkgroup: number, nowMs: number): Incident {
     updatesSent: 0,
     updateTexts: [],
     alertOverview: '',
+    hitTimes: [],
+    rxKept: new Map(),
+    retry: null,
     closed: false,
   };
 }
@@ -293,9 +335,11 @@ export function ingestMatches(matches: Match[], nowMs: number): void {
       open.push(inc);
     }
     for (const h of m.hits) {
+      if (!inc.hitIds.has(h.id)) inc.hitTimes.push(h.ts);
       inc.hitIds.add(h.id);
       if (h.rid != null) inc.rids.add(h.rid);
       buffer.set(h.id, h);
+      keep(inc, h);
       inc.lastRelatedTs = Math.max(inc.lastRelatedTs, h.ts);
     }
     const key = m.fleet ? `fleet:${m.fleet.presetId}` : m.userId;
@@ -329,6 +373,12 @@ export function ingestMatches(matches: Match[], nowMs: number): void {
       inc.needsCheck = true;
     }
     if (inc.needsCheck) enqueue(inc, inc.checks === 0 ? 'new' : 'recheck');
+    // Joining an incident that is already confirmed for this person's keyword:
+    // nothing would re-check it, so send now.
+    if (inc.state === 'confirmed' && rec.state === 'waiting' && [...rec.labels].some((l) => inc!.status.get(l) === 'confirmed')) {
+      const target = inc;
+      void deliverWaiting(target).catch((err) => log.warn({ err: (err as Error).message }, 'alert incidents: late delivery failed'));
+    }
   }
 }
 
@@ -358,6 +408,10 @@ export async function tickIncidents(nowMs: number, opts: TickOptions): Promise<v
     const newest = rel.length ? rel[rel.length - 1]! : null;
     if (nowMs / 1000 - inc.lastRelatedTs > openSecs && !inc.queued) {
       await closeOne(inc);
+      continue;
+    }
+    if (inc.retry && nowMs - inc.lastCheckMs >= RECHECK_GAP_MS) {
+      enqueue(inc, inc.retry);
       continue;
     }
     const fresh = newest != null && newest.id > inc.lastCheckedMaxId && inc.lastCheckMs > 0;
@@ -418,7 +472,7 @@ export function drain(): Promise<void> {
         inc.queued = null;
         if (inc.closed) continue;
         // Model known down: don't hammer it; retry at most once a minute.
-        if (downSince !== null && Date.now() - inc.lastCheckMs < RECHECK_GAP_MS && inc.checks > 0) {
+        if (downSince !== null && Date.now() - inc.lastCheckMs < RECHECK_GAP_MS && inc.lastCheckMs > 0) {
           inc.queued = kind;
           queue.push(inc);
           break;
@@ -476,12 +530,11 @@ async function checkOne(inc: Incident, kind: 'new' | 'recheck' | 'update', n: nu
   }));
   const keywords = [...inc.labels];
   inc.needsCheck = false;
-  inc.checks += 1;
+  inc.retry = null;
   inc.lastCheckMs = Date.now();
   const checkedBefore = inc.lastCheckedMaxId;
-  inc.lastCheckedMaxId = ctx.reduce((m, r) => Math.max(m, r.id), inc.lastCheckedMaxId);
   const firstNew = rx.find((r) => r.id > checkedBefore)?.n;
-  const firstKey = [...inc.hitIds].sort((a, b) => a - b).map((id) => buffer.get(id)).find((r): r is Rx => !!r);
+  const firstKey = [...inc.hitIds].sort((a, b) => a - b).map((id) => rxOf(inc, id)).find((r): r is Rx => !!r);
   const out = await runAiCheck({
     keywords,
     receptions: rx,
@@ -508,11 +561,19 @@ async function checkOne(inc: Incident, kind: 'new' | 'recheck' | 'update', n: nu
     lastError = out.error;
     if (out.unreachable) downSince = downSince ?? Date.now();
     log.warn({ incident: inc.dbId, kind, error: out.error, ms: out.latencyMs }, 'alert AI check failed');
-    // Retried on a later tick (at most once a minute). Nothing is sent unchecked.
-    inc.needsCheck = true;
-    if (inc.checks < MAX_RECHECKS) inc.lastCheckedMaxId = 0;
+    // Retried on a later tick (at most once a minute) with the same kind.
+    // Nothing is sent unchecked. lastCheckedMaxId doesn't move, so the retry
+    // still sees these receptions as new. The model being unreachable doesn't
+    // count as a check, so an outage can't use up the incident's checks; any
+    // other failure (an answer it can't read) does, so one bad incident stops
+    // after MAX_RECHECKS.
+    if (!out.unreachable) inc.checks += 1;
+    if (inc.checks < MAX_RECHECKS) inc.retry = kind;
     return;
   }
+  inc.checks += 1;
+  inc.lastCheckedMaxId = ctx.reduce((m, r) => Math.max(m, r.id), inc.lastCheckedMaxId);
+  for (const r of ctx) keep(inc, r);
   downSince = null;
   lastOkAt = Date.now();
   lastError = '';
@@ -565,24 +626,38 @@ async function apply(
   }
 
   // Merge by "<name> Control": the same incident heard on another talkgroup.
-  // Whoever already got the twin isn't alerted about it a second time.
   const twin = inc.controlName ? open.find((o) => o !== inc && !o.closed && o.controlName === inc.controlName) : undefined;
   if (twin) {
     for (const id of inc.rids) twin.rids.add(id);
-    for (const id of inc.hitIds) twin.hitIds.add(id);
-    for (const r of inc.recipients.values()) {
-      if (r.state === 'waiting' && twin.recipients.get(r.key)?.state === 'sent') r.state = 'dropped';
+    for (const id of inc.hitIds) {
+      twin.hitIds.add(id);
+      const r = rxOf(inc, id);
+      if (r) {
+        twin.hitTimes.push(r.ts);
+        keep(twin, r);
+      }
     }
   }
 
   await persist(inc);
+  await deliverWaiting(inc);
+}
 
-  // Alerts for recipients whose keyword is now confirmed.
+/**
+ * Alerts for waiting recipients whose keyword is confirmed. Whoever already
+ * got the "<name> Control" twin isn't alerted about it a second time.
+ */
+async function deliverWaiting(inc: Incident): Promise<void> {
+  if (inc.closed) return;
+  const twin = inc.controlName ? open.find((o) => o !== inc && !o.closed && o.controlName === inc.controlName) : undefined;
   for (const r of inc.recipients.values()) {
     if (r.state !== 'waiting') continue;
-    if ([...r.labels].some((l) => confirmed.has(l))) await deliver(inc, r);
+    if (twin?.recipients.get(r.key)?.state === 'sent') {
+      r.state = 'dropped';
+      continue;
+    }
+    if ([...r.labels].some((l) => inc.status.get(l) === 'confirmed')) await deliver(inc, r);
   }
-
 }
 
 /**
@@ -618,7 +693,7 @@ function storedReceptions(inc: Incident): store.StoredReception[] {
   const ids = [...new Set([...inc.contextIds, ...inc.hitIds])].sort((a, b) => a - b);
   const out: store.StoredReception[] = [];
   for (const id of ids) {
-    const r = buffer.get(id);
+    const r = rxOf(inc, id);
     if (!r) continue;
     out.push({
       id,
@@ -732,8 +807,8 @@ export function alertPush(inc: Incident, labels: string[]): PushParts {
   const res = inc.result;
   const loc = inc.location ? locationText(inc.location) : '';
   const place = loc || inc.tgName;
-  const keyList = [...inc.keyIds].map((id) => buffer.get(id)).filter((r): r is Rx => !!r);
-  const hits = [...inc.hitIds].map((id) => buffer.get(id)).filter((r): r is Rx => !!r).sort((a, b) => a.id - b.id);
+  const keyList = [...inc.keyIds].map((id) => rxOf(inc, id)).filter((r): r is Rx => !!r);
+  const hits = [...inc.hitIds].map((id) => rxOf(inc, id)).filter((r): r is Rx => !!r).sort((a, b) => a.id - b.id);
   const key = hits.find((h) => inc.keyIds.has(h.id)) ?? hits[hits.length - 1] ?? keyList[0];
   const type = typeLabel(res?.incident_type ?? '');
   let body = `**Incident type:** ${mdEscape(type)}\n`;
@@ -768,7 +843,7 @@ export function restates(text: string, before: string): boolean {
 export function updatePush(inc: Incident): PushParts {
   const loc = inc.location ? locationText(inc.location) : '';
   const type = typeLabel(inc.result?.incident_type ?? '');
-  const latest = [...inc.keyIds].map((id) => buffer.get(id)).filter((r): r is Rx => !!r).sort((a, b) => b.id - a.id)[0];
+  const latest = [...inc.keyIds].map((id) => rxOf(inc, id)).filter((r): r is Rx => !!r).sort((a, b) => b.id - a.id)[0];
   let body = `${mdEscape(inc.updateTexts[inc.updateTexts.length - 1] ?? '')}\n`;
   if (latest) body += `\n**${hhmmss(latest.ts)}:** "${mdEscape(latest.transcript.trim().slice(0, 500))}"\n`;
   return { title: `Update: ${type} · ${loc || inc.tgName}`, body: body.slice(0, 3800) };
@@ -785,7 +860,7 @@ async function deliver(inc: Incident, r: Recipient): Promise<void> {
   const shown = confirmedLabels.length ? confirmedLabels : labels;
   if (r.fleet) {
     const keyRx = [...new Set([...inc.keyIds, ...inc.hitIds])]
-      .map((id) => buffer.get(id))
+      .map((id) => rxOf(inc, id))
       .filter((x): x is Rx => !!x)
       .sort((a, b) => a.id - b.id)
       .slice(-12);

@@ -44,6 +44,38 @@ export function pagerTypeKey(v: string): string {
 /** Page ids already looked at. null until the first tick sets the baseline. */
 let seen: Set<string> | null = null;
 let running = false;
+/** When the baseline was taken (unix seconds). */
+let baselineSecs = 0;
+/** No new page has arrived since the baseline yet. */
+let firstSinceBaseline = true;
+
+/**
+ * Pages stamped more than this before the baseline never make or join a job.
+ * The baseline alone can't be trusted: on start the pager snapshot may be
+ * restored from disk (stale), and the first live fetch would then turn every
+ * page since the last shutdown into jobs and driver offers. Measured against
+ * the baseline, not the clock, so pages that arrive late after a Pagermon
+ * outage while running still count.
+ */
+export const PAGE_MAX_AGE_SECS = 15 * 60;
+
+/**
+ * New pages worth acting on: not seen before, and not stamped long before the
+ * baseline. An undated page is only trusted once a new page has come in after
+ * the baseline (the first change may be a stale feed catching up).
+ */
+export function freshPages(
+  messages: PagerMessage[],
+  seenIds: Set<string>,
+  sinceSecs: number,
+  firstChange = false,
+): PagerMessage[] {
+  return messages.filter((m) => {
+    if (seenIds.has(String(m.id))) return false;
+    if (m.timestamp == null) return !firstChange;
+    return m.timestamp >= sinceSecs - PAGE_MAX_AGE_SECS;
+  });
+}
 
 /** OR within capcodes / types, AND across the two when both are set. */
 export function pagerPresetMatches(p: Pick<PagerPreset, 'pager_capcodes' | 'pager_types'>, m: PagerMessage): boolean {
@@ -85,6 +117,8 @@ async function loadPagerPresets(): Promise<PagerPreset[]> {
 /** For tests. */
 export function resetPagerJobs(): void {
   seen = null;
+  baselineSecs = 0;
+  firstSinceBaseline = true;
   running = false;
 }
 
@@ -96,13 +130,18 @@ export async function runPagerJobsOnce(feed?: PagerMessage[]): Promise<number> {
   try {
     const messages = feed ?? (await import('../../sources/pager.js')).pagerSnapshot().messages;
     if (seen === null) {
+      // No pages yet (the pager source hasn't fetched): wait for some.
+      if (messages.length === 0) return 0;
       // First tick after start: everything already in the feed is old.
       seen = new Set(messages.map((m) => String(m.id)));
+      baselineSecs = Date.now() / 1000;
+      firstSinceBaseline = true;
       log.info({ pages: seen.size }, 'fleet pager jobs: baseline set (no jobs)');
       return 0;
     }
-    const fresh = messages.filter((m) => !seen!.has(String(m.id)));
-    for (const m of fresh) seen.add(String(m.id));
+    const fresh = freshPages(messages, seen, baselineSecs, firstSinceBaseline);
+    if (messages.some((m) => !seen!.has(String(m.id)))) firstSinceBaseline = false;
+    for (const m of messages) seen.add(String(m.id));
     // Keep the set from growing forever: the feed only holds the last 100.
     if (seen.size > 2000) seen = new Set(messages.map((m) => String(m.id)));
     if (fresh.length === 0) return 0;

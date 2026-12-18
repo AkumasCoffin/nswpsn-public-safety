@@ -4,7 +4,7 @@
  * exercised against Postgres when written.
  */
 import { describe, it, expect } from 'vitest';
-import { pagerPresetMatches } from '../../../../src/services/alerts/pagerJobs.js';
+import { freshPages, PAGE_MAX_AGE_SECS, pagerPresetMatches, resetPagerJobs, runPagerJobsOnce } from '../../../../src/services/alerts/pagerJobs.js';
 import type { PagerMessage } from '../../../../src/sources/pager.js';
 
 const page = (o: Partial<PagerMessage>): PagerMessage => ({
@@ -33,5 +33,36 @@ describe('pagerPresetMatches', () => {
     expect(pagerPresetMatches(p, page({}))).toBe(true);
     expect(pagerPresetMatches(p, page({ type: 'AFA' }))).toBe(false);
     expect(pagerPresetMatches(p, page({ capcode: '1' }))).toBe(false);
+  });
+});
+
+describe('freshPages', () => {
+  const base = 1_800_000_000;
+  it('skips pages already seen', () => {
+    expect(freshPages([page({ id: 1, timestamp: base }), page({ id: 2, timestamp: base })], new Set(['1']), base).map((m) => m.id)).toEqual([2]);
+  });
+  it('skips pages stamped long before the baseline (stale feed after a restart)', () => {
+    const pages = [page({ id: 1, timestamp: base - PAGE_MAX_AGE_SECS - 1 }), page({ id: 2, timestamp: base - 60 }), page({ id: 3, timestamp: base + 3600 })];
+    expect(freshPages(pages, new Set(), base).map((m) => m.id)).toEqual([2, 3]);
+  });
+  it('keeps late pages after an outage while running (age is against the baseline, not the clock)', () => {
+    expect(freshPages([page({ id: 4, timestamp: base + 7200 })], new Set(), base).map((m) => m.id)).toEqual([4]);
+  });
+  it('trusts an undated page only after the first change since the baseline', () => {
+    expect(freshPages([page({ id: 5, timestamp: null })], new Set(), base, true)).toEqual([]);
+    expect(freshPages([page({ id: 5, timestamp: null })], new Set(), base, false).map((m) => m.id)).toEqual([5]);
+  });
+});
+
+describe('runPagerJobsOnce baseline', () => {
+  it('waits for a non-empty feed before taking the baseline', async () => {
+    resetPagerJobs();
+    const now = Math.floor(Date.now() / 1000);
+    expect(await runPagerJobsOnce([])).toBe(0);
+    // First real feed: still the baseline, so no jobs and no database call.
+    expect(await runPagerJobsOnce([page({ id: 1, timestamp: now }), page({ id: 2, timestamp: now })])).toBe(0);
+    // Then only new pages count; an old one turning up is ignored.
+    expect(await runPagerJobsOnce([page({ id: 1, timestamp: now }), page({ id: 3, timestamp: now - 3600 })])).toBe(0);
+    resetPagerJobs();
   });
 });

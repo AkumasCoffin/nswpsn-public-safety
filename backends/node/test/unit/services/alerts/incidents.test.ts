@@ -273,4 +273,109 @@ describe('AI-checked alerts', () => {
     await run();
     expect(publish).toHaveBeenCalledTimes(1);
   });
+  it('alerts someone who matches an incident that is already confirmed', async () => {
+    runAiCheck.mockResolvedValue(ok(result('confirmed')));
+    inc.ingestMatches([match()], Date.now());
+    await run();
+    expect(publish).toHaveBeenCalledTimes(1);
+    inc.ingestMatches([match({ userId: 'u2', topic: 'at-u2', hits: [rx(60, 'MVA, second mention')] })], Date.now());
+    await new Promise((r) => setTimeout(r, 0));
+    await run();
+    expect(runAiCheck).toHaveBeenCalledTimes(1);
+    expect(publish).toHaveBeenCalledTimes(2);
+    expect(publish.mock.calls[1]![0]).toBe('at-u2');
+  });
+
+  it('a model outage does not use up the checks: the incident still alerts once it is back', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      runAiCheck.mockResolvedValue(down);
+      const now = Date.now();
+      inc.ingestMatches([match()], now);
+      for (let m = 0; m <= 20; m++) {
+        vi.setSystemTime(now + m * 61_000);
+        await run(now + m * 61_000);
+      }
+      expect(publish).not.toHaveBeenCalled();
+      expect(runAiCheck.mock.calls.length).toBeGreaterThan(12);
+      runAiCheck.mockResolvedValue(ok(result('confirmed')));
+      vi.setSystemTime(now + 22 * 61_000);
+      await run(now + 22 * 61_000);
+      expect(publish).toHaveBeenCalledTimes(1);
+      // The retry is still a first check, around the match.
+      const sent = runAiCheck.mock.calls.at(-1)![0] as { receptions: Array<{ id: number }> };
+      expect(sent.receptions.map((r) => r.id)).toContain(30);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops retrying an incident whose answers the model keeps getting wrong', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      runAiCheck.mockResolvedValue({ ok: false, result: null, error: 'unreadable reply', latencyMs: 5, unreachable: false });
+      const now = Date.now();
+      inc.ingestMatches([match()], now);
+      for (let m = 0; m <= 20; m++) {
+        vi.setSystemTime(now + m * 61_000);
+        await run(now + m * 61_000);
+      }
+      expect(runAiCheck).toHaveBeenCalledTimes(12);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a failed update check does not make old receptions look new', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const now = Date.now();
+      const fleet = { fleetId: 3, presetId: 7, name: 'North' };
+      runAiCheck.mockResolvedValue(ok(result('confirmed')));
+      inc.ingestMatches([match({ userId: 'fleet:7', topic: '', fleet })], now);
+      await run(now);
+      inc.rememberReceptions([rx(85, 'still working')], T0 + 130);
+      runAiCheck.mockResolvedValueOnce(down);
+      vi.setSystemTime(now + 4 * 60_000);
+      await run(now + 4 * 60_000);
+      // The retry cites the match (already sent) as if it were new.
+      runAiCheck.mockImplementation(async (input: { receptions: Array<{ n: number; id: number }> }) =>
+        ok(result('confirmed', { update_worthy: true, update_text: 'Persons now trapped.', update_from: input.receptions.filter((r) => r.id === HIT.id).map((r) => r.n) })));
+      vi.setSystemTime(now + 6 * 60_000);
+      await run(now + 6 * 60_000);
+      expect(runAiCheck).toHaveBeenCalledTimes(3);
+      expect(addJobNote).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('uses a matched radio id on other talkgroups only near the match', async () => {
+    runAiCheck.mockResolvedValue(ok(result('possible')));
+    const near = rx(400, 'unit on the fireground channel', { tg: 500, rid: HIT.rid, ts: HIT.ts + 60 });
+    const far = rx(401, 'same unit, unrelated alarm job', { tg: 500, rid: HIT.rid, ts: HIT.ts + 30 * 60 });
+    inc.rememberReceptions([near, far], HIT.ts + 30 * 60);
+    inc.ingestMatches([match()], Date.now());
+    await run();
+    inc.rememberReceptions([rx(86, 'more')], T0 + 130);
+    await run(Date.now() + 61_000);
+    const recheck = runAiCheck.mock.calls[1]![0] as { receptions: Array<{ id: number }> };
+    const ids = recheck.receptions.map((r) => r.id);
+    expect(ids).toContain(400);
+    expect(ids).not.toContain(401);
+  });
+
+  it('keeps the triggering reception after the shared buffer has dropped it', async () => {
+    const fleet = { fleetId: 3, presetId: 7, name: 'North' };
+    runAiCheck.mockResolvedValue(ok(result('reported')));
+    inc.ingestMatches([match({ userId: 'fleet:7', topic: '', fleet })], Date.now());
+    await run();
+    // 80 minutes on, the buffer has evicted the match and its context.
+    inc.rememberReceptions([rx(87, 'confirmed, one trapped', { ts: T0 + 80 * 60 })], T0 + 80 * 60);
+    runAiCheck.mockResolvedValue(ok(result('confirmed')));
+    await run(Date.now() + 61_000);
+    expect(createJob).toHaveBeenCalledTimes(1);
+    const job = createJob.mock.calls[0]![0] as { receptions: Array<{ id: number }> };
+    expect(job.receptions.map((r) => r.id)).toContain(HIT.id);
+  });
 });

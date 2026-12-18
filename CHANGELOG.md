@@ -132,6 +132,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **backend:** `ESSENTIAL_PROXY_FILE` is read through `config.ts` like every
   other setting.
 
+### Fixed (pre-merge review, Dec 18)
+- **alerts:** someone whose keyword matched an incident already confirmed for
+  that keyword waited until the incident closed and was never alerted. They
+  are now sent the alert straight away.
+- **alerts:** a failed AI check counted towards the 12 re-checks, so a model
+  outage of about 12 minutes left its incidents unsent for good. A failure now
+  retries once a minute as the same kind of check; only an unreadable answer
+  (not an unreachable model) counts.
+- **alerts:** a failed check reset the "already checked" mark, so the next
+  fleet update could repeat information already sent. It is now kept.
+- **alerts:** a matched radio ID pulled in its receptions on every talkgroup
+  for up to 75 minutes as context, carrying the unit's other jobs into checks
+  and updates. Other talkgroups now count only within 5 minutes of a match.
+- **alerts:** a long incident lost its triggering receptions from the stored
+  record, pushes and jobs once the shared buffer dropped them. Each incident
+  keeps its own copy.
+- **fleet pager jobs:** after a restart, an empty or disk-restored pager feed
+  made the next fetch turn old pages into jobs and driver offers. The baseline
+  waits for a non-empty feed, and pages stamped over 15 minutes before it are
+  ignored.
+- **poll nodes:** an aircraft only one poll node reported was taken as given,
+  so a tampered node could put made-up aircraft on the public map without
+  being quarantined. It is now held until another source has it (unless the
+  server's own upstreams have been silent for 3 minutes).
+
 ### Changed (frontend scripts)
 - **site:** the 17 first-party scripts moved from the repo root into `js/`
   (`config.js` stays at the root). Every script tag now carries `?v=N`, so a

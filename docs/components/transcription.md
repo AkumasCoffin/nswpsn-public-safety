@@ -366,8 +366,9 @@ migration 156.
   instead, so a keyword the model turned down can still alert on a real job
   minutes later. Each incident is checked once with
   every matched keyword in one request, with `ALERTS_CONTEXT_EITHER_SIDE` (10)
-  receptions either side of the first match, from the same talkgroup or the
-  same radio IDs only; staff can set 10 to 30 on the Alerts tab, and it drops to
+  receptions either side of the first match, from the same talkgroup, or from
+  the matched radio IDs on other talkgroups within 5 minutes of a match (a unit
+  goes on to talk about other jobs, which must not reach the model); staff can set 10 to 30 on the Alerts tab, and it drops to
   10 while three or more checks are queued. One check runs at a time, oldest
   first. An incident closes `ALERTS_INCIDENT_OPEN_MIN` (30) minutes after its
   last match or key reception (other chatter on the talkgroup doesn't keep it
@@ -378,6 +379,8 @@ migration 156.
 - **Verdicts.** Per keyword: `confirmed`, `reported`, `possible` or
   `not_incident`. Only `confirmed` is sent. `reported` / `possible` stay open
   and are re-checked (at most once a minute, 12 times) as receptions arrive.
+  Someone whose keyword matches an incident that is already confirmed for that
+  keyword is sent the alert straight away, with no new check.
   The model's own confidence was flat and is not used; pushes and pages show no
   score.
 - **Address.** The model's location is filtered by rules: a field must have
@@ -390,8 +393,12 @@ migration 156.
   bold and a count of the rest, with View incident, Report false detection
   and Map buttons. Fleet presets get a job with the type and overview
   instead (`fleet_jobs.ai_type`, `ai_overview`), and updates as job notes.
-- **Model down.** Nothing is sent unchecked. A waiting match stays queued and
-  is checked once the model answers again; if the incident closes first, it is
+- **Model down.** Nothing is sent unchecked. A failed check is retried once a
+  minute as the same kind of check and doesn't mark receptions as already
+  checked, so an update never repeats old news. The model being unreachable
+  doesn't count towards the 12 re-checks, so an outage can't strand an
+  incident; an answer it can't read does count, so one bad incident stops. A waiting match is
+  checked once the model answers again; if the incident closes first, it is
   dropped. (The earlier "send marked Unverified after 2 min" fallback was
   removed Dec 18: only verified alerts go out.)
 - **Updates are for fleet jobs only.** Personal alerts get the first alert and
@@ -480,7 +487,11 @@ vehicles (`api/fleet.ts`, `wire?tab=fleet`), which are unrelated. Code:
   match both. `services/alerts/pagerJobs.ts` runs at the start of each alerts
   tick and reads the in-memory pager feed (`pagerSnapshot()`, Pagermon polled
   every 60s), so it adds no upstream load; pages already in the feed at start-up
-  never make jobs. One job per incident per preset (`fleet_jobs.incident_key`,
+  never make jobs (the baseline waits for a non-empty feed), and no page
+  stamped more than 15 minutes before the baseline ever makes or joins a job,
+  so a feed restored from disk after a restart can't turn old pages into
+  driver offers. Pages that arrive late after a Pagermon outage while running
+  still count; an undated page counts only after the first new page. One job per incident per preset (`fleet_jobs.incident_key`,
   pager incident id, within 12 hours): later pages join it with no new push, and
   a stop message adds an "Update on Job" note pushed to its drivers. A stop on
   its own makes no job. Only pages with incident coordinates pin the job

@@ -63,9 +63,17 @@ A node is a volunteer's machine, so its answers are checked, not trusted:
   aircraft. A jump faster than 3,000 km/h (plus 5 km) is dropped. A node whose
   recent answers hold at least 3 such positions, and at least 20% of the ones
   that could be checked, is quarantined: paused for an hour, then probed.
-- Only aircraft the server already holds can be checked this way. An aircraft
-  first seen in a poll node's answer is taken as given, so a node could add
-  made-up aircraft. Only `feeder:poller` holders can run a poll node. That
+- Only aircraft the server already holds can be checked this way, so an
+  aircraft first seen in a poll node's answer is held, not shown, until another
+  source has it too: the server's own upstreams or feeder nodes, or a second
+  poll node within 5 minutes (`confirmedNewHex` in `sources/adsb.ts`). The
+  direct upstreams cover every circle, so a real aircraft shows a pass or two
+  later; a lone tampered node can't add made-up aircraft or seed a hex so
+  later real positions look implausible. Two exceptions: two nodes run by the
+  same person can vouch for each other, and while none of the server's own
+  upstreams has answered for 3 minutes (refused or rate limited) poll nodes
+  are the only source and new aircraft are taken from a single node again.
+  The waiting list is capped at 20,000 entries, oldest dropped first. Only `feeder:poller` holders can run a poll node. That
   is its own role, separate from the RF Node role (`feeder:rf`), because a
   poll node has no radio. Migration 155 gave it to every former
   `feeder:adsb` holder.

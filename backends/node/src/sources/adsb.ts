@@ -1012,6 +1012,58 @@ const _pollNodeTally = new Map<string, { checked: number; bad: number }>();
  * something else) is quarantined by throwing a 403-shaped error, which the
  * upstream-health logic turns into an hour's pause and a later probe.
  */
+/** An aircraft only a poll node has reported, and which node, until another
+ *  source confirms it. */
+const _pollUnconfirmed = new Map<string, { nodeId: string; atMs: number }>();
+/** How long a poll node's report of an unknown aircraft waits for a second source. */
+const POLL_CONFIRM_MS = 5 * 60_000;
+const POLL_UNCONFIRMED_MAX = 20_000;
+/** When one of the server's own upstreams last answered a circle. */
+let _ownUpstreamOkMs = Date.now();
+/** With no own upstream answering for this long, a lone poll node is trusted
+ *  for new aircraft rather than the map losing every new arrival. */
+const OWN_UPSTREAMS_DOWN_MS = 3 * 60_000;
+
+/**
+ * An aircraft we don't hold yet is only taken from a poll node once another
+ * source has it too: our own upstreams or feeder nodes (it is then in
+ * _lastSeen and checked as above), or a second poll node within
+ * POLL_CONFIRM_MS. Otherwise one tampered node could add made-up aircraft
+ * under unused hex codes, which the movement check can never catch, or seed a
+ * hex so later real positions look implausible. The direct upstreams cover
+ * every circle, so a real aircraft is confirmed within a pass or two. While
+ * none of them has answered for OWN_UPSTREAMS_DOWN_MS (refused or rate
+ * limited), poll nodes are the only source and are taken as given again.
+ */
+function confirmedNewHex(nodeId: string, hex: string, nowMs: number): boolean {
+  if (nowMs - _ownUpstreamOkMs > OWN_UPSTREAMS_DOWN_MS) return true;
+  const seen = _pollUnconfirmed.get(hex);
+  if (seen && nowMs - seen.atMs <= POLL_CONFIRM_MS && seen.nodeId !== nodeId) {
+    _pollUnconfirmed.delete(hex);
+    return true;
+  }
+  if (!seen || nowMs - seen.atMs > POLL_CONFIRM_MS) {
+    _pollUnconfirmed.delete(hex);
+    _pollUnconfirmed.set(hex, { nodeId, atMs: nowMs });
+  }
+  if (_pollUnconfirmed.size > POLL_UNCONFIRMED_MAX) {
+    // Oldest first (insertion order). Drop stale ones, then the oldest down
+    // to three quarters, so a node flooding made-up hexes can't grow it.
+    for (const [h, v] of _pollUnconfirmed) if (nowMs - v.atMs > POLL_CONFIRM_MS) _pollUnconfirmed.delete(h);
+    for (const h of _pollUnconfirmed.keys()) {
+      if (_pollUnconfirmed.size <= POLL_UNCONFIRMED_MAX * 0.75) break;
+      _pollUnconfirmed.delete(h);
+    }
+  }
+  return false;
+}
+
+/** TEST-ONLY. */
+export function _pollConfirmForTests(nodeId: string, hex: string, nowMs: number, ownOkMs = nowMs): boolean {
+  _ownUpstreamOkMs = ownOkMs;
+  return confirmedNewHex(nodeId, hex, nowMs);
+}
+
 function checkPollNodeRecords(nodeId: string, records: AdsbAircraft[], arrivedMs: number): AdsbAircraft[] {
   const kept: AdsbAircraft[] = [];
   let checked = 0;
@@ -1019,9 +1071,10 @@ function checkPollNodeRecords(nodeId: string, records: AdsbAircraft[], arrivedMs
   for (const r of records) {
     const prev = _lastSeen.get(r.hex);
     if (!prev) {
-      kept.push(r);
+      if (confirmedNewHex(nodeId, r.hex, arrivedMs)) kept.push(r);
       continue;
     }
+    _pollUnconfirmed.delete(r.hex);
     const prevAt = prev.atMs - prev.rec.ageSec * 1000;
     const at = arrivedMs - r.ageSec * 1000;
     // Older than what we hold: the merge keeps the fresher one anyway.
@@ -1496,6 +1549,8 @@ export function _resetAdsbHoldoverForTests(): void {
   _circleHeld = [];
   _paced.clear();
   _pollNodeTally.clear();
+  _pollUnconfirmed.clear();
+  _ownUpstreamOkMs = Date.now();
 }
 
 /**
@@ -1558,6 +1613,7 @@ async function fetchUpstream(up: Upstream, circles: readonly Circle[]): Promise<
           _arrivedMs.set(norm, arrivedMs);
           records.push(norm);
         }
+        if (!up.pollNode) _ownUpstreamOkMs = arrivedMs;
         const kept = up.pollNode ? checkPollNodeRecords(up.pollNode, records, arrivedMs) : records;
         noteCircleAnswer(c, kept.length, arrivedMs);
         return { ok: true as const, records: kept };

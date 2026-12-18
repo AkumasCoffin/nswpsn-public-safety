@@ -86,7 +86,34 @@ describe('adsb poll nodes', () => {
     expect(ids.some((id) => id.startsWith('poll:') || id.includes('node-a'))).toBe(false);
     const pn = snap.upstreams.find((u) => u.id === 'poll_nodes')!;
     expect(pn.circles_total).toBe(pollFetchMock.mock.calls.length);
-    expect(snap.count).toBe(28);
+    // Aircraft only one poll node reported are held until a second source has them.
+    expect(snap.count).toBe(fetchJsonMock.mock.calls.length);
+  });
+
+  it('holds an aircraft only one poll node reports until another source confirms it', async () => {
+    const { _pollConfirmForTests } = await import('../../../src/sources/adsb.js');
+    const t = T0;
+    expect(_pollConfirmForTests('node-a', 'f00001', t)).toBe(false);
+    // The same node again: still unconfirmed (a node can't vouch for itself).
+    expect(_pollConfirmForTests('node-a', 'f00001', t + 30_000)).toBe(false);
+    // A second node within the window confirms it.
+    expect(_pollConfirmForTests('node-b', 'f00001', t + 60_000)).toBe(true);
+    // Too late: a stale report from another node doesn't count.
+    expect(_pollConfirmForTests('node-a', 'f00002', t)).toBe(false);
+    expect(_pollConfirmForTests('node-b', 'f00002', t + 6 * 60_000)).toBe(false);
+    // With the server's own upstreams silent for minutes, a lone node is trusted.
+    expect(_pollConfirmForTests('node-a', 'f00003', t + 10 * 60_000, t)).toBe(true);
+  });
+
+  it('never shows made-up aircraft from a lone poll node', async () => {
+    available = ['node-a'];
+    fetchJsonMock.mockImplementation(() => ({ ac: [] }));
+    pollFetchMock.mockImplementation((_n: string, url: string) => answer(url));
+    const first = await poll();
+    expect(first.count).toBe(0);
+    vi.setSystemTime(Date.now() + 20_000);
+    const second = await poll();
+    expect(second.count).toBe(0);
   });
 
   it('uses no poll nodes when switched off by config', async () => {
@@ -103,7 +130,7 @@ describe('adsb poll nodes', () => {
     pollFetchMock.mockClear();
     fetchJsonMock.mockClear();
     // Two seconds later the node claims every aircraft moved 10 degrees.
-    vi.setSystemTime(T0 + 2_000);
+    vi.setSystemTime(Date.now() + 2_000);
     pollFetchMock.mockImplementation((_n: string, url: string) => answer(url, 10));
     const snap = await poll();
     expect(pollFetchMock.mock.calls.length).toBeGreaterThanOrEqual(3);
@@ -117,7 +144,7 @@ describe('adsb poll nodes', () => {
     expect(pn.circles_ok).toBeLessThan(pn.circles_total);
     // Quarantined: the next poll deals it nothing.
     pollFetchMock.mockClear();
-    vi.setSystemTime(T0 + 4_000);
+    vi.setSystemTime(Date.now() + 2_000);
     await poll();
     expect(pollFetchMock).not.toHaveBeenCalled();
   });
