@@ -77,6 +77,8 @@ export interface AiResult {
   location: AiLocation;
   /** Update checks only: is there news worth a quiet update? */
   update_worthy: boolean;
+  /** Update checks only: ONLY what is new since the alert, one short sentence. */
+  update_text: string;
 }
 
 export const SYSTEM_PROMPT = [
@@ -95,7 +97,7 @@ export const SYSTEM_PROMPT = [
   '{"verdicts":[{"keyword":"<keyword exactly as given>","status":"confirmed|reported|possible|not_incident","reason":"<one sentence>"}],' +
     `"incident_type":"${INCIDENT_TYPES.join('|')}",` +
     '"headline":"<under 60 characters>","overview":"<2 to 3 sentences on what is happening>","relevant":[<numbers>],' +
-    '"control_name":"<or empty>","location":{"street":"","cross_street":"","suburb":"","landmark":""},"update_worthy":false}',
+    '"control_name":"<or empty>","location":{"street":"","cross_street":"","suburb":"","landmark":""},"update_worthy":false,"update_text":""}',
 ].join('\n');
 
 /** The abbreviation list, as a fixed second block of instructions. */
@@ -145,7 +147,8 @@ export function buildMessages(input: PromptInput): Array<{ role: 'system' | 'use
   if (input.previousOverview) {
     user +=
       `This is an UPDATE check. The alert already sent said: "${oneLine(input.previousOverview, 600)}"\n` +
-      'Set update_worthy true only if the receptions add something important (confirmed on scene, people trapped or freed, escalation, resources, stop message, cancellation).\n';
+      'Set update_worthy true only if the receptions add something important that the alert did not say (confirmed on scene, people trapped or freed, escalation, resources, stop message, cancellation).\n' +
+      'Put ONLY that new information in update_text, one short sentence (e.g. "Driver freed, one patient to hospital."). Never repeat what the alert already said. If nothing is new, set update_worthy false and leave update_text empty.\n';
   }
   user += `<receptions>\n${lines.join('\n')}\n</receptions>`;
   return [
@@ -245,6 +248,7 @@ export function parseReply(
       landmark: str(loc['landmark'], 120),
     },
     update_worthy: o['update_worthy'] === true,
+    update_text: str(o['update_text'], 300),
   };
 }
 

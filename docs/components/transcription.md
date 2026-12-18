@@ -399,7 +399,9 @@ migration 156.
   an Incident updates switch (owner's Fleet settings, on by default, migration
   157; `alert_subscribers.updates` is unused). Once a driver has accepted, job
   updates and notes go only to whoever accepted; before that, to everyone
-  still holding the offer.
+  still holding the offer. An update carries only what is new: the model's
+  `update_text` (one sentence), and none is sent when it mostly repeats the
+  alert's overview or earlier updates.
 - **Pages.** `/alerts` lists the person's alerts (30 days) and
   `/alerts?alert=<id>` shows one: type, detected possible address, overview,
   key receptions with radio ID and talkgroup, context folded, each linking to

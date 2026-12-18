@@ -113,6 +113,10 @@ export interface Incident {
   needsCheck: boolean;
   queued: 'new' | 'recheck' | 'update' | null;
   updatesSent: number;
+  /** What the updates so far said (new information only). */
+  updateTexts: string[];
+  /** The overview the first alert carried. */
+  alertOverview: string;
   closed: boolean;
 }
 
@@ -261,6 +265,8 @@ function newIncident(talkgroup: number, nowMs: number): Incident {
     needsCheck: true,
     queued: null,
     updatesSent: 0,
+    updateTexts: [],
+    alertOverview: '',
     closed: false,
   };
 }
@@ -477,7 +483,8 @@ async function checkOne(inc: Incident, kind: 'new' | 'recheck' | 'update', n: nu
     keywords,
     receptions: rx,
     vocab: vocabNow,
-    previousOverview: kind === 'update' ? inc.result?.overview : undefined,
+    // Everything already sent: the alert's overview plus earlier updates.
+    previousOverview: kind === 'update' ? [inc.alertOverview || inc.result?.overview || '', ...inc.updateTexts].filter(Boolean).join(' ') : undefined,
   });
   await store
     .recordCheck({
@@ -565,8 +572,12 @@ async function apply(inc: Incident, kind: 'new' | 'recheck' | 'update', res: AiR
   }
 
   // Quiet updates.
-  if (kind === 'update' && res.update_worthy && res.overview && res.overview !== previous?.overview) {
+  // Only new information goes out: the model's update_text, and not when it
+  // just restates what was already sent (nox, Dec 18).
+  const sentSoFar = [inc.alertOverview || previous?.overview || '', ...inc.updateTexts].join(' ');
+  if (kind === 'update' && res.update_worthy && res.update_text && !restates(res.update_text, sentSoFar)) {
     inc.updatesSent += 1;
+    inc.updateTexts.push(res.update_text);
     for (const r of inc.recipients.values()) if (r.state === 'sent') await sendUpdate(inc, r);
   }
 }
@@ -711,11 +722,22 @@ export function alertPush(inc: Incident, labels: string[]): PushParts {
   return { title: `${type} · ${place}`, body: body.slice(0, 3800) };
 }
 
+const STOP = new Set('the a an and or of on in at to is are was were has have with for from near by be been it its this that one'.split(' '));
+const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w));
+
+/** True when most of `text`'s words were already said in `before`. */
+export function restates(text: string, before: string): boolean {
+  const w = words(text);
+  if (w.length === 0) return true;
+  const seen = new Set(words(before));
+  return w.filter((x) => seen.has(x)).length / w.length >= 0.75;
+}
+
 export function updatePush(inc: Incident): PushParts {
   const loc = inc.location ? locationText(inc.location) : '';
   const type = typeLabel(inc.result?.incident_type ?? '');
   const latest = [...inc.keyIds].map((id) => buffer.get(id)).filter((r): r is Rx => !!r).sort((a, b) => b.id - a.id)[0];
-  let body = `${mdEscape(inc.result?.overview ?? '')}\n`;
+  let body = `${mdEscape(inc.updateTexts[inc.updateTexts.length - 1] ?? '')}\n`;
   if (latest) body += `\n**${hhmmss(latest.ts)}:** "${mdEscape(latest.transcript.trim().slice(0, 500))}"\n`;
   return { title: `Update: ${type} · ${loc || inc.tgName}`, body: body.slice(0, 3800) };
 }
@@ -723,6 +745,7 @@ export function updatePush(inc: Incident): PushParts {
 async function deliver(inc: Incident, r: Recipient): Promise<void> {
   // Only ever called once the model has confirmed: nothing goes out unchecked.
   const kind = 'alert' as const;
+  if (!inc.alertOverview) inc.alertOverview = inc.result?.overview ?? '';
   r.state = 'sent';
   await ensureDbRow(inc);
   const labels = [...r.labels];
@@ -792,7 +815,7 @@ async function sendUpdate(inc: Incident, r: Recipient): Promise<void> {
   if (r.deliveryId) await store.bumpDeliveryUpdates(r.deliveryId).catch(() => undefined);
   if (r.fleet) {
     if (r.jobId) {
-      await addJobNote(r.jobId, r.fleet.fleetId, null, `Update: ${inc.result?.overview ?? ''}`).catch(() => undefined);
+      await addJobNote(r.jobId, r.fleet.fleetId, null, `Update: ${inc.updateTexts[inc.updateTexts.length - 1] ?? ''}`).catch(() => undefined);
     }
     return;
   }

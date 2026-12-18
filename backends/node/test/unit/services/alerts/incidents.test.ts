@@ -66,6 +66,7 @@ const result = (status: string, over: Partial<AiResult> = {}): AiResult => ({
   control_name: '',
   location: { street: 'Kings Road', cross_street: '', suburb: 'Blacktown', landmark: '' },
   update_worthy: false,
+  update_text: '',
   ...over,
 });
 const ok = (r: AiResult) => ({ ok: true, result: r, error: '', latencyMs: 1000, unreachable: false });
@@ -225,10 +226,28 @@ describe('AI-checked alerts', () => {
     inc.ingestMatches([match({ userId: 'fleet:7', topic: '', fleet })], Date.now());
     await run();
     inc.rememberReceptions([rx(83, 'driver freed')], T0 + 130);
-    runAiCheck.mockResolvedValue(ok(result('confirmed', { update_worthy: true, overview: 'Driver freed, one to hospital.' })));
+    runAiCheck.mockResolvedValue(ok(result('confirmed', { update_worthy: true, update_text: 'Driver freed, one to hospital.' })));
     await run(Date.now() + 4 * 60_000);
     expect(runAiCheck).toHaveBeenCalledTimes(2);
     expect(addJobNote).toHaveBeenCalledWith(55, 3, null, 'Update: Driver freed, one to hospital.');
+  });
+
+  it('skips an update that only restates what was sent', () => {
+    const sent = 'A single vehicle crashed into a guardrail on Potts Point Road, near the Dalla intersection. Oil is leaking onto the road, and the vehicle is currently blocking one lane. Emergency units are responding.';
+    expect(inc.restates('A single vehicle crashed into a guardrail on Potts Point Road near the Dalla intersection. Oil is leaking onto the road and the vehicle is blocking one lane. Emergency units are on scene and responding to the incident.', sent)).toBe(true);
+    expect(inc.restates('Tow truck requested, driver taken to hospital.', sent)).toBe(false);
+  });
+
+  it('sends no fleet update when the update text adds nothing new', async () => {
+    const fleet = { fleetId: 3, presetId: 7, name: 'North' };
+    runAiCheck.mockResolvedValue(ok(result('confirmed', { overview: 'Two cars collided, one person trapped.' })));
+    inc.ingestMatches([match({ userId: 'fleet:7', topic: '', fleet })], Date.now());
+    await run();
+    inc.rememberReceptions([rx(83, 'still working')], T0 + 130);
+    runAiCheck.mockResolvedValue(ok(result('confirmed', { update_worthy: true, update_text: 'Two cars collided and one person is trapped.' })));
+    await run(Date.now() + 4 * 60_000);
+    expect(runAiCheck).toHaveBeenCalledTimes(2);
+    expect(addJobNote).not.toHaveBeenCalled();
   });
 
   it('sends each person one alert per incident', async () => {
