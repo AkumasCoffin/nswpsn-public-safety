@@ -102,6 +102,41 @@
       .fl-hero-icon { width: 40px; height: 40px; font-size: 1rem; }
       .fl-hero h2 { font-size: 1.12rem; }
     }
+    /* ---- AI-checked alerts: recent list + alert page ---- */
+    .ai-list { display: flex; flex-direction: column; gap: 0.55rem; }
+    .ai-item { display: flex; gap: 0.7rem; align-items: center; padding: 0.65rem 0.75rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-md, 10px); background: rgba(15,23,42,0.35); color: var(--text-main); text-decoration: none; }
+    .ai-item:hover { border-color: rgba(249,115,22,0.6); }
+    .ai-item.cur { border-color: var(--accent); background: rgba(249,115,22,0.07); }
+    .ai-item .ic { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: rgba(249,115,22,0.14); color: var(--accent); }
+    .ai-item.unv .ic { background: rgba(250,204,21,0.12); color: #facc15; }
+    .ai-item .t { font-weight: 600; font-size: 0.9rem; color: #fff; line-height: 1.3; }
+    .ai-item .s { font-size: 0.76rem; color: var(--text-soft); margin-top: 0.15rem; }
+    .ai-item .tx { min-width: 0; flex: 1; }
+    .ai-item .rep { flex: 0 0 auto; font-size: 0.68rem; color: #fca5a5; }
+    .ai-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.7rem; }
+    .ai-facts .fl-stat .v { font-size: 1.05rem; }
+    .ai-facts .fl-stat.addr .v { color: var(--accent); }
+    .ai-facts .fl-stat .k a { color: inherit; }
+    .ai-overview { margin: 1rem 0 0.4rem; line-height: 1.55; color: var(--text-main); }
+    .ai-overview b { color: #fff; }
+    .ai-sub { font-size: 0.8rem; color: var(--text-soft); margin: 1rem 0 0.4rem; }
+    .ai-sub b { color: var(--text-main); }
+    .ai-tl { border-left: 2px solid rgba(148,163,184,0.18); margin-left: 0.3rem; padding-left: 1rem; }
+    .ai-rx { position: relative; padding: 0.45rem 0; }
+    .ai-rx::before { content: ''; position: absolute; left: calc(-1rem - 5px); top: 0.85rem; width: 8px; height: 8px; border-radius: 50%; background: rgba(148,163,184,0.5); }
+    .ai-rx.key::before { background: var(--accent); }
+    .ai-rx .meta { display: flex; flex-wrap: wrap; gap: 0.3rem 0.6rem; align-items: center; font-size: 0.74rem; color: var(--text-soft); }
+    .ai-rx .rid { padding: 0.05rem 0.4rem; border-radius: 6px; background: rgba(148,163,184,0.12); color: var(--text-main); font-variant-numeric: tabular-nums; }
+    .ai-rx .meta a { color: var(--accent); text-decoration: none; }
+    .ai-rx .meta .mt { color: var(--accent); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.68rem; }
+    .ai-rx .text { margin-top: 0.2rem; line-height: 1.5; color: var(--text-main); }
+    .ai-rx.ctx .text { color: var(--text-muted); font-size: 0.88rem; }
+    .ai-rx mark { background: rgba(249,115,22,0.22); color: #fff; border-radius: 3px; padding: 0 0.15rem; }
+    .ai-fold > summary { cursor: pointer; color: var(--accent); font-size: 0.8rem; padding: 0.35rem 0; list-style: none; }
+    .ai-fold > summary::-webkit-details-marker { display: none; }
+    .ai-back { display: inline-flex; gap: 0.4rem; align-items: center; color: var(--text-soft); text-decoration: none; font-size: 0.85rem; }
+    .ai-back:hover { color: var(--accent); }
+    @media (max-width: 1250px) { .ai-detail .fl-side { order: 1; } }
   </style>
 </head>
 <body>
@@ -312,6 +347,7 @@
           <label class="al-inline"><input type="checkbox" id="alKwExact"> Exact only</label>
           <button class="btn btn-secondary" id="alKwAdd">Add</button>
         </div>
+        ${hintsNote()}
         <div class="al-chips">${chips || '<div class="fl-empty" style="width:100%"><i class="fa-solid fa-tags"></i>No keywords yet. Presets above cover the common ones; add your own here.</div>'}</div>`);
     }
 
@@ -378,13 +414,172 @@
         <div class="al-actions"><button class="btn btn-danger" id="alDelete">Remove ntfy login</button></div>`);
     }
 
+    // ---- AI-checked alerts: recent list + one alert's page ------------------
+    // Alerts only go out once the AI check confirms an incident, so the page
+    // shows what was found (type, possible address, overview, receptions), never
+    // a score. Context receptions are folded away; each one links to rdio.
+    let recent = null;     // GET /api/alerts/me/alerts → alerts[] (null = not loaded)
+    let hints = [];        // GET /api/alerts/me/keyword-hints → hints[]
+    let openId = null;     // the alert shown (from ?alert=)
+    let openAlert = null;  // { alert, rdio_call_url_base }
+    let openErr = '';
+
+    const TYPE_ICON = { MVA: 'fa-car-burst', rescue: 'fa-life-ring', 'structure fire': 'fa-house-fire', 'bush/grass fire': 'fa-fire', 'vehicle fire': 'fa-fire', alarm: 'fa-bell', medical: 'fa-kit-medical', hazmat: 'fa-biohazard', police: 'fa-shield-halved' };
+    function when(iso) {
+      const d = new Date(iso);
+      if (isNaN(d)) return '';
+      const t = d.toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit', hour12: false });
+      const today = new Date(); const y = new Date(); y.setDate(today.getDate() - 1);
+      if (d.toDateString() === today.toDateString()) return `Today ${t}`;
+      if (d.toDateString() === y.toDateString()) return `Yesterday ${t}`;
+      return `${d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })} ${t}`;
+    }
+    const clock = (sec) => new Date(sec * 1000).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+    function alertTitle(a) {
+      if (a.kind === 'unverified') return `Unverified · ${a.labels.join(', ')}`;
+      return `${a.type_label || 'Incident'} · ${a.location_text || a.talkgroup_name || 'TG ' + a.talkgroup}`;
+    }
+
+    function recentCard() {
+      if (recent === null) return '';
+      const items = recent.map((a) => `
+        <a class="ai-item${a.kind === 'unverified' ? ' unv' : ''}${a.incident_id === openId ? ' cur' : ''}" href="alerts?alert=${a.incident_id}" data-alert="${a.incident_id}">
+          <span class="ic"><i class="fa-solid ${a.kind === 'unverified' ? 'fa-triangle-exclamation' : (TYPE_ICON[a.incident_type] || 'fa-tower-broadcast')}"></i></span>
+          <span class="tx"><span class="t">${esc(alertTitle(a))}</span>
+            <span class="s" style="display:block">${esc([when(a.sent_at), a.talkgroup_name, a.labels.join(', '), a.updates ? `${a.updates} update${a.updates === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · '))}</span></span>
+          ${a.reported ? '<span class="rep" title="You reported this as a false detection"><i class="fa-solid fa-flag"></i></span>' : ''}
+        </a>`).join('');
+      return card('Recent alerts', 'Last 30 days', `
+        <div class="ai-list">${items || '<div class="fl-empty"><i class="fa-regular fa-bell"></i>No alerts yet. When a keyword matches and the AI check confirms an incident, it shows here.</div>'}</div>`, false);
+    }
+
+    // Wrap the matched keywords in <mark>, on already-escaped text.
+    function markTerms(escaped, terms) {
+      let out = escaped;
+      for (const t of [...terms].sort((a, b) => b.length - a.length)) {
+        const clean = esc(String(t).trim());
+        if (clean.length < 2) continue;
+        const re = new RegExp(`(^|[^A-Za-z0-9])(${clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')})(?=[^A-Za-z0-9]|$)`, 'gi');
+        out = out.replace(re, (_m, pre, w) => `${pre}<mark>${w}</mark>`);
+      }
+      return out;
+    }
+
+    function receptionHtml(r, a, base) {
+      const cls = r.key || r.matched ? 'key' : 'ctx';
+      const link = base ? `<a href="${esc(base + r.id)}" target="_blank" rel="noopener">Open reception <i class="fa-solid fa-arrow-up-right-from-square"></i></a>` : '';
+      return `<div class="ai-rx ${cls}">
+        <div class="meta"><span>${clock(r.ts)}</span>${r.rid ? `<span class="rid">RID ${r.rid}</span>` : ''}<span>${esc(r.tg_name || 'TG ' + r.tg)}</span>${link}${r.matched ? '<span class="mt">Matched</span>' : ''}</div>
+        <div class="text">${r.matched ? markTerms(esc(r.text), a.my_labels || []) : esc(r.text)}</div>
+      </div>`;
+    }
+
+    // Key and matched receptions shown; runs of context folded between them.
+    function timelineHtml(a, base) {
+      const rx = (a.receptions || []).slice().sort((x, y) => x.id - y.id);
+      const shown = (r) => r.key || r.matched;
+      let html = ''; let run = []; let seenShown = false;
+      const flush = (after) => {
+        if (!run.length) return;
+        const label = !seenShown ? 'earlier' : (after ? 'more' : 'later');
+        html += `<details class="ai-fold"><summary>▸ Show ${run.length} ${label} reception${run.length === 1 ? '' : 's'}</summary>${run.map((r) => receptionHtml(r, a, base)).join('')}</details>`;
+        run = [];
+      };
+      for (const r of rx) {
+        if (shown(r)) { flush(true); html += receptionHtml(r, a, base); seenShown = true; } else run.push(r);
+      }
+      flush(false);
+      return html || '<div class="fl-empty">No receptions stored for this alert.</div>';
+    }
+
+    function detailCard() {
+      const back = '<a class="ai-back" href="alerts" data-back="1"><i class="fa-solid fa-arrow-left"></i> Back to alert settings</a>';
+      if (openErr) return card('Alert', '', `${back}<div class="al-msg">${esc(openErr)}</div>`);
+      if (!openAlert) return card('Alert', '', `${back}<div class="al-msg">Loading…</div>`);
+      const a = openAlert.alert; const base = openAlert.rdio_call_url_base;
+      const rx = a.receptions || [];
+      const keyN = rx.filter((r) => r.key || r.matched).length;
+      const maps = a.location_text ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a.location_text)}` : '';
+      const facts = a.kind === 'unverified' ? '' : `<div class="ai-facts">
+          <div class="fl-stat"><div class="v">${esc(a.type_label || 'Incident')}</div><div class="k">Incident type</div></div>
+          ${a.location_text ? `<div class="fl-stat addr"><div class="v">${esc(a.location_text)}</div><div class="k">Detected possible address · <a href="${esc(maps)}" target="_blank" rel="noopener">Maps</a></div></div>` : ''}
+          <div class="fl-stat"><div class="v">${esc(a.labels.join(', ') || (a.my_labels || []).join(', '))}</div><div class="k">Keyword</div></div>
+        </div>`;
+      const unv = a.kind === 'unverified'
+        ? '<div class="al-note warn"><i class="fa-solid fa-triangle-exclamation"></i> Sent unverified: the AI check was unavailable, so this was a keyword match only.</div>' : '';
+      const reported = a.reported
+        ? '<span class="al-status">Reported as a false detection. You won\'t get updates for this incident.</span>'
+        : '<button class="btn btn-secondary" id="aiReport"><i class="fa-solid fa-flag"></i> Report false detection</button>';
+      return card(esc(alertTitle(a)), esc(`${when(a.sent_at)} · ${a.talkgroup_name || 'TG ' + a.talkgroup}`), `
+        <div style="margin-bottom:0.9rem">${back}</div>
+        ${unv}${facts}
+        ${a.overview ? `<p class="ai-overview"><b>Overview.</b> ${esc(a.overview)}</p>` : ''}
+        <div class="ai-sub"><b>Key receptions</b> picked by the AI · ${keyN} of ${rx.length} checked</div>
+        <div class="ai-tl">${timelineHtml(a, base)}</div>
+        <div class="al-actions">${reported}</div>`);
+    }
+
+    function renderDetail() {
+      root.innerHTML = `<div class="card-wide fl-dash ai-detail"><div class="fl-col fl-main">${detailCard()}</div><div class="fl-col fl-side">${recentCard()}</div></div>`;
+      wireDetail();
+    }
+
+    async function openAlertPage(id, push) {
+      openId = id; openAlert = null; openErr = '';
+      if (push) history.pushState({ alert: id }, '', `alerts?alert=${id}`);
+      renderDetail();
+      try {
+        openAlert = await api('GET', `/api/alerts/me/alerts/${id}`);
+      } catch (err) {
+        openErr = err.status === 404 ? 'This alert isn\'t available. Alerts are kept for 30 days and only show for the person they were sent to.' : err.message;
+      }
+      if (openId === id) renderDetail();
+    }
+    function closeAlertPage(push) {
+      openId = null; openAlert = null; openErr = '';
+      if (push) history.pushState({}, '', 'alerts');
+      if (me && me.subscribed) render(); else load();
+    }
+
+    function wireRecent() {
+      document.querySelectorAll('[data-alert]').forEach((el) => el.addEventListener('click', async (ev) => {
+        if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button) return;
+        ev.preventDefault();
+        if (dirty && !(await uiConfirm('You have unsaved changes to your alert settings. Leave without saving?', { okText: 'Leave' }))) return;
+        dirty = false;
+        openAlertPage(Number(el.dataset.alert), true);
+      }));
+    }
+    function wireDetail() {
+      wireRecent();
+      document.querySelector('[data-back]')?.addEventListener('click', (ev) => { ev.preventDefault(); closeAlertPage(true); });
+      document.getElementById('aiReport')?.addEventListener('click', async (e) => {
+        const b = e.currentTarget; b.disabled = true;
+        try {
+          await api('POST', `/api/alerts/me/alerts/${openId}/report`);
+          if (openAlert) openAlert.alert.reported = true;
+          const r = recent && recent.find((x) => x.incident_id === openId); if (r) r.reported = true;
+          renderDetail();
+        } catch (err) { await uiAlert(err.message); b.disabled = false; }
+      });
+    }
+    window.addEventListener('popstate', () => {
+      const id = Number(new URLSearchParams(location.search).get('alert')) || null;
+      if (id) openAlertPage(id, false); else if (openId) closeAlertPage(false);
+    });
+
+    function hintsNote() {
+      if (!hints.length) return '';
+      return `<div class="al-note warn"><i class="fa-solid fa-lightbulb"></i> The AI check usually finds no incident when ${hints.length === 1 ? 'this keyword matches' : 'these keywords match'}: <b>${hints.map((h) => esc(h.keyword)).join(', ')}</b>. A longer or more specific phrase would match fewer receptions that aren't incidents.</div>`;
+    }
+
     function render() {
       if (me.personal === false) {
         root.innerHTML = connectCard() + fleetOnlyCard();
         return wire();
       }
       root.innerHTML = overviewCard()
-        + `<div class="card-wide fl-dash"><div class="fl-col fl-main">${presetsCard() + keywordsCard() + talkgroupsCard()}</div><div class="fl-col fl-side">${modeCard() + connectCard() + previewCard()}</div></div>`
+        + `<div class="card-wide fl-dash"><div class="fl-col fl-main">${presetsCard() + keywordsCard() + talkgroupsCard()}</div><div class="fl-col fl-side">${recentCard() + modeCard() + connectCard() + previewCard()}</div></div>`
         + saveCard();
       wire();
     }
@@ -441,6 +636,7 @@
     }
 
     function wire() {
+      wireRecent();
       document.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', () => {
         navigator.clipboard?.writeText(b.dataset.copy).then(() => {
           b.innerHTML = '<i class="fa-solid fa-check" style="color:#22c55e"></i>';
@@ -539,12 +735,23 @@
       try {
         [me, opts] = await Promise.all([api('GET', '/api/alerts/me'), api('GET', '/api/alerts/options')]);
       } catch (err) {
-        if (err.status === 401) return msg('<a href="login?redirect=/alerts">Sign in</a> to manage your alerts.');
+        if (err.status === 401) return msg(`<a href="login?redirect=${encodeURIComponent('/alerts' + location.search)}">Sign in</a> to ${location.search.includes('alert=') ? 'see this alert' : 'manage your alerts'}.`);
         if (err.status === 403) return msg('Transcript alerts are available by invitation. Ask staff if you need access.');
         return msg(esc(err.message));
       }
       if (!me.subscribed) return renderSetup();
       draft = fromMe(me);
+      if (me.personal !== false) {
+        // Recent alerts and keyword hints are extras: the settings still load without them.
+        const [list, h] = await Promise.all([
+          api('GET', '/api/alerts/me/alerts').catch(() => ({ alerts: [] })),
+          api('GET', '/api/alerts/me/keyword-hints').catch(() => ({ hints: [] })),
+        ]);
+        recent = list.alerts || [];
+        hints = h.hints || [];
+      }
+      const id = Number(new URLSearchParams(location.search).get('alert')) || null;
+      if (id) return openAlertPage(id, false);
       render();
     }
 

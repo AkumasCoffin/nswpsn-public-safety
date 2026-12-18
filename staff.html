@@ -3889,7 +3889,10 @@
         <p class="al-help">A spike-mode match alerts only while its talkgroup has at least <input id="al-spike-min" class="al-num" type="number" min="1" max="50" placeholder="4"> receptions in the last 5 minutes and at least <input id="al-spike-ratio" class="al-num" type="number" min="1" max="20" step="0.5" placeholder="3"> times its usual rate over the past hour. Blank uses the server default (<span id="al-spike-def"></span>).</p>
         <h3 class="dev-section-h">Cooldown</h3>
         <p class="al-help">After a keyword alerts on a talkgroup, the same keyword on that talkgroup stays quiet for <input id="al-cooldown" class="al-num" type="number" min="1" max="240" placeholder="15"> minutes; mentions in that time are dropped, not saved up. Other keywords still alert. Applies to personal alerts and fleet jobs. Blank uses the server default (<span id="al-cooldown-def"></span>).</p>
+        <h3 class="dev-section-h">AI check</h3>
+        <p class="al-help">Each keyword match goes to the local model with <input id="al-ai-context" class="al-num" type="number" min="10" max="30" placeholder="20"> receptions either side (same talkgroup or radio ID). Only matches it confirms as an incident are sent. Fewer receptions is faster; it drops to 10 on its own while checks are queued. Blank uses the server default (<span id="al-ai-context-def"></span>).</p>
         <div class="al-actions"><button class="btn btn-primary btn-sm" onclick="alSaveSettings()">Save</button></div>
+        <div id="al-ai"><div class="al-help">Loading…</div></div>
 
         <h3 class="dev-section-h">Try a sentence against all presets</h3>
         <div class="al-actions" style="justify-content:flex-start">
@@ -17368,6 +17371,36 @@
       document.getElementById('al-cooldown').value = st.cooldown_min ?? '';
       document.getElementById('al-cooldown-def').textContent = `${alData.cooldown_default ?? 15} min`;
       document.getElementById('al-cancel').value = (st.cancel_phrases || []).join('\n');
+      document.getElementById('al-ai-context').value = st.ai_context ?? '';
+      document.getElementById('al-ai-context-def').textContent = `${alData.ai_context_default ?? 20}`;
+      alLoadAi();
+    }
+    // AI check: status, keywords it mostly rejects, and recent decisions.
+    async function alLoadAi() {
+      const box = document.getElementById('al-ai');
+      let r;
+      try { r = await alApi('GET', '/api/alerts/admin/ai'); }
+      catch (e) { box.innerHTML = `<div class="al-help">${escapeHtml(e.message)}</div>`; return; }
+      const s = r.status || {};
+      const when = (t) => t ? new Date(t).toLocaleString('en-AU') : '—';
+      const state = !s.configured ? 'Off: ALERTS_AI_URL is not set, so matches are sent without a check.'
+        : s.down_since ? `Unreachable since ${when(s.down_since)} (${escapeHtml(s.last_error || 'no reply')}). Matches wait 2 min, then go out marked Unverified.`
+        : `Up · model ${escapeHtml(s.model)} · last good reply ${when(s.last_ok_at)}`;
+      const kw = (r.keywords || []).slice(0, 40);
+      const kwHtml = kw.length ? `<div class="al-scroll"><table class="nd-table"><thead><tr><th>Keyword (14 days)</th><th>Checked</th><th>Confirmed</th><th>No incident</th><th>Sent</th><th>Reported false</th><th></th></tr></thead><tbody>${kw.map((k) => `<tr>
+          <td>${escapeHtml(k.keyword)}</td><td>${k.checks}</td><td>${k.confirmed}</td><td>${k.rejected}</td><td>${k.sent}</td><td>${k.reported}</td>
+          <td>${k.noisy ? '<span class="pill pill-orange" title="Users with this keyword see a hint to make it more specific">Noisy</span>' : ''}</td></tr>`).join('')}</tbody></table></div>`
+        : '<div class="al-help">No checks in the last 14 days.</div>';
+      const st = { confirmed: 'Confirmed', reported: 'Reported', possible: 'Possible', not_incident: 'No incident' };
+      const checks = (r.checks || []).slice(0, 60);
+      const chHtml = checks.length ? `<div class="al-scroll"><table class="nd-table"><thead><tr><th>Time</th><th>Kind</th><th>Talkgroup</th><th>Result</th><th>Type</th><th>Receptions</th><th>Took</th></tr></thead><tbody>${checks.map((c) => `<tr>
+          <td>${escapeHtml(when(c.created_at))}</td><td>${escapeHtml(c.kind)}</td><td>${escapeHtml(c.talkgroup_name || '—')}</td>
+          <td>${c.ok ? (c.verdicts || []).map((v) => `${escapeHtml(v.keyword)}: <b>${escapeHtml(st[v.status] || v.status)}</b>`).join('<br>') || '—' : `<span style="color:#fca5a5">${escapeHtml(c.error || 'failed')}</span>`}</td>
+          <td>${escapeHtml(c.incident_type || '')}</td><td>${c.receptions}</td><td>${(c.latency_ms / 1000).toFixed(1)} s</td></tr>`).join('')}</tbody></table></div>`
+        : '<div class="al-help">No checks yet.</div>';
+      box.innerHTML = `<p class="al-help"><b>Status:</b> ${state} · ${s.queue ?? 0} queued · ${s.open ?? 0} open incidents</p>
+        <h4 class="al-help" style="margin-top:0.8rem"><b>Keywords</b></h4>${kwHtml}
+        <h4 class="al-help" style="margin-top:0.8rem"><b>Recent checks</b></h4>${chHtml}`;
     }
     function alRenderSubs() {
       const rows = alData.subscribers || [];
@@ -17446,6 +17479,8 @@
       if (spikeRatio) body.spike_ratio = Number(spikeRatio);
       const cooldown = document.getElementById('al-cooldown').value.trim();
       if (cooldown) body.cooldown_min = Math.round(Number(cooldown));
+      const aiCtx = document.getElementById('al-ai-context').value.trim();
+      if (aiCtx) body.ai_context = Math.min(30, Math.max(10, Math.round(Number(aiCtx))));
       try { await alApi('PUT', '/api/alerts/admin/settings', body); showToast('Saved'); }
       catch (e) { showToast(e.message, 'error'); }
     }

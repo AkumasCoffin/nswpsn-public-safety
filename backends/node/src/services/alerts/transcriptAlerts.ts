@@ -49,6 +49,8 @@ import {
   type Rule,
 } from './matcher.js';
 import { createJob, sweepExpiredJobs } from './fleets.js';
+import { isAiConfigured } from './aiCheck.js';
+import { ingestMatches, rememberReceptions, tickIncidents, type Match } from './incidents.js';
 import { runPagerJobsOnce } from './pagerJobs.js';
 import { isNtfyConfigured, publish, type Push } from './ntfy.js';
 import { loadAlertConfig, markSent, type AlertConfig } from './store.js';
@@ -64,6 +66,8 @@ export interface Reception {
   /** Epoch seconds (UTC). */
   ts: number;
   transcript: string;
+  /** Radio id (RID) that transmitted, when the system reports one. */
+  rid?: number | null;
 }
 
 export interface CompiledSubscriber {
@@ -122,6 +126,8 @@ export function compileIndex(cfg: AlertConfig): CompiledIndex {
     });
   }
   for (const f of cfg.fleetPresets ?? []) {
+    // Nobody on duty to take a job: don't match it at all (see FleetPresetMatchRow.active).
+    if (f.active === false) continue;
     const rules = rulesFor(f.presets, f.keywords ?? []);
     if (rules.length === 0) continue;
     subscribers.push({
@@ -184,12 +190,14 @@ export async function fetchRecentReceptions(rdio: Pool, windowMin: number): Prom
     talkgroup: number;
     ts: number;
     transcript: string;
+    rid: string | null;
   }>(
     `SELECT "rdioScannerCalls"."id"::int AS id,
             "system"::int AS system,
             "talkgroup"::int AS talkgroup,
             EXTRACT(EPOCH FROM "dateTime")::float8 AS ts,
-            ${RDIO_TRANSCRIPT} AS transcript
+            ${RDIO_TRANSCRIPT} AS transcript,
+            "rdioScannerCalls"."source"::text AS rid
        FROM ${RDIO_CALLS_FROM}
       WHERE "dateTime" > (now() AT TIME ZONE 'UTC') - ($1 || ' minutes')::interval
         AND ${RDIO_TRANSCRIPT} IS NOT NULL
@@ -205,6 +213,7 @@ export async function fetchRecentReceptions(rdio: Pool, windowMin: number): Prom
     talkgroup: Number(r.talkgroup),
     ts: Number(r.ts),
     transcript: r.transcript ?? '',
+    rid: r.rid && /^\d{1,10}$/.test(r.rid) && Number(r.rid) > 0 ? Number(r.rid) : null,
   }));
 }
 
@@ -472,7 +481,24 @@ export async function runTranscriptAlertsOnce(): Promise<void> {
       }
     }
     if (receptions.length > 0) prune(now, receptions[0]!.id);
-    if (index.subscribers.length === 0 || receptions.length === 0) return;
+    const ai = isAiConfigured();
+    const aiTick = (): Promise<void> =>
+      ai
+        ? tickIncidents(now, {
+            vocab: cfg.vocab,
+            contextEitherSide: cfg.settings?.ai_context ?? config.ALERTS_CONTEXT_EITHER_SIDE,
+          }).catch((err) => log.error({ err: (err as Error).message }, 'alert incidents: tick failed'))
+        : Promise.resolve();
+    if (ai) {
+      rememberReceptions(
+        receptions.map((r) => ({ id: r.id, ts: r.ts, talkgroup: r.talkgroup, rid: r.rid ?? null, transcript: r.transcript })),
+        now / 1000,
+      );
+    }
+    if (index.subscribers.length === 0 || receptions.length === 0) {
+      await aiTick();
+      return;
+    }
 
     const allowed = new Set<string>();
     for (const s of index.subscribers) {
@@ -486,6 +512,7 @@ export async function runTranscriptAlertsOnce(): Promise<void> {
       : new Set<number>();
     const planned = planPushes(index, receptions, allowed, now, spiking, cooldownMin(cfg) * 60_000);
     let sent = 0;
+    const toCheck: Match[] = [];
     for (const p of planned) {
       if (sent >= config.ALERTS_MAX_PER_TICK) {
         log.warn({ planned: planned.length, sent }, 'transcript alerts: per-tick cap reached');
@@ -500,6 +527,18 @@ export async function runTranscriptAlertsOnce(): Promise<void> {
       for (const h of p.hits) alerted.set(`${p.userId}|${h.id}`, now);
       recentPushes.get(p.userId)!.push(now);
       sent += 1;
+      if (ai) {
+        // AI check first: the incident step sends it once the model confirms it.
+        toCheck.push({
+          userId: p.userId,
+          topic: p.topic,
+          fleet: p.fleet,
+          talkgroup: p.talkgroup,
+          labels: p.labels,
+          hits: p.hits.map((h) => ({ id: h.id, ts: h.ts, talkgroup: h.talkgroup, rid: h.rid ?? null, transcript: h.transcript })),
+        });
+        continue;
+      }
       if (p.fleet) {
         const tgName = await talkgroupName(p.talkgroup);
         const jobId = await createJob({
@@ -524,6 +563,10 @@ export async function runTranscriptAlertsOnce(): Promise<void> {
         { userId: p.userId, talkgroup: p.talkgroup, labels: p.labels, receptions: p.hits.length, ok },
         'transcript alert',
       );
+    }
+    if (ai) {
+      ingestMatches(toCheck, now);
+      await aiTick();
     }
   } catch (err) {
     log.error({ err: (err as Error).message }, 'transcript alerts: tick failed');

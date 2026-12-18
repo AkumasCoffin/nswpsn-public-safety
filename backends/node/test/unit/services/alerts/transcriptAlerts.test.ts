@@ -160,6 +160,14 @@ describe('fleet presets in the loop', () => {
     expect(createJobMock).toHaveBeenCalledTimes(1);
   });
 
+  it('skips a fleet preset with nobody available or on duty', async () => {
+    cfg.subscribers = [];
+    cfg.fleetPresets = [fleetPreset({ active: false })];
+    await tick([]);
+    await tick([row(5, 100, 'MVA Pacific Hwy')]);
+    expect(createJobMock).not.toHaveBeenCalled();
+  });
+
   it('sweeps expired jobs every tick', async () => {
     await tick([]);
     await tick([]);

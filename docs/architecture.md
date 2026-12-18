@@ -413,7 +413,9 @@ transcript-free or audio-free; it is neither.
 reads new transcripts from the central rdio database and matches them, in
 memory, against each subscriber's keywords, presets and talkgroups; a match goes
 to that subscriber's own password-protected topic on the self-hosted ntfy
-server. Role `alerts:ntfy`. Off unless `TRANSCRIPT_ALERTS_ENABLED=true`. See
+server. Role `alerts:ntfy`. Off unless `TRANSCRIPT_ALERTS_ENABLED=true`. With
+`ALERTS_AI_URL` set, a match is only sent once a local LLM (Ollama on the AI
+LXC, 10.1.0.62) confirms it from the surrounding receptions. See
 [`components/transcription.md`](components/transcription.md#per-user-transcript-alerts).
 
 ### 9. What a radio reception does *not* do

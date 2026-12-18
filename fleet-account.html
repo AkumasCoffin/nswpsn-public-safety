@@ -81,6 +81,8 @@
     .fl-job-head { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
     .fl-job-title { font-weight: 600; color: var(--text-main); margin-right: auto; }
     .fl-job-meta { font-size: 0.78rem; color: var(--text-soft); margin-top: 0.25rem; }
+    .fl-ai { margin-top: 0.45rem; font-size: 0.85rem; line-height: 1.45; color: var(--text-main); }
+    .fl-ai .ty { display: inline-block; margin-right: 0.45rem; padding: 0.05rem 0.45rem; border-radius: 6px; background: rgba(249,115,22,0.14); color: var(--accent); font-size: 0.74rem; font-weight: 600; }
     .fl-rx { font-size: 0.84rem; margin-top: 0.5rem; padding-left: 0.6rem; border-left: 2px solid var(--border-subtle); color: var(--text-main); }
     .fl-rx b { color: var(--text-soft); font-weight: 500; font-variant-numeric: tabular-nums; }
     .fl-job-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-top: 0.6rem; }
@@ -642,6 +644,7 @@
       return `<div class="fl-job st-${esc(j.status)}${takenByOther || (ctx === 'driver' && ['withdrawn', 'declined'].includes(j.offer_status)) ? ' taken' : ''}${focusJob === j.id ? ' focus' : ''}${waiting ? ' mine' : ''}" id="flJob${j.id}">
         <div class="fl-job-head"><span class="fl-job-title"><span class="id">#${j.id}</span>${esc(j.labels.join(', '))}${pager ? ' <span class="fl-src"><i class="fa-solid fa-pager"></i>Pager</span>' : ''}</span>${pill}</div>
         <div class="fl-job-meta">${meta}</div>
+        ${j.ai_type || j.ai_overview ? `<div class="fl-ai">${j.ai_type ? `<span class="ty">${esc(j.ai_type)}</span>` : ''}${esc(j.ai_overview || '')}</div>` : ''}
         ${crewHtml}
         ${notes}
         ${rx ? `<div class="fl-rx-wrap">${rx}</div>` : ''}

@@ -1,0 +1,797 @@
+/**
+ * AI-checked alerts: keyword matches become incidents, a local model checks
+ * them, and only confirmed ones are sent. Used by the alert loop
+ * (transcriptAlerts.ts) when ALERTS_AI_URL is set; without it the loop pushes
+ * matches straight away as before.
+ *
+ *   keyword match ──► incident (open) ──► AI check queue ──► confirmed? ──► push / fleet job
+ *                         ▲                    │                            │
+ *     later receptions on │ the same talkgroup │ or radio id                │
+ *     re-check pending ones, and update confirmed ones quietly ◄───────────┘
+ *
+ * One incident serves everyone whose keyword matched it: the model runs once
+ * per incident, with every matched keyword in the same call, so its load grows
+ * with how busy the radio is, not with how many people sign up.
+ *
+ * Linking: a match joins an open incident on the same talkgroup, or one that
+ * already heard the same radio id (RID). After a check, an incident whose
+ * "<name> Control" (RFS) equals an open one's is merged into it. An incident
+ * closes ALERTS_INCIDENT_OPEN_MIN after its last related reception.
+ *
+ * Sending: a person (or a fleet preset) gets one alert per incident, when one
+ * of THEIR keywords is confirmed, then at most MAX_UPDATES quiet updates.
+ * Reported / possible stay pending and are re-checked as receptions arrive,
+ * and are sent the moment one confirms. If the model can't be reached for
+ * ALERTS_AI_OFFLINE_WAIT_SECS, waiting matches go out marked Unverified.
+ *
+ * Context: receptions on the same talkgroup or from the same RIDs, from an
+ * in-memory buffer the loop fills from its normal read. No extra rdio queries.
+ */
+import { config } from '../../config.js';
+import { log } from '../../lib/log.js';
+import { talkgroupCatalog } from '../talkgroupCatalog.js';
+import {
+  filterLocation,
+  isAiConfigured,
+  locationText,
+  runAiCheck,
+  saidControlName,
+  type AiLocation,
+  type AiReception,
+  type AiResult,
+  type AiStatus,
+  type AiVerdict,
+} from './aiCheck.js';
+import * as store from './aiStore.js';
+import { addJobNote, createJob, hashToken, newToken } from './fleets.js';
+import { actionUrl, publish, type Push } from './ntfy.js';
+import { markSent } from './store.js';
+
+/** One transcribed reception, as the loop reads it. */
+export interface Rx {
+  id: number;
+  ts: number;
+  talkgroup: number;
+  rid: number | null;
+  transcript: string;
+}
+
+/** What planPushes decided for one subscriber on one talkgroup. */
+export interface Match {
+  userId: string;
+  topic: string;
+  fleet?: { fleetId: number; presetId: number; name: string };
+  talkgroup: number;
+  labels: string[];
+  hits: Rx[];
+}
+
+interface Recipient {
+  key: string;
+  userId: string;
+  topic: string;
+  fleet?: Match['fleet'];
+  labels: Set<string>;
+  state: 'waiting' | 'sent' | 'dropped';
+  since: number;
+  deliveryId: number | null;
+  jobId: number | null;
+  reportHash: string | null;
+  updates: number;
+}
+
+export interface Incident {
+  dbId: number | null;
+  talkgroup: number;
+  tgName: string;
+  rids: Set<number>;
+  hitIds: Set<number>;
+  labels: Set<string>;
+  status: Map<string, AiStatus>;
+  state: 'pending' | 'confirmed' | 'rejected' | 'unverified';
+  recipients: Map<string, Recipient>;
+  result: AiResult | null;
+  location: AiLocation | null;
+  controlName: string;
+  /** Reception ids the model marked relevant, and every context id sent. */
+  keyIds: Set<number>;
+  contextIds: number[];
+  createdMs: number;
+  lastRelatedTs: number;
+  lastCheckMs: number;
+  lastCheckedMaxId: number;
+  checks: number;
+  okChecks: number;
+  /** New keyword labels since the last check. */
+  needsCheck: boolean;
+  queued: 'new' | 'recheck' | 'update' | null;
+  updatesSent: number;
+  closed: boolean;
+}
+
+const MAX_RECHECKS = 12;
+const RECHECK_GAP_MS = 60_000;
+const UPDATE_GAP_MS = 180_000;
+const MAX_UPDATES = 3;
+const BUFFER_KEEP_SECS = 75 * 60;
+const BUFFER_MAX = 30_000;
+const QUEUE_BUSY = 3;
+
+// ---------------------------------------------------------------------------
+// State (one API process runs the loop).
+// ---------------------------------------------------------------------------
+
+const buffer = new Map<number, Rx>();
+const open: Incident[] = [];
+const queue: Incident[] = [];
+let draining: Promise<void> | null = null;
+/** When the model was last unreachable, and when it last answered. */
+let downSince: number | null = null;
+let lastOkAt: number | null = null;
+let lastError = '';
+let startedUp = false;
+let lastPrune = 0;
+let vocabNow: string[][] = [];
+let contextNow = 20;
+
+export function _resetIncidentsForTests(): void {
+  buffer.clear();
+  open.length = 0;
+  queue.length = 0;
+  draining = null;
+  downSince = null;
+  lastOkAt = null;
+  lastError = '';
+  startedUp = true;
+  lastPrune = Date.now();
+}
+
+export function _openIncidentsForTests(): Incident[] {
+  return open;
+}
+
+export function aiStatus(): {
+  configured: boolean;
+  queue: number;
+  open: number;
+  down_since: string | null;
+  last_ok_at: string | null;
+  last_error: string;
+  model: string;
+} {
+  return {
+    configured: isAiConfigured(),
+    queue: queue.length,
+    open: open.length,
+    down_since: downSince ? new Date(downSince).toISOString() : null,
+    last_ok_at: lastOkAt ? new Date(lastOkAt).toISOString() : null,
+    last_error: lastError,
+    model: config.ALERTS_AI_MODEL,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Buffer.
+// ---------------------------------------------------------------------------
+
+export function rememberReceptions(rows: Rx[], nowSecs: number): void {
+  for (const r of rows) buffer.set(r.id, r);
+  const cutoff = nowSecs - BUFFER_KEEP_SECS;
+  for (const [id, r] of buffer) if (r.ts < cutoff) buffer.delete(id);
+  if (buffer.size > BUFFER_MAX) {
+    const ids = [...buffer.keys()].sort((a, b) => a - b);
+    for (const id of ids.slice(0, buffer.size - BUFFER_MAX)) buffer.delete(id);
+  }
+}
+
+function related(inc: Incident): Rx[] {
+  const out: Rx[] = [];
+  for (const r of buffer.values()) {
+    if (r.talkgroup === inc.talkgroup || (r.rid != null && inc.rids.has(r.rid))) out.push(r);
+  }
+  return out.sort((a, b) => a.id - b.id);
+}
+
+/**
+ * The receptions sent to the model: `n` either side of the first match for a
+ * new incident, or the latest 2n for a re-check / update, always with every
+ * match in. Junk-free filtering already happened in the matcher for hits;
+ * context is sent as heard.
+ */
+export function pickContext(all: Rx[], hitIds: Set<number>, n: number, latest: boolean): Rx[] {
+  if (all.length === 0) return [];
+  let picked: Rx[];
+  if (latest) {
+    picked = all.slice(-2 * n);
+  } else {
+    const first = all.findIndex((r) => hitIds.has(r.id));
+    const at = first < 0 ? all.length - 1 : first;
+    picked = all.slice(Math.max(0, at - n), at + n + 1);
+  }
+  const ids = new Set(picked.map((r) => r.id));
+  for (const r of all) if (hitIds.has(r.id) && !ids.has(r.id)) picked.push(r);
+  return picked.sort((a, b) => a.id - b.id);
+}
+
+// ---------------------------------------------------------------------------
+// Matches in.
+// ---------------------------------------------------------------------------
+
+function findOpen(talkgroup: number, rids: number[]): Incident | null {
+  for (const inc of open) {
+    if (inc.closed) continue;
+    if (inc.talkgroup === talkgroup) return inc;
+    if (rids.some((r) => inc.rids.has(r))) return inc;
+  }
+  return null;
+}
+
+function newIncident(talkgroup: number, nowMs: number): Incident {
+  return {
+    dbId: null,
+    talkgroup,
+    tgName: `TG ${talkgroup}`,
+    rids: new Set(),
+    hitIds: new Set(),
+    labels: new Set(),
+    status: new Map(),
+    state: 'pending',
+    recipients: new Map(),
+    result: null,
+    location: null,
+    controlName: '',
+    keyIds: new Set(),
+    contextIds: [],
+    createdMs: nowMs,
+    lastRelatedTs: nowMs / 1000,
+    lastCheckMs: 0,
+    lastCheckedMaxId: 0,
+    checks: 0,
+    okChecks: 0,
+    needsCheck: true,
+    queued: null,
+    updatesSent: 0,
+    closed: false,
+  };
+}
+
+function enqueue(inc: Incident, kind: 'new' | 'recheck' | 'update'): void {
+  if (inc.queued) {
+    // A keyword check outranks a plain update.
+    if (inc.queued === 'update' && kind !== 'update') inc.queued = kind;
+    return;
+  }
+  inc.queued = kind;
+  queue.push(inc);
+}
+
+/** Take this tick's matches (already past cooldown and caps). */
+export function ingestMatches(matches: Match[], nowMs: number): void {
+  for (const m of matches) {
+    const rids = m.hits.map((h) => h.rid).filter((r): r is number => r != null);
+    let inc = findOpen(m.talkgroup, rids);
+    if (!inc) {
+      inc = newIncident(m.talkgroup, nowMs);
+      open.push(inc);
+    }
+    for (const h of m.hits) {
+      inc.hitIds.add(h.id);
+      if (h.rid != null) inc.rids.add(h.rid);
+      buffer.set(h.id, h);
+      inc.lastRelatedTs = Math.max(inc.lastRelatedTs, h.ts);
+    }
+    const key = m.fleet ? `fleet:${m.fleet.presetId}` : m.userId;
+    const rec = inc.recipients.get(key) ?? {
+      key,
+      userId: m.userId,
+      topic: m.topic,
+      fleet: m.fleet,
+      labels: new Set<string>(),
+      state: 'waiting' as const,
+      since: nowMs,
+      deliveryId: null,
+      jobId: null,
+      reportHash: null,
+      updates: 0,
+    };
+    for (const l of m.labels) {
+      rec.labels.add(l);
+      if (!inc.labels.has(l)) {
+        inc.labels.add(l);
+        inc.needsCheck = true;
+      }
+    }
+    inc.recipients.set(key, rec);
+    // A new hit on a rejected incident is worth another look.
+    if (inc.state === 'rejected') {
+      inc.state = 'pending';
+      inc.needsCheck = true;
+    }
+    if (inc.needsCheck) enqueue(inc, inc.checks === 0 ? 'new' : 'recheck');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Each tick: close, re-check, update, offline fallback; then run the queue.
+// ---------------------------------------------------------------------------
+
+export interface TickOptions {
+  vocab: string[][];
+  contextEitherSide: number;
+}
+
+export async function tickIncidents(nowMs: number, opts: TickOptions): Promise<void> {
+  vocabNow = opts.vocab;
+  contextNow = Math.min(30, Math.max(5, opts.contextEitherSide));
+  if (!startedUp) {
+    startedUp = true;
+    await store.closeAllOpenIncidents().catch(() => undefined);
+  }
+  if (nowMs - lastPrune > 3600_000) {
+    lastPrune = nowMs;
+    await store.pruneOld().catch((err) => log.warn({ err: (err as Error).message }, 'alert incidents: prune failed'));
+  }
+  const openSecs = config.ALERTS_INCIDENT_OPEN_MIN * 60;
+  for (const inc of [...open]) {
+    const rel = related(inc);
+    const newest = rel.length ? rel[rel.length - 1]! : null;
+    if (newest) inc.lastRelatedTs = Math.max(inc.lastRelatedTs, newest.ts);
+    if (nowMs / 1000 - inc.lastRelatedTs > openSecs && !inc.queued) {
+      await closeOne(inc);
+      continue;
+    }
+    const fresh = newest != null && newest.id > inc.lastCheckedMaxId && inc.lastCheckMs > 0;
+    if (inc.state === 'pending' && fresh && nowMs - inc.lastCheckMs >= RECHECK_GAP_MS && inc.checks < MAX_RECHECKS) {
+      enqueue(inc, 'recheck');
+    } else if (
+      (inc.state === 'confirmed' || inc.state === 'unverified') &&
+      fresh &&
+      nowMs - inc.lastCheckMs >= UPDATE_GAP_MS &&
+      inc.updatesSent < MAX_UPDATES
+    ) {
+      enqueue(inc, 'update');
+    }
+    await offlineFallback(inc, nowMs);
+  }
+  void drain();
+}
+
+async function closeOne(inc: Incident): Promise<void> {
+  inc.closed = true;
+  const i = open.indexOf(inc);
+  if (i >= 0) open.splice(i, 1);
+  for (const r of inc.recipients.values()) if (r.state === 'waiting') r.state = 'dropped';
+  if (inc.dbId) await store.closeIncident(inc.dbId).catch(() => undefined);
+}
+
+/** The model has been unreachable (or unreadable) for too long: send what waits, marked Unverified. */
+async function offlineFallback(inc: Incident, nowMs: number): Promise<void> {
+  // The model answered for this one: it just isn't confirmed (yet). Never send unchecked.
+  if (inc.okChecks > 0) return;
+  const wait = config.ALERTS_AI_OFFLINE_WAIT_SECS * 1000;
+  const waiting = [...inc.recipients.values()].filter((r) => r.state === 'waiting' && nowMs - r.since >= wait);
+  if (waiting.length === 0) return;
+  if (inc.checks === 0 && downSince === null) return; // never tried and not known down: let the queue get to it
+  inc.state = 'unverified';
+  await ensureDbRow(inc);
+  await persist(inc);
+  for (const r of waiting) await deliver(inc, r, 'unverified');
+}
+
+// ---------------------------------------------------------------------------
+// The queue: one check at a time, oldest first.
+// ---------------------------------------------------------------------------
+
+/** Runs the queue; a second call while it runs gets the same promise. */
+export function drain(): Promise<void> {
+  if (draining) return draining;
+  draining = (async () => {
+    try {
+      while (queue.length > 0) {
+        const inc = queue.shift()!;
+        const kind = inc.queued ?? 'recheck';
+        inc.queued = null;
+        if (inc.closed) continue;
+        // Model known down: don't hammer it; retry at most once a minute.
+        if (downSince !== null && Date.now() - inc.lastCheckMs < RECHECK_GAP_MS && inc.checks > 0) {
+          inc.queued = kind;
+          queue.push(inc);
+          break;
+        }
+        await checkOne(inc, kind, queue.length >= QUEUE_BUSY ? Math.min(10, contextNow) : contextNow);
+      }
+    } catch (err) {
+      log.error({ err: (err as Error).message }, 'alert incidents: queue failed');
+    }
+  })().finally(() => {
+    draining = null;
+  });
+  return draining;
+}
+
+async function tgNames(ids: number[]): Promise<Map<number, string>> {
+  const out = new Map<number, string>();
+  try {
+    const cat = await talkgroupCatalog();
+    for (const id of ids) {
+      const long = cat.labels.get(id);
+      const short = cat.shortLabels.get(id);
+      out.set(id, long && short && short !== long ? `${long} (${short})` : long || short || `TG ${id}`);
+    }
+  } catch {
+    for (const id of ids) out.set(id, `TG ${id}`);
+  }
+  return out;
+}
+
+async function ensureDbRow(inc: Incident): Promise<void> {
+  if (inc.dbId) return;
+  inc.tgName = (await tgNames([inc.talkgroup])).get(inc.talkgroup) ?? inc.tgName;
+  inc.dbId = await store.insertIncident(inc.talkgroup, inc.tgName, [...inc.labels]).catch((err) => {
+    log.warn({ err: (err as Error).message }, 'alert incidents: insert failed');
+    return null;
+  });
+}
+
+let lastContext: Rx[] = [];
+
+async function checkOne(inc: Incident, kind: 'new' | 'recheck' | 'update', n: number): Promise<void> {
+  await ensureDbRow(inc);
+  const ctx = pickContext(related(inc), inc.hitIds, n, kind !== 'new');
+  lastContext = ctx;
+  const names = await tgNames([...new Set(ctx.map((r) => r.talkgroup))]);
+  const rx: AiReception[] = ctx.map((r, i) => ({
+    n: i + 1,
+    id: r.id,
+    ts: r.ts,
+    tgName: names.get(r.talkgroup) ?? `TG ${r.talkgroup}`,
+    rid: r.rid,
+    text: r.transcript,
+    matched: inc.hitIds.has(r.id),
+  }));
+  const keywords = [...inc.labels];
+  inc.needsCheck = false;
+  inc.checks += 1;
+  inc.lastCheckMs = Date.now();
+  inc.lastCheckedMaxId = ctx.reduce((m, r) => Math.max(m, r.id), inc.lastCheckedMaxId);
+  const out = await runAiCheck({
+    keywords,
+    receptions: rx,
+    vocab: vocabNow,
+    previousOverview: kind === 'update' ? inc.result?.overview : undefined,
+  });
+  await store
+    .recordCheck({
+      incidentId: inc.dbId,
+      kind,
+      ok: out.ok,
+      verdicts: out.result?.verdicts ?? [],
+      error: out.error,
+      receptions: rx.length,
+      latencyMs: out.latencyMs,
+      model: config.ALERTS_AI_MODEL,
+    })
+    .catch(() => undefined);
+  if (!out.ok || !out.result) {
+    lastError = out.error;
+    if (out.unreachable) downSince = downSince ?? Date.now();
+    log.warn({ incident: inc.dbId, kind, error: out.error, ms: out.latencyMs }, 'alert AI check failed');
+    // Try again on the next tick that brings new receptions, or the offline fallback sends it.
+    inc.needsCheck = true;
+    if (inc.checks < MAX_RECHECKS) inc.lastCheckedMaxId = 0;
+    return;
+  }
+  downSince = null;
+  lastOkAt = Date.now();
+  lastError = '';
+  inc.okChecks += 1;
+  log.info(
+    { incident: inc.dbId, kind, ms: out.latencyMs, receptions: rx.length, verdicts: out.result.verdicts.map((v) => `${v.keyword}:${v.status}`) },
+    'alert AI check',
+  );
+  await apply(inc, kind, out.result, rx);
+}
+
+async function apply(inc: Incident, kind: 'new' | 'recheck' | 'update', res: AiResult, rx: AiReception[]): Promise<void> {
+  const byN = new Map(rx.map((r) => [r.n, r]));
+  const relevant = res.relevant.map((n) => byN.get(n)).filter((r): r is AiReception => !!r);
+  const keyRx = relevant.length ? relevant : rx.filter((r) => r.matched);
+  const allTexts = rx.map((r) => r.text);
+  const control = saidControlName(res.control_name, allTexts);
+  if (control) inc.controlName = control;
+  const loc = filterLocation(res.location, keyRx.map((r) => r.text), allTexts, inc.controlName);
+  // Keep a good address once we have one; a later check may not repeat it.
+  if (locationText(loc) || !inc.location) inc.location = loc;
+  for (const r of keyRx) inc.keyIds.add(r.id);
+  for (const r of rx) if (!inc.contextIds.includes(r.id)) inc.contextIds.push(r.id);
+
+  const previous = inc.result;
+  const verdicts: AiVerdict[] = res.verdicts;
+  // An update check judges the incident as a whole; keep the keyword statuses.
+  if (kind !== 'update') for (const v of verdicts) inc.status.set(v.keyword, v.status);
+  inc.result = {
+    ...res,
+    overview: res.overview || previous?.overview || '',
+    incident_type: res.incident_type || previous?.incident_type || '',
+    headline: res.headline || previous?.headline || '',
+  };
+
+  const confirmed = new Set([...inc.status].filter(([, s]) => s === 'confirmed').map(([k]) => k));
+  if (confirmed.size > 0) inc.state = inc.state === 'unverified' ? 'unverified' : 'confirmed';
+  else if ([...inc.status.values()].length > 0 && [...inc.status.values()].every((s) => s === 'not_incident')) {
+    if (inc.state === 'pending') inc.state = 'rejected';
+  }
+
+  // Merge by "<name> Control": the same incident heard on another talkgroup.
+  // Whoever already got the twin isn't alerted about it a second time.
+  const twin = inc.controlName ? open.find((o) => o !== inc && !o.closed && o.controlName === inc.controlName) : undefined;
+  if (twin) {
+    for (const id of inc.rids) twin.rids.add(id);
+    for (const id of inc.hitIds) twin.hitIds.add(id);
+    for (const r of inc.recipients.values()) {
+      if (r.state === 'waiting' && twin.recipients.get(r.key)?.state === 'sent') r.state = 'dropped';
+    }
+  }
+
+  await persist(inc);
+
+  // Alerts for recipients whose keyword is now confirmed.
+  for (const r of inc.recipients.values()) {
+    if (r.state !== 'waiting') continue;
+    if ([...r.labels].some((l) => confirmed.has(l))) await deliver(inc, r, 'alert');
+  }
+
+  // Quiet updates.
+  if (kind === 'update' && res.update_worthy && res.overview && res.overview !== previous?.overview) {
+    inc.updatesSent += 1;
+    for (const r of inc.recipients.values()) if (r.state === 'sent') await sendUpdate(inc, r);
+  }
+}
+
+function storedReceptions(inc: Incident): store.StoredReception[] {
+  const ids = [...new Set([...inc.contextIds, ...inc.hitIds])].sort((a, b) => a - b);
+  const out: store.StoredReception[] = [];
+  for (const id of ids) {
+    const r = buffer.get(id);
+    if (!r) continue;
+    out.push({
+      id,
+      ts: r.ts,
+      tg: r.talkgroup,
+      tg_name: '',
+      rid: r.rid,
+      text: r.transcript.slice(0, 1000),
+      key: inc.keyIds.has(id),
+      matched: inc.hitIds.has(id),
+    });
+  }
+  return out.slice(-120);
+}
+
+async function persist(inc: Incident): Promise<void> {
+  if (!inc.dbId) return;
+  const rx = storedReceptions(inc);
+  const names = await tgNames([...new Set(rx.map((r) => r.tg))]);
+  for (const r of rx) r.tg_name = names.get(r.tg) ?? '';
+  await store
+    .updateIncident(inc.dbId, {
+      status: inc.state,
+      rids: [...inc.rids],
+      incident_type: inc.result?.incident_type ?? '',
+      headline: inc.result?.headline ?? '',
+      overview: inc.result?.overview ?? '',
+      control_name: inc.controlName,
+      location: inc.location ?? {},
+      labels: [...inc.labels],
+      receptions: rx,
+      lastAtSecs: inc.lastRelatedTs,
+    })
+    .catch((err) => log.warn({ err: (err as Error).message }, 'alert incidents: update failed'));
+}
+
+// ---------------------------------------------------------------------------
+// Sending.
+// ---------------------------------------------------------------------------
+
+function siteBase(): string {
+  return (process.env['DASHBOARD_FRONTEND_URL'] || 'https://ausaware.forcequit.xyz').replace(/\/+$/, '');
+}
+function apiBase(): string {
+  return (config.PUBLIC_BASE_URL || 'https://api.forcequit.xyz').replace(/\/+$/, '');
+}
+
+export function mdEscape(s: string): string {
+  return s.replace(/[\\`*_[\]()<>#|~]/g, (ch) => `\\${ch}`);
+}
+
+function hhmmss(ts: number): string {
+  try {
+    return new Intl.DateTimeFormat('en-AU', {
+      timeZone: config.SUMMARY_TZ,
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    }).format(new Date(ts * 1000));
+  } catch {
+    return new Date(ts * 1000).toISOString().slice(11, 19);
+  }
+}
+
+const TYPE_LABEL: Record<string, string> = {
+  MVA: 'MVA',
+  rescue: 'Rescue',
+  'structure fire': 'Structure fire',
+  'bush/grass fire': 'Bush/grass fire',
+  'vehicle fire': 'Vehicle fire',
+  alarm: 'Alarm',
+  medical: 'Medical',
+  hazmat: 'Hazmat',
+  police: 'Police',
+  other: 'Incident',
+};
+export function typeLabel(t: string): string {
+  return TYPE_LABEL[t] ?? 'Incident';
+}
+
+/** Bold the matched keywords inside an (already escaped) transcript. */
+export function boldTerms(escaped: string, terms: string[]): string {
+  let out = escaped;
+  for (const t of [...terms].sort((a, b) => b.length - a.length)) {
+    const clean = t.trim();
+    if (clean.length < 2) continue;
+    const re = new RegExp(`(^|[^A-Za-z0-9*])(${clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')})(?=[^A-Za-z0-9]|$)`, 'i');
+    if (re.test(out)) return out.replace(re, (_m, pre: string, word: string) => `${pre}**${word}**`);
+  }
+  return out;
+}
+
+function mapsUrl(loc: AiLocation | null): string | null {
+  const text = loc ? locationText(loc) : '';
+  return text ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(text)}` : null;
+}
+
+export interface PushParts {
+  title: string;
+  body: string;
+}
+
+/**
+ * Option B, as approved: title = type + place; then incident type, detected
+ * possible address, overview, one key reception with the keyword in bold, and
+ * a pointer to the rest on AusAware. No score: the model's yes is the reason
+ * it was sent.
+ */
+export function alertPush(inc: Incident, labels: string[], kind: 'alert' | 'unverified'): PushParts {
+  const res = inc.result;
+  const loc = inc.location ? locationText(inc.location) : '';
+  const place = loc || inc.tgName;
+  const keyList = [...inc.keyIds].map((id) => buffer.get(id)).filter((r): r is Rx => !!r);
+  const hits = [...inc.hitIds].map((id) => buffer.get(id)).filter((r): r is Rx => !!r).sort((a, b) => a.id - b.id);
+  const key = hits.find((h) => inc.keyIds.has(h.id)) ?? hits[hits.length - 1] ?? keyList[0];
+  if (kind === 'unverified' || !res) {
+    let body = `**Unverified:** the AI check is unavailable, so this is a keyword match only.\n` +
+      `**Matched:** ${mdEscape(labels.join(', '))}\n**Talkgroup:** ${mdEscape(inc.tgName)}\n`;
+    if (key) body += `\n**${hhmmss(key.ts)}:** "${boldTerms(mdEscape(key.transcript.trim().slice(0, 600)), labels)}"\n`;
+    return { title: `Unverified: ${labels.join(', ')} - ${inc.tgName}`, body };
+  }
+  const type = typeLabel(res.incident_type);
+  let body = `**Incident type:** ${mdEscape(type)}\n`;
+  if (loc) body += `**Detected possible address:** ${mdEscape(loc)}\n`;
+  if (res.overview) body += `**Overview:** ${mdEscape(res.overview)}\n`;
+  if (key) {
+    body += `\n**Key reception · ${hhmmss(key.ts)} · ${mdEscape(inc.tgName)}:**\n"${boldTerms(mdEscape(key.transcript.trim().slice(0, 600)), labels)}"\n`;
+  }
+  const moreKey = Math.max(0, keyList.length - (key && inc.keyIds.has(key.id) ? 1 : 0));
+  const ctx = Math.max(0, inc.contextIds.length - keyList.length);
+  if (moreKey + ctx > 0) {
+    const parts = [];
+    if (moreKey) parts.push(`${moreKey} more key reception${moreKey === 1 ? '' : 's'}`);
+    if (ctx) parts.push(`${ctx} context reception${ctx === 1 ? '' : 's'}`);
+    body += `\n+${parts.join(' and ')} on AusAware\n`;
+  }
+  body += `\n_Keyword: ${mdEscape(labels.join(', '))} · Talkgroup: ${mdEscape(inc.tgName)} (TG ${inc.talkgroup})_`;
+  return { title: `${type} · ${place}`, body: body.slice(0, 3800) };
+}
+
+export function updatePush(inc: Incident): PushParts {
+  const loc = inc.location ? locationText(inc.location) : '';
+  const type = typeLabel(inc.result?.incident_type ?? '');
+  const latest = [...inc.keyIds].map((id) => buffer.get(id)).filter((r): r is Rx => !!r).sort((a, b) => b.id - a.id)[0];
+  let body = `${mdEscape(inc.result?.overview ?? '')}\n`;
+  if (latest) body += `\n**${hhmmss(latest.ts)}:** "${mdEscape(latest.transcript.trim().slice(0, 500))}"\n`;
+  return { title: `Update: ${type} · ${loc || inc.tgName}`, body: body.slice(0, 3800) };
+}
+
+async function deliver(inc: Incident, r: Recipient, kind: 'alert' | 'unverified'): Promise<void> {
+  r.state = 'sent';
+  await ensureDbRow(inc);
+  const labels = [...r.labels];
+  const confirmedLabels = labels.filter((l) => inc.status.get(l) === 'confirmed');
+  const shown = kind === 'alert' && confirmedLabels.length ? confirmedLabels : labels;
+  if (r.fleet) {
+    const keyRx = [...new Set([...inc.keyIds, ...inc.hitIds])]
+      .map((id) => buffer.get(id))
+      .filter((x): x is Rx => !!x)
+      .sort((a, b) => a.id - b.id)
+      .slice(-12);
+    const loc = inc.location ? locationText(inc.location) : '';
+    const jobId = await createJob({
+      fleetId: r.fleet.fleetId,
+      presetId: r.fleet.presetId,
+      presetName: r.fleet.name,
+      talkgroup: inc.talkgroup,
+      talkgroupName: inc.tgName,
+      labels: kind === 'unverified' ? ['Unverified', ...shown] : shown,
+      receptions: keyRx.map((h) => ({ id: h.id, ts: h.ts, text: h.transcript.trim() })),
+      location: loc ? { lat: null, lng: null, address: loc } : null,
+      ai: kind === 'alert' && inc.result
+        ? { type: typeLabel(inc.result.incident_type), overview: inc.result.overview, incidentId: inc.dbId }
+        : { type: '', overview: '', incidentId: inc.dbId },
+    }).catch((err) => {
+      log.error({ err: (err as Error).message, fleet: r.fleet }, 'fleet job create failed');
+      return 0;
+    });
+    r.jobId = jobId || null;
+    if (inc.dbId) {
+      r.deliveryId = await store
+        .insertDelivery({ incidentId: inc.dbId, fleetId: r.fleet.fleetId, presetId: r.fleet.presetId, jobId: r.jobId, labels: shown, kind, reportHash: null })
+        .catch(() => null);
+    }
+    log.info({ incident: inc.dbId, fleet: r.fleet, jobId, kind }, 'AI alert: fleet job');
+    return;
+  }
+  const token = newToken();
+  r.reportHash = hashToken(token);
+  if (inc.dbId) {
+    r.deliveryId = await store
+      .insertDelivery({ incidentId: inc.dbId, userId: r.userId, labels: shown, kind, reportHash: r.reportHash })
+      .catch((err) => {
+        log.warn({ err: (err as Error).message }, 'alert delivery insert failed');
+        return null;
+      });
+  }
+  const parts = alertPush(inc, shown, kind);
+  const actions: string[] = [];
+  if (inc.dbId) actions.push(`view, View incident, ${actionUrl(`${siteBase()}/alerts?alert=${inc.dbId}`)}`);
+  if (r.deliveryId) {
+    actions.push(`http, Report false detection, ${actionUrl(`${apiBase()}/api/alerts/report?t=${encodeURIComponent(token)}`)}, method=POST, clear=true`);
+  }
+  const maps = mapsUrl(inc.location);
+  if (maps && actions.length < 3) actions.push(`view, Map, ${actionUrl(maps)}`);
+  const push: Push = { title: parts.title, body: parts.body, priority: 'high', tags: [kind === 'unverified' ? 'warning' : 'rotating_light'], click: null };
+  const ok = await publish(r.topic, push, actions.length ? actions.join('; ') : undefined);
+  if (ok) await markSent(r.userId).catch(() => undefined);
+  log.info({ incident: inc.dbId, userId: r.userId, labels: shown, kind, ok }, 'AI alert');
+}
+
+async function sendUpdate(inc: Incident, r: Recipient): Promise<void> {
+  if (r.updates >= MAX_UPDATES) return;
+  // Reported as a false detection: no more about this one.
+  if (r.deliveryId && (await isReported(r.deliveryId))) return;
+  r.updates += 1;
+  if (r.deliveryId) await store.bumpDeliveryUpdates(r.deliveryId).catch(() => undefined);
+  if (r.fleet) {
+    if (r.jobId) {
+      await addJobNote(r.jobId, r.fleet.fleetId, null, `Update: ${inc.result?.overview ?? ''}`).catch(() => undefined);
+    }
+    return;
+  }
+  const parts = updatePush(inc);
+  const actions = inc.dbId ? `view, View incident, ${actionUrl(`${siteBase()}/alerts?alert=${inc.dbId}`)}` : undefined;
+  await publish(r.topic, { title: parts.title, body: parts.body, priority: 'low', tags: ['memo'], click: null }, actions);
+}
+
+const reportedIds = new Set<number>();
+/** Set by the report endpoint so the loop needn't ask the database. */
+export function noteReported(deliveryId: number): void {
+  reportedIds.add(deliveryId);
+  if (reportedIds.size > 5000) reportedIds.clear();
+}
+async function isReported(deliveryId: number): Promise<boolean> {
+  return reportedIds.has(deliveryId);
+}
+
+export function _lastContextForTests(): Rx[] {
+  return lastContext;
+}

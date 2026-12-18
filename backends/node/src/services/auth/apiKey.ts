@@ -130,6 +130,9 @@ export const PUBLIC_ENDPOINT_PREFIXES: readonly string[] = [
   // Fleet job Accept / Decline buttons in the ntfy app: a plain POST with no
   // header. A single-use token in the URL is the credential (api/fleetAccounts.ts).
   '/api/fleet-jobs/respond',
+  // "Report false detection" button on an AI-checked alert in the ntfy app:
+  // same story, a per-delivery token in the URL is the credential (api/alerts.ts).
+  '/api/alerts/report',
   // Whisper status + drain. The PC's idle watcher is a headless script with
   // no user session and no reason to hold the site key; both routes verify
   // WHISPER_ADMIN_TOKEN (or, for status, a staff role) inside the handler.

@@ -120,6 +120,9 @@ export interface JobRow {
   source: 'radio' | 'pager';
   incident_key: string | null;
   pager_type: string;
+  /** Radio jobs made from an AI-confirmed incident (migration 156); '' otherwise. */
+  ai_type: string;
+  ai_overview: string;
   created_at: string;
   expires_at: string | null;
   closed_at: string | null;
@@ -494,6 +497,8 @@ export async function setNotifyMissed(fleetId: number, userId: string, on: boole
 export async function setDuty(fleetId: number, userId: string, duty: Duty): Promise<void> {
   const p = await db();
   await p.query('UPDATE fleet_members SET duty = $3 WHERE fleet_id = $1 AND user_id = $2', [fleetId, userId, duty]);
+  // Who is on duty decides which fleet presets the alert loop matches at all.
+  invalidateAlertConfig();
 }
 
 // ---------------------------------------------------------------------------
@@ -642,7 +647,7 @@ export async function decideMember(fleetId: number, userId: string, approve: boo
 
 const JOB_SELECT = `SELECT id::int, fleet_id, preset_id, preset_name, talkgroup, talkgroup_name, labels,
        receptions, status, driver_user_id, via, assign_kind, location_lat, location_lng, location_address,
-       source, incident_key, pager_type, created_at, expires_at, closed_at FROM fleet_jobs`;
+       source, incident_key, pager_type, ai_type, ai_overview, created_at, expires_at, closed_at FROM fleet_jobs`;
 
 /** Add each job's crew (who it went to, and their answer) and notes. */
 export async function withExtras<T extends JobRow>(jobs: T[]): Promise<Array<T & Pick<JobView, 'crew' | 'notes'>>> {
@@ -684,7 +689,7 @@ export async function jobsForDriver(fleetId: number, userId: string): Promise<Ar
   const r = await p.query<JobRow & { offer_status: string }>(
     `SELECT j.id::int, j.fleet_id, j.preset_id, j.preset_name, j.talkgroup, j.talkgroup_name, j.labels,
             j.receptions, j.status, j.driver_user_id, j.via, j.assign_kind, j.location_lat, j.location_lng,
-            j.location_address, j.source, j.incident_key, j.pager_type, j.created_at, j.expires_at, j.closed_at, o.status AS offer_status
+            j.location_address, j.source, j.incident_key, j.pager_type, j.ai_type, j.ai_overview, j.created_at, j.expires_at, j.closed_at, o.status AS offer_status
        FROM fleet_jobs j JOIN fleet_job_offers o ON o.job_id = j.id AND o.user_id = $2
       WHERE j.fleet_id = $1 AND j.created_at > now() - interval '3 days'
       ORDER BY j.created_at DESC LIMIT 50`,
@@ -760,11 +765,13 @@ function mdEscape(s: string): string {
   return s.replace(/[\\`*_[\]()<>#|~]/g, (ch) => `\\${ch}`);
 }
 
-function jobBody(j: Pick<JobRow, 'preset_name' | 'talkgroup' | 'talkgroup_name' | 'labels' | 'receptions'> & Partial<Pick<JobRow, 'source'>>, lead: string): string {
+function jobBody(j: Pick<JobRow, 'preset_name' | 'talkgroup' | 'talkgroup_name' | 'labels' | 'receptions'> & Partial<Pick<JobRow, 'source' | 'ai_type' | 'ai_overview'>>, lead: string): string {
   let body = j.source === 'pager'
     ? `${lead}\n\n**Preset:** ${mdEscape(j.preset_name)}\n**Pager:** ${mdEscape(j.labels.join(', '))}\n`
     : `${lead}\n\n**Preset:** ${mdEscape(j.preset_name)}\n**Matched:** ${mdEscape(j.labels.join(', '))}\n` +
       `**Talkgroup:** ${mdEscape(j.talkgroup_name || '')} (TG ${j.talkgroup})\n`;
+  if (j.ai_type) body += `**Incident type:** ${mdEscape(j.ai_type)}\n`;
+  if (j.ai_overview) body += `**Overview:** ${mdEscape(j.ai_overview)}\n`;
   for (const r of [...j.receptions].reverse()) {
     const t = new Date(r.ts * 1000).toLocaleTimeString('en-AU', { timeZone: config.SUMMARY_TZ, hour12: false });
     const who = r.alias || r.capcode ? `${mdEscape(r.alias || r.capcode || '')}: ` : '';
@@ -879,6 +886,8 @@ export interface NewJob {
   incidentKey?: string | null;
   pagerType?: string;
   location?: { lat: number | null; lng: number | null; address: string } | null;
+  /** AI-checked radio jobs: the model's incident type and overview. */
+  ai?: { type: string; overview: string; incidentId: number | null } | null;
 }
 
 /** Create a job from a fleet preset match and route it (FC mode: FC, else drivers; self mode: drivers). */
@@ -895,13 +904,15 @@ export async function createJob(n: NewJob): Promise<number> {
     const status = fcs.length > 0 ? 'awaiting_fc' : 'offered';
     const r = await c.query<JobRow>(
       `INSERT INTO fleet_jobs (fleet_id, preset_id, preset_name, talkgroup, talkgroup_name, labels, receptions, status, expires_at,
-                               source, incident_key, pager_type, location_lat, location_lng, location_address)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() + make_interval(mins => $9), $10, $11, $12, $13, $14, $15)
+                               source, incident_key, pager_type, location_lat, location_lng, location_address,
+                               ai_type, ai_overview, alert_incident_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() + make_interval(mins => $9), $10, $11, $12, $13, $14, $15, $16, $17, $18)
        RETURNING id::int, fleet_id, preset_id, preset_name, talkgroup, talkgroup_name, labels, receptions,
                  status, driver_user_id, via, assign_kind, location_lat, location_lng, location_address,
-                 source, incident_key, pager_type, created_at, expires_at, closed_at`,
+                 source, incident_key, pager_type, ai_type, ai_overview, created_at, expires_at, closed_at`,
       [n.fleetId, n.presetId, n.presetName, n.talkgroup, n.talkgroupName, n.labels, JSON.stringify(n.receptions), status, fleet.job_timeout_min,
-        n.source ?? 'radio', n.incidentKey ?? null, n.pagerType ?? '', n.location?.lat ?? null, n.location?.lng ?? null, n.location?.address ?? ''],
+        n.source ?? 'radio', n.incidentKey ?? null, n.pagerType ?? '', n.location?.lat ?? null, n.location?.lng ?? null, n.location?.address ?? '',
+        n.ai?.type ?? '', n.ai?.overview ?? '', n.ai?.incidentId ?? null],
     );
     const job = r.rows[0]!;
     await event(c, job.id, null, 'created', n.labels.join(', '));
@@ -949,7 +960,7 @@ export async function assignJob(
     const r = await c.query<JobRow & { job_timeout_min: number }>(
       `SELECT j.id::int, j.fleet_id, j.preset_id, j.preset_name, j.talkgroup, j.talkgroup_name, j.labels, j.receptions,
               j.status, j.driver_user_id, j.via, j.assign_kind, j.location_lat, j.location_lng, j.location_address,
-              j.source, j.incident_key, j.pager_type, j.created_at, j.expires_at, j.closed_at, f.job_timeout_min
+              j.source, j.incident_key, j.pager_type, j.ai_type, j.ai_overview, j.created_at, j.expires_at, j.closed_at, f.job_timeout_min
          FROM fleet_jobs j JOIN fleets f ON f.id = j.fleet_id
         WHERE j.id = $1 AND j.fleet_id = $2 FOR UPDATE OF j`,
       [jobId, fleetId],
@@ -1189,7 +1200,7 @@ export async function setJobLocation(jobId: number, fleetId: number, by: string,
   const r = await p.query<JobRow>(
     `UPDATE fleet_jobs SET location_lat = $3, location_lng = $4, location_address = $5 WHERE id = $1 AND fleet_id = $2
      RETURNING id::int, fleet_id, preset_id, preset_name, talkgroup, talkgroup_name, labels, receptions, status, driver_user_id,
-               via, assign_kind, location_lat, location_lng, location_address, source, incident_key, pager_type, created_at, expires_at, closed_at`,
+               via, assign_kind, location_lat, location_lng, location_address, source, incident_key, pager_type, ai_type, ai_overview, created_at, expires_at, closed_at`,
     [jobId, fleetId, loc?.lat ?? null, loc?.lng ?? null, loc?.address ?? ''],
   );
   const job = r.rows[0];
@@ -1230,7 +1241,7 @@ export async function sweepExpiredJobs(): Promise<void> {
         const r = await c.query<JobRow & { job_timeout_min: number }>(
           `SELECT j.id::int, j.fleet_id, j.preset_id, j.preset_name, j.talkgroup, j.talkgroup_name, j.labels, j.receptions,
                   j.status, j.driver_user_id, j.via, j.assign_kind, j.location_lat, j.location_lng, j.location_address,
-              j.source, j.incident_key, j.pager_type, j.created_at, j.expires_at, j.closed_at, f.job_timeout_min
+              j.source, j.incident_key, j.pager_type, j.ai_type, j.ai_overview, j.created_at, j.expires_at, j.closed_at, f.job_timeout_min
              FROM fleet_jobs j JOIN fleets f ON f.id = j.fleet_id
             WHERE j.id = $1 AND j.status IN ('awaiting_fc', 'offered') AND j.expires_at < now() FOR UPDATE OF j`,
           [id],

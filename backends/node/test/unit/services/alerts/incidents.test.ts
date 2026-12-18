@@ -1,0 +1,203 @@
+/**
+ * AI-checked alerts: a keyword match becomes an incident, the model checks
+ * it with context from the same talkgroup or radio id, and only a confirmed
+ * keyword is sent. The model being down sends it marked Unverified after the
+ * wait. The model itself is mocked; aiCheck.test.ts covers its parsing.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { AiResult } from '../../../../src/services/alerts/aiCheck.js';
+
+const runAiCheck = vi.fn();
+const publish = vi.fn(async (..._a: unknown[]) => true);
+const createJob = vi.fn(async (_n: unknown) => 55);
+const insertDelivery = vi.fn(async (_d: unknown) => 900);
+let nextIncident = 1;
+
+vi.mock('../../../../src/config.js', () => ({
+  config: {
+    ALERTS_AI_URL: 'http://ai.test:11434',
+    ALERTS_AI_MODEL: 'm',
+    ALERTS_AI_TIMEOUT_SECS: 30,
+    ALERTS_AI_OFFLINE_WAIT_SECS: 120,
+    ALERTS_INCIDENT_OPEN_MIN: 30,
+    SUMMARY_TZ: 'Australia/Sydney',
+    PUBLIC_BASE_URL: 'https://api.example',
+  },
+}));
+vi.mock('../../../../src/lib/log.js', () => ({ log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
+vi.mock('../../../../src/services/talkgroupCatalog.js', () => ({
+  talkgroupCatalog: vi.fn(async () => ({ labels: new Map([[100, 'Sydney Traffic']]), shortLabels: new Map() })),
+}));
+vi.mock('../../../../src/services/alerts/aiCheck.js', async (orig) => ({
+  ...(await orig<typeof import('../../../../src/services/alerts/aiCheck.js')>()),
+  runAiCheck,
+  isAiConfigured: () => true,
+}));
+vi.mock('../../../../src/services/alerts/aiStore.js', () => ({
+  insertIncident: vi.fn(async () => nextIncident++),
+  updateIncident: vi.fn(async () => undefined),
+  closeIncident: vi.fn(async () => undefined),
+  closeAllOpenIncidents: vi.fn(async () => undefined),
+  recordCheck: vi.fn(async () => undefined),
+  insertDelivery,
+  bumpDeliveryUpdates: vi.fn(async () => undefined),
+  pruneOld: vi.fn(async () => undefined),
+}));
+vi.mock('../../../../src/services/alerts/fleets.js', () => ({
+  createJob,
+  addJobNote: vi.fn(async () => undefined),
+  hashToken: (t: string) => `h-${t}`,
+  newToken: () => 'tok',
+}));
+vi.mock('../../../../src/services/alerts/ntfy.js', () => ({ publish, actionUrl: (u: string) => u }));
+vi.mock('../../../../src/services/alerts/store.js', () => ({ markSent: vi.fn(async () => undefined) }));
+
+const inc = await import('../../../../src/services/alerts/incidents.js');
+
+const T0 = Math.floor(Date.now() / 1000);
+const rx = (id: number, text: string, o: Partial<{ tg: number; rid: number | null; ts: number }> = {}) => ({
+  id, ts: o.ts ?? T0 + id, talkgroup: o.tg ?? 100, rid: o.rid === undefined ? 5000 + (id % 3) : o.rid, transcript: text,
+});
+const result = (status: string, over: Partial<AiResult> = {}): AiResult => ({
+  verdicts: [{ keyword: 'MVA', status: status as AiResult['verdicts'][0]['status'], reason: '' }],
+  incident_type: 'MVA',
+  headline: 'Crash',
+  overview: 'Two cars collided, one person trapped.',
+  relevant: [],
+  control_name: '',
+  location: { street: 'Kings Road', cross_street: '', suburb: 'Blacktown', landmark: '' },
+  update_worthy: false,
+  ...over,
+});
+const ok = (r: AiResult) => ({ ok: true, result: r, error: '', latencyMs: 1000, unreachable: false });
+const down = { ok: false, result: null, error: 'connect ECONNREFUSED', latencyMs: 5, unreachable: true };
+const opts = { vocab: [], contextEitherSide: 20 };
+
+const HIT = rx(50, 'Blacktown Firecom, Seven Hills 1, MVA at Kings Road, one person trapped');
+const match = (over: Partial<Parameters<typeof inc.ingestMatches>[0][0]> = {}) => ({
+  userId: 'u1', topic: 'at-u1', talkgroup: 100, labels: ['MVA'], hits: [HIT], ...over,
+});
+
+async function run(nowMs = Date.now()): Promise<void> {
+  await inc.tickIncidents(nowMs, opts);
+  await inc.drain();
+}
+
+beforeEach(() => {
+  inc._resetIncidentsForTests();
+  runAiCheck.mockReset();
+  publish.mockClear();
+  createJob.mockClear();
+  insertDelivery.mockClear();
+  const ctx = [];
+  for (let i = 20; i < 80; i++) if (i !== 50) ctx.push(rx(i, `context ${i}`));
+  inc.rememberReceptions([...ctx, rx(200, 'other talkgroup, other radio', { tg: 300, rid: 9 }), HIT], T0 + 100);
+});
+
+describe('pickContext', () => {
+  const all = Array.from({ length: 50 }, (_, i) => rx(i + 1, `r${i + 1}`));
+  it('takes n either side of the first match, plus every match', () => {
+    const out = inc.pickContext(all, new Set([20, 48]), 3, false);
+    expect(out.map((r) => r.id)).toEqual([17, 18, 19, 20, 21, 22, 23, 48]);
+  });
+  it('takes the latest 2n for a re-check', () => {
+    expect(inc.pickContext(all, new Set([2]), 3, true).map((r) => r.id)).toEqual([2, 45, 46, 47, 48, 49, 50]);
+  });
+});
+
+describe('AI-checked alerts', () => {
+  it('sends only once the model confirms, with no score and the callsign suburb dropped', async () => {
+    runAiCheck.mockResolvedValue(ok(result('confirmed')));
+    inc.ingestMatches([match()], Date.now());
+    await run();
+    expect(runAiCheck).toHaveBeenCalledTimes(1);
+    const sent = runAiCheck.mock.calls[0]![0] as { receptions: Array<{ id: number; matched: boolean }> };
+    // Same talkgroup only (the TG 300 / RID 9 reception is left out), 20 either side.
+    expect(sent.receptions.map((r) => r.id)).toEqual(Array.from({ length: 41 }, (_, i) => 30 + i));
+    expect(sent.receptions.find((r) => r.id === 50)!.matched).toBe(true);
+    expect(publish).toHaveBeenCalledTimes(1);
+    const [topic, push, actions] = publish.mock.calls[0] as [string, { title: string; body: string }, string];
+    expect(topic).toBe('at-u1');
+    expect(push.title).toBe('MVA · Kings Road');
+    expect(push.body).toContain('**Detected possible address:** Kings Road');
+    expect(push.body).not.toMatch(/score|verified|confirmed/i);
+    expect(actions).toContain('View incident');
+    expect(actions).toContain('Report false detection');
+  });
+
+  it('sends nothing when the model finds no incident', async () => {
+    runAiCheck.mockResolvedValue(ok(result('not_incident')));
+    inc.ingestMatches([match()], Date.now());
+    await run();
+    expect(publish).not.toHaveBeenCalled();
+    expect(inc._openIncidentsForTests()[0]!.state).toBe('rejected');
+  });
+
+  it('holds a possible incident and sends when a re-check confirms it', async () => {
+    runAiCheck.mockResolvedValueOnce(ok(result('possible'))).mockResolvedValueOnce(ok(result('confirmed')));
+    inc.ingestMatches([match()], Date.now());
+    await run();
+    expect(publish).not.toHaveBeenCalled();
+    inc.rememberReceptions([rx(81, 'crews on scene, one trapped')], T0 + 120);
+    await run(Date.now() + 61_000);
+    expect(runAiCheck).toHaveBeenCalledTimes(2);
+    expect(publish).toHaveBeenCalledTimes(1);
+  });
+
+  it('never sends a reported or possible keyword however long it waits', async () => {
+    runAiCheck.mockResolvedValue(ok(result('reported')));
+    inc.ingestMatches([match()], Date.now());
+    await run();
+    await run(Date.now() + 10 * 60_000);
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it('sends marked Unverified when the model stays down past the wait', async () => {
+    runAiCheck.mockResolvedValue(down);
+    const now = Date.now();
+    inc.ingestMatches([match()], now);
+    await run(now);
+    expect(publish).not.toHaveBeenCalled();
+    await run(now + 60_000);
+    expect(publish).not.toHaveBeenCalled();
+    await run(now + 121_000);
+    expect(publish).toHaveBeenCalledTimes(1);
+    const push = publish.mock.calls[0]![1] as { title: string; body: string };
+    expect(push.title).toMatch(/^Unverified: MVA/);
+    expect(push.body).toContain('Unverified');
+  });
+
+  it('turns a fleet match into a job carrying the AI type and overview', async () => {
+    runAiCheck.mockResolvedValue(ok(result('confirmed')));
+    inc.ingestMatches([match({ userId: 'fleet:7', topic: '', fleet: { fleetId: 3, presetId: 7, name: 'North' } })], Date.now());
+    await run();
+    expect(publish).not.toHaveBeenCalled();
+    expect(createJob).toHaveBeenCalledTimes(1);
+    expect(createJob.mock.calls[0]![0]).toMatchObject({
+      fleetId: 3,
+      presetId: 7,
+      labels: ['MVA'],
+      ai: { type: 'MVA', overview: 'Two cars collided, one person trapped.' },
+      location: { address: 'Kings Road' },
+    });
+  });
+
+  it('links a match on another talkgroup by radio id into the same incident', async () => {
+    runAiCheck.mockResolvedValue(ok(result('possible')));
+    inc.ingestMatches([match()], Date.now());
+    const other = rx(90, 'MVA update', { tg: 400, rid: HIT.rid });
+    inc.ingestMatches([match({ userId: 'u2', topic: 'at-u2', talkgroup: 400, hits: [other] })], Date.now());
+    const open = inc._openIncidentsForTests();
+    expect(open).toHaveLength(1);
+    expect(open[0]!.recipients.size).toBe(2);
+  });
+
+  it('sends each person one alert per incident', async () => {
+    runAiCheck.mockResolvedValue(ok(result('confirmed')));
+    inc.ingestMatches([match()], Date.now());
+    await run();
+    inc.ingestMatches([match({ hits: [rx(60, 'another MVA mention')] })], Date.now());
+    await run();
+    expect(publish).toHaveBeenCalledTimes(1);
+  });
+});

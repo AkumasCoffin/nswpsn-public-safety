@@ -157,7 +157,10 @@ subscribed — a Discord embed.
 10. **Push alerts.** `services/alerts/transcriptAlerts.ts` matches each new
     transcript against every subscriber's keywords and presets, on the
     talkgroups they picked (all, if none), and sends a match to that
-    subscriber's own **ntfy** topic. This is not a Discord path: the bot does
+    subscriber's own **ntfy** topic. With `ALERTS_AI_URL` set, matches first
+    go to a local LLM (`incidents.ts` / `aiCheck.ts`) with receptions from the
+    same talkgroup or radio IDs, and only ones it confirms as an incident are
+    sent; fleet presets get a job instead. This is not a Discord path: the bot does
     not alert on radio receptions.
 
 ---

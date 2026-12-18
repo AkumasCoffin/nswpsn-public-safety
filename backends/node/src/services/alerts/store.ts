@@ -43,6 +43,8 @@ export interface MatcherSettingsRow {
   spike_min?: number;
   /** Per user + talkgroup + keyword cooldown override; ALERTS_COOLDOWN_MIN when unset. */
   cooldown_min?: number;
+  /** AI check: receptions either side sent as context; ALERTS_CONTEXT_EITHER_SIDE when unset. */
+  ai_context?: number;
 }
 
 /** An enabled preset of an approved fleet (migration 145). */
@@ -54,6 +56,13 @@ export interface FleetPresetMatchRow {
   presets: string[];
   keywords: KeywordRow[];
   talkgroups: number[];
+  /**
+   * Someone would get a job from it right now: a driver on this preset is
+   * Available, or (coordinator mode) a coordinator is on duty. While false the
+   * preset is left out of matching altogether, so nothing reaches the AI and
+   * no job is made only to be marked missed. Optional for test fixtures.
+   */
+  active?: boolean;
 }
 
 export interface AlertConfig {
@@ -96,7 +105,15 @@ export async function loadAlertConfig(force = false): Promise<AlertConfig> {
     ),
     p.query<{ value: MatcherSettingsRow }>("SELECT value FROM alert_settings WHERE key = 'matcher'"),
     p.query<FleetPresetMatchRow>(
-      `SELECT fp.id, fp.fleet_id, fp.name, fp.mode, fp.presets, fp.keywords, fp.talkgroups
+      `SELECT fp.id, fp.fleet_id, fp.name, fp.mode, fp.presets, fp.keywords, fp.talkgroups,
+              (EXISTS (SELECT 1 FROM fleet_members m
+                         JOIN fleet_preset_drivers d ON d.user_id = m.user_id AND d.preset_id = fp.id
+                        WHERE m.fleet_id = fp.fleet_id AND m.status = 'active' AND m.is_driver
+                          AND m.duty = 'on' AND m.jobs_topic IS NOT NULL)
+               OR (f.assign_mode <> 'self' AND EXISTS (
+                     SELECT 1 FROM fleet_members m
+                      WHERE m.fleet_id = fp.fleet_id AND m.status = 'active' AND m.is_coordinator
+                        AND m.duty = 'on' AND m.jobs_topic IS NOT NULL))) AS active
          FROM fleet_presets fp JOIN fleets f ON f.id = fp.fleet_id
         WHERE fp.enabled AND f.status = 'approved' AND fp.kind = 'radio'
         ORDER BY fp.id`,

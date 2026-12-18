@@ -337,6 +337,70 @@ Limits worth knowing:
 - changing what someone alerts on starts them fresh: matches already in the
   window are not replayed.
 
+### AI check before sending
+
+With `ALERTS_AI_URL` set, no keyword match is sent until a local model has
+checked it; with it unset the loop sends matches straight away as described
+above. Code: `src/services/alerts/aiCheck.ts` (prompt, reply parsing, location
+rules), `incidents.ts` (incidents, queue, sending), `aiStore.ts` (tables);
+migration 156.
+
+- **Model.** Ollama on the AI LXC (CT 160 `ai-llm`, 10.1.0.62, firewall allows
+  port 11434 from the web host only), model alias `qwen3-4b-ausaware`
+  (`ALERTS_AI_MODEL`): Qwen3-4B-Instruct-2507 Q4_K_M from Hugging Face. Not
+  Ollama's own `qwen3:4b` tags: they think regardless of `think: false`. Set
+  `num_thread` in the Modelfile; inside the LXC Ollama sees every host core and
+  stalls. Ollama does not enforce a JSON schema, so the prompt spells out the
+  shape and the parser accepts the usual variations. About 25 s a check at 20
+  either side on CPU.
+- **Incidents.** Matches on the same talkgroup, or from a radio ID already in
+  an open incident, join that incident. Each incident is checked once with
+  every matched keyword in one request, with `ALERTS_CONTEXT_EITHER_SIDE` (20)
+  receptions either side of the first match, from the same talkgroup or the
+  same radio IDs only; staff can set 10 to 30 on the Alerts tab, and it drops to
+  10 while three or more checks are queued. One check runs at a time, oldest
+  first. An incident closes `ALERTS_INCIDENT_OPEN_MIN` (30) minutes after its
+  last related reception. An RFS "<street> Control" name links incidents heard
+  on two talkgroups and is used as the street when no address is said; it is
+  never shown as the incident's name.
+- **Verdicts.** Per keyword: `confirmed`, `reported`, `possible` or
+  `not_incident`. Only `confirmed` is sent. `reported` / `possible` stay open
+  and are re-checked (at most once a minute, 12 times) as receptions arrive.
+  The model's own confidence was flat and is not used; pushes and pages show no
+  score.
+- **Address.** The model's location is filtered by rules: a field must have
+  been said in the receptions it marked relevant, and a suburb that is only a
+  callsign ("Blacktown Firecom", "Firecom Blacktown", "Seven Hills 1") is
+  dropped unless said right after the street. Shown as "Detected possible
+  address", never as confirmed.
+- **Sending.** Push title is type and place; the body has incident type,
+  detected possible address, overview, one key reception with the keyword in
+  bold and a count of the rest, with View incident, Report false detection
+  and Map buttons. Up to three quiet updates (low priority) when the model says
+  something new happened. Fleet presets get a job with the type and overview
+  instead (`fleet_jobs.ai_type`, `ai_overview`), and updates as job notes.
+- **Model down.** If it can't be reached, a waiting match is sent after
+  `ALERTS_AI_OFFLINE_WAIT_SECS` (120) marked Unverified. A match the model has
+  answered for is never sent unchecked.
+- **Pages.** `/alerts` lists the person's alerts (30 days) and
+  `/alerts?alert=<id>` shows one: type, detected possible address, overview,
+  key receptions with radio ID and talkgroup, context folded, each linking to
+  the reception on rdio. Only the person it was sent to can open it. Report
+  false detection logs it and stops updates to that person. Keywords the model
+  mostly rejects, or that people often report, get a hint on the page. Staff
+  see model status, keyword stats and recent checks on the Alerts tab.
+- **Skipped matching.** Fleet presets with no driver Available and no
+  coordinator on duty are not matched at all (`FleetPresetMatchRow.active`), so
+  they cost no model time; paused personal alerts were already skipped.
+- **Testing the model.** `npm run ai-alert-check [-- <either side>]` on the
+  web host runs synthetic scenarios (real, negated, cancelled, training, other
+  senses, callsign vs address, RFS Control) through the real prompt and
+  filter. Reads no database.
+
+Tables (migration 156): `alert_incidents`, `alert_deliveries` (who got which
+incident, report token hash, reported time), `alert_ai_checks` (every model
+call, for the stats). Kept 30 days.
+
 ### Fleet accounts
 
 For tow companies. Page `/fleet-account` (`fleet-account.html`), linked from the

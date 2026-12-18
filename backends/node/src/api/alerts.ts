@@ -12,6 +12,13 @@
  *   POST   /api/alerts/me/test      — send a test push
  *   POST   /api/alerts/me/preview   — run a sample sentence through their rules
  *   DELETE /api/alerts/me           — remove their ntfy login and settings
+ *   GET    /api/alerts/me/alerts    — their AI-checked alerts, last 30 days
+ *   GET    /api/alerts/me/alerts/:id — one alert (incident), only if it was sent to them
+ *   POST   /api/alerts/me/alerts/:id/report — report a false detection
+ *   GET    /api/alerts/me/keyword-hints — their keywords the AI mostly rejects
+ *
+ * Public (the token is the credential):
+ *   POST   /api/alerts/report?t=    — ntfy "Report false detection" button
  *
  * Staff routes, owner|staff:
  *   GET    /api/alerts/admin                       — vocab, presets, settings, subscribers
@@ -20,6 +27,7 @@
  *   PUT    /api/alerts/admin/settings              — negators, window, cancel phrases, spike, cooldown
  *   POST   /api/alerts/admin/preview               — sentence → what matches
  *   DELETE /api/alerts/admin/subscribers/:userId   — revoke someone's alerts
+ *   GET    /api/alerts/admin/ai                    — AI checker status, recent decisions, keyword stats
  */
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -63,6 +71,10 @@ import {
   updateSubscriber,
   type AlertConfig,
 } from '../services/alerts/store.js';
+import * as aiStore from '../services/alerts/aiStore.js';
+import { aiStatus, noteReported, typeLabel } from '../services/alerts/incidents.js';
+import { locationText, type AiLocation } from '../services/alerts/aiCheck.js';
+import { hashToken } from '../services/alerts/fleets.js';
 
 export const alertsRouter = new Hono();
 
@@ -428,6 +440,8 @@ alertsRouter.get('/api/alerts/admin', staffGate, async (c) => {
       settings: cfg.settings,
       spike_defaults: { ratio: config.ALERTS_SPIKE_RATIO, min: config.ALERTS_SPIKE_MIN },
       cooldown_default: config.ALERTS_COOLDOWN_MIN,
+      ai_context_default: config.ALERTS_CONTEXT_EITHER_SIDE,
+      ai_configured: Boolean(config.ALERTS_AI_URL),
       subscribers: await listSubscribersForStaff(),
       ntfy_configured: isNtfyConfigured(),
       live: config.TRANSCRIPT_ALERTS_ENABLED,
@@ -498,6 +512,7 @@ const settingsSchema = z.object({
   spike_ratio: z.number().min(1).max(20).optional(),
   spike_min: z.number().int().min(1).max(50).optional(),
   cooldown_min: z.number().int().min(1).max(240).optional(),
+  ai_context: z.number().int().min(10).max(30).optional(),
 });
 
 alertsRouter.put('/api/alerts/admin/settings', staffGate, async (c) => {
@@ -542,5 +557,107 @@ alertsRouter.delete('/api/alerts/admin/subscribers/:userId', staffGate, async (c
   } catch (err) {
     log.error({ err: (err as Error).message, userId }, 'alerts admin: revoke failed');
     return c.json({ error: 'revoke failed' }, 502);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// AI-checked alerts (services/alerts/incidents.ts)
+// ---------------------------------------------------------------------------
+
+/** Labels the page shows as-is: the type name and the detected possible address. */
+function display(type: string, loc: Partial<AiLocation> | null): { type_label: string; location_text: string } {
+  return {
+    type_label: type ? typeLabel(type) : '',
+    location_text: loc ? locationText({ street: '', cross_street: '', suburb: '', landmark: '', ...loc }) : '',
+  };
+}
+
+alertsRouter.get('/api/alerts/me/alerts', userGate, async (c) => {
+  try {
+    const rows = await aiStore.listMyAlerts(c.get('userId') as string);
+    return c.json({ alerts: rows.map((r) => ({ ...r, ...display(r.incident_type, r.location) })) });
+  } catch (err) {
+    log.error({ err: (err as Error).message }, 'alerts: list failed');
+    return c.json({ error: 'failed to load' }, 500);
+  }
+});
+
+alertsRouter.get('/api/alerts/me/alerts/:id', userGate, async (c) => {
+  const id = Number.parseInt(c.req.param('id'), 10);
+  if (!Number.isInteger(id) || id <= 0) return c.json({ error: 'not found' }, 404);
+  try {
+    const a = await aiStore.getMyAlert(c.get('userId') as string, id);
+    if (!a) return c.json({ error: 'not found' }, 404);
+    return c.json({ alert: { ...a, ...display(a.incident_type, a.location) }, rdio_call_url_base: config.RDIO_CALL_URL_BASE ?? null });
+  } catch (err) {
+    log.error({ err: (err as Error).message }, 'alerts: detail failed');
+    return c.json({ error: 'failed to load' }, 500);
+  }
+});
+
+alertsRouter.post('/api/alerts/me/alerts/:id/report', userGate, async (c) => {
+  const id = Number.parseInt(c.req.param('id'), 10);
+  const userId = c.get('userId') as string;
+  if (!Number.isInteger(id) || id <= 0) return c.json({ error: 'not found' }, 404);
+  if (!allowHit(`report:${userId}`, 30, 60 * 60_000)) return c.json({ error: 'too many reports, try again later' }, 429);
+  try {
+    const ids = await aiStore.reportByUser(id, userId);
+    if (ids.length === 0) return c.json({ error: 'not found' }, 404);
+    for (const d of ids) noteReported(d);
+    log.info({ incident: id, userId }, 'alert reported as false detection');
+    return c.json({ ok: true });
+  } catch (err) {
+    log.error({ err: (err as Error).message }, 'alerts: report failed');
+    return c.json({ error: 'report failed' }, 500);
+  }
+});
+
+alertsRouter.post('/api/alerts/report', async (c) => {
+  const token = c.req.query('t') ?? '';
+  if (token.length < 20 || token.length > 100) return c.json({ error: 'invalid request' }, 400);
+  const ip = c.req.header('cf-connecting-ip') || c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+  if (!allowHit(`alert-report:${ip}`, 60, 60_000)) return c.json({ error: 'too many requests' }, 429);
+  try {
+    const d = await aiStore.reportByToken(hashToken(token));
+    if (!d) return c.json({ error: 'not found' }, 404);
+    noteReported(d.id);
+    log.info({ incident: d.incident_id, userId: d.user_id }, 'alert reported as false detection (ntfy)');
+    return c.json({ ok: true, message: 'Thanks. Reported as a false detection.' });
+  } catch (err) {
+    log.error({ err: (err as Error).message }, 'alerts: token report failed');
+    return c.json({ error: 'report failed' }, 500);
+  }
+});
+
+/** A keyword the model mostly turns down, or that people often report, is "noisy". */
+export function isNoisy(s: aiStore.KeywordStatRow): boolean {
+  if (s.checks >= 5 && s.rejected / s.checks >= 0.7) return true;
+  if (s.sent >= 4 && s.reported / s.sent >= 0.5) return true;
+  return false;
+}
+
+alertsRouter.get('/api/alerts/me/keyword-hints', userGate, async (c) => {
+  try {
+    const sub = await getSubscriber(c.get('userId') as string);
+    if (!sub) return c.json({ hints: [] });
+    const mine = new Set(sub.keywords.map((k) => k.keyword.toLowerCase()));
+    const stats = await aiStore.keywordStats();
+    const hints = stats
+      .filter((s) => mine.has(s.keyword) && isNoisy(s))
+      .map((s) => ({ keyword: s.keyword, checks: s.checks, rejected: s.rejected, sent: s.sent, reported: s.reported }));
+    return c.json({ hints });
+  } catch (err) {
+    log.error({ err: (err as Error).message }, 'alerts: keyword hints failed');
+    return c.json({ hints: [] });
+  }
+});
+
+alertsRouter.get('/api/alerts/admin/ai', staffGate, async (c) => {
+  try {
+    const [checks, stats] = await Promise.all([aiStore.staffRecentChecks(200), aiStore.keywordStats()]);
+    return c.json({ status: aiStatus(), checks, keywords: stats.map((s) => ({ ...s, noisy: isNoisy(s) })) });
+  } catch (err) {
+    log.error({ err: (err as Error).message }, 'alerts admin: ai load failed');
+    return c.json({ error: 'failed to load' }, 500);
   }
 });

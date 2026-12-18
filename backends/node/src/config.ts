@@ -568,6 +568,36 @@ const Schema = z.object({
     .default('20')
     .transform((s) => Number.parseInt(s, 10)),
 
+  // AI check (services/alerts/aiCheck.ts). When ALERTS_AI_URL is set, a
+  // keyword match is only pushed once a local model (Ollama on our own LXC,
+  // e.g. http://10.1.0.62:11434) confirms a real incident from the
+  // receptions around it. Unset: matches push straight away, as before.
+  ALERTS_AI_URL: z.string().optional(),
+  // Ollama model (an alias with num_thread / num_ctx baked in).
+  ALERTS_AI_MODEL: z.string().default('qwen3-4b-ausaware'),
+  // One check gives up after this long.
+  ALERTS_AI_TIMEOUT_SECS: z
+    .string()
+    .default('90')
+    .transform((s) => Number.parseInt(s, 10)),
+  // While the model is unreachable a match waits this long, then goes out
+  // marked Unverified, so an outage never silences alerts.
+  ALERTS_AI_OFFLINE_WAIT_SECS: z
+    .string()
+    .default('120')
+    .transform((s) => Number.parseInt(s, 10)),
+  // Receptions either side of the match sent as context (same talkgroup or
+  // same radio id). Staff can override it on the Alerts tab (10-30).
+  ALERTS_CONTEXT_EITHER_SIDE: z
+    .string()
+    .default('20')
+    .transform((s) => Number.parseInt(s, 10)),
+  // An incident stays open this long after its last related reception.
+  ALERTS_INCIDENT_OPEN_MIN: z
+    .string()
+    .default('30')
+    .transform((s) => Number.parseInt(s, 10)),
+
   // ---------------------------------------------------------------------
   // Feeder nodes (feeder-nodes/radio-node + the staff "Nodes" tab).
   // ---------------------------------------------------------------------
