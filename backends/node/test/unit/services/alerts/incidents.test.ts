@@ -182,14 +182,26 @@ describe('AI-checked alerts', () => {
     });
   });
 
-  it('links a match on another talkgroup by radio id into the same incident', async () => {
+  it('links a later match on the same talkgroup, but not one on another talkgroup with the same radio id', async () => {
     runAiCheck.mockResolvedValue(ok(result('possible')));
     inc.ingestMatches([match()], Date.now());
-    const other = rx(90, 'MVA update', { tg: 400, rid: HIT.rid });
-    inc.ingestMatches([match({ userId: 'u2', topic: 'at-u2', talkgroup: 400, hits: [other] })], Date.now());
+    inc.ingestMatches([match({ userId: 'u2', topic: 'at-u2', hits: [rx(70, 'MVA, more units')] })], Date.now());
+    inc.ingestMatches([match({ userId: 'u3', topic: 'at-u3', talkgroup: 400, hits: [rx(90, 'MVA update', { tg: 400, rid: HIT.rid })] })], Date.now());
     const open = inc._openIncidentsForTests();
-    expect(open).toHaveLength(1);
+    expect(open).toHaveLength(2);
     expect(open[0]!.recipients.size).toBe(2);
+  });
+
+  it('starts a new incident for a match long after the last one on that talkgroup', async () => {
+    runAiCheck.mockResolvedValue(ok(result('confirmed')));
+    inc.ingestMatches([match()], Date.now());
+    await run();
+    const later = rx(300, 'another MVA, different job', { ts: HIT.ts + 15 * 60 });
+    inc.rememberReceptions([later], later.ts);
+    inc.ingestMatches([match({ hits: [later] })], Date.now());
+    await run();
+    expect(inc._openIncidentsForTests()).toHaveLength(2);
+    expect(publish).toHaveBeenCalledTimes(2);
   });
 
   it('sends each person one alert per incident', async () => {

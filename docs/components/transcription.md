@@ -353,16 +353,23 @@ migration 156.
   stalls. Ollama does not enforce a JSON schema, so the prompt spells out the
   shape and the parser accepts the usual variations. About 25 s a check at 20
   either side on CPU.
-- **Incidents.** Matches on the same talkgroup, or from a radio ID already in
-  an open incident, join that incident. Each incident is checked once with
+- **Incidents.** A match joins an open incident on the same talkgroup if that
+  incident's last match or key reception was under 10 minutes before;
+  otherwise it starts a new one. Radio IDs are used for context but not for
+  linking, because a dispatcher's ID is on every job. In this mode the
+  per-keyword cooldown is off: each person gets one alert per incident
+  instead, so a keyword the model turned down can still alert on a real job
+  minutes later. Each incident is checked once with
   every matched keyword in one request, with `ALERTS_CONTEXT_EITHER_SIDE` (20)
   receptions either side of the first match, from the same talkgroup or the
   same radio IDs only; staff can set 10 to 30 on the Alerts tab, and it drops to
   10 while three or more checks are queued. One check runs at a time, oldest
   first. An incident closes `ALERTS_INCIDENT_OPEN_MIN` (30) minutes after its
-  last related reception. An RFS "<street> Control" name links incidents heard
+  last match or key reception (other chatter on the talkgroup doesn't keep it
+  open). An RFS "<street> Control" name links incidents heard
   on two talkgroups and is used as the street when no address is said; it is
-  never shown as the incident's name.
+  never shown as the incident's name; people already alerted about one of them
+  aren't alerted about the other.
 - **Verdicts.** Per keyword: `confirmed`, `reported`, `possible` or
   `not_incident`. Only `confirmed` is sent. `reported` / `possible` stay open
   and are re-checked (at most once a minute, 12 times) as receptions arrive.

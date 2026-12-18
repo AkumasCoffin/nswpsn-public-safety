@@ -13,10 +13,13 @@
  * per incident, with every matched keyword in the same call, so its load grows
  * with how busy the radio is, not with how many people sign up.
  *
- * Linking: a match joins an open incident on the same talkgroup, or one that
- * already heard the same radio id (RID). After a check, an incident whose
- * "<name> Control" (RFS) equals an open one's is merged into it. An incident
- * closes ALERTS_INCIDENT_OPEN_MIN after its last related reception.
+ * Linking: a match joins an open incident on the same talkgroup whose last
+ * keyword match or key reception was under LINK_GAP_SECS ago; otherwise it
+ * starts a new one. Radio ids are NOT used to link: a dispatcher's RID is on
+ * every job. After a check, a second incident with the same "<name> Control"
+ * (RFS) as an open one doesn't alert the same people again. An incident
+ * closes ALERTS_INCIDENT_OPEN_MIN after its last match or key reception;
+ * ordinary chatter on a busy talkgroup doesn't keep it open.
  *
  * Sending: a person (or a fleet preset) gets one alert per incident, when one
  * of THEIR keywords is confirmed, then at most MAX_UPDATES quiet updates.
@@ -116,6 +119,8 @@ const MAX_UPDATES = 3;
 const BUFFER_KEEP_SECS = 75 * 60;
 const BUFFER_MAX = 30_000;
 const QUEUE_BUSY = 3;
+/** A match this long after an incident's last match / key reception starts a new incident. */
+const LINK_GAP_SECS = 10 * 60;
 
 // ---------------------------------------------------------------------------
 // State (one API process runs the loop).
@@ -217,13 +222,14 @@ export function pickContext(all: Rx[], hitIds: Set<number>, n: number, latest: b
 // Matches in.
 // ---------------------------------------------------------------------------
 
-function findOpen(talkgroup: number, rids: number[]): Incident | null {
+function findOpen(talkgroup: number, firstTs: number): Incident | null {
+  let best: Incident | null = null;
   for (const inc of open) {
-    if (inc.closed) continue;
-    if (inc.talkgroup === talkgroup) return inc;
-    if (rids.some((r) => inc.rids.has(r))) return inc;
+    if (inc.closed || inc.talkgroup !== talkgroup) continue;
+    if (firstTs - inc.lastRelatedTs > LINK_GAP_SECS) continue;
+    if (!best || inc.lastRelatedTs > best.lastRelatedTs) best = inc;
   }
-  return null;
+  return best;
 }
 
 function newIncident(talkgroup: number, nowMs: number): Incident {
@@ -268,10 +274,12 @@ function enqueue(inc: Incident, kind: 'new' | 'recheck' | 'update'): void {
 /** Take this tick's matches (already past cooldown and caps). */
 export function ingestMatches(matches: Match[], nowMs: number): void {
   for (const m of matches) {
-    const rids = m.hits.map((h) => h.rid).filter((r): r is number => r != null);
-    let inc = findOpen(m.talkgroup, rids);
+    if (m.hits.length === 0) continue;
+    const firstTs = Math.min(...m.hits.map((h) => h.ts));
+    let inc = findOpen(m.talkgroup, firstTs);
     if (!inc) {
       inc = newIncident(m.talkgroup, nowMs);
+      inc.lastRelatedTs = firstTs;
       open.push(inc);
     }
     for (const h of m.hits) {
@@ -302,8 +310,9 @@ export function ingestMatches(matches: Match[], nowMs: number): void {
       }
     }
     inc.recipients.set(key, rec);
-    // A new hit on a rejected incident is worth another look.
-    if (inc.state === 'rejected') {
+    // A new hit on a rejected incident is worth another look (not more than
+    // once a minute, and within the re-check limit).
+    if (inc.state === 'rejected' && Date.now() - inc.lastCheckMs >= RECHECK_GAP_MS && inc.checks < MAX_RECHECKS) {
       inc.state = 'pending';
       inc.needsCheck = true;
     }
@@ -335,7 +344,6 @@ export async function tickIncidents(nowMs: number, opts: TickOptions): Promise<v
   for (const inc of [...open]) {
     const rel = related(inc);
     const newest = rel.length ? rel[rel.length - 1]! : null;
-    if (newest) inc.lastRelatedTs = Math.max(inc.lastRelatedTs, newest.ts);
     if (nowMs / 1000 - inc.lastRelatedTs > openSecs && !inc.queued) {
       await closeOne(inc);
       continue;
@@ -502,7 +510,11 @@ async function apply(inc: Incident, kind: 'new' | 'recheck' | 'update', res: AiR
   const loc = filterLocation(res.location, keyRx.map((r) => r.text), allTexts, inc.controlName);
   // Keep a good address once we have one; a later check may not repeat it.
   if (locationText(loc) || !inc.location) inc.location = loc;
-  for (const r of keyRx) inc.keyIds.add(r.id);
+  for (const r of keyRx) {
+    inc.keyIds.add(r.id);
+    // The model says this reception is about the incident: it is still going.
+    if (r.ts > inc.lastRelatedTs && r.ts <= Date.now() / 1000 + 60) inc.lastRelatedTs = r.ts;
+  }
   for (const r of rx) if (!inc.contextIds.includes(r.id)) inc.contextIds.push(r.id);
 
   const previous = inc.result;

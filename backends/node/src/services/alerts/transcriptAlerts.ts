@@ -510,7 +510,10 @@ export async function runTranscriptAlertsOnce(): Promise<void> {
     const spiking = index.subscribers.some((s) => s.mode === 'spike')
       ? spikingTalkgroups(now / 1000, spike)
       : new Set<number>();
-    const planned = planPushes(index, receptions, allowed, now, spiking, cooldownMin(cfg) * 60_000);
+    // With the AI check, repeat matches must still reach the incident step (a
+    // keyword turned down once can be a real job ten minutes later); it sends
+    // each person one alert per incident, which does the cooldown's job.
+    const planned = planPushes(index, receptions, allowed, now, spiking, ai ? 0 : cooldownMin(cfg) * 60_000);
     let sent = 0;
     const toCheck: Match[] = [];
     for (const p of planned) {

@@ -1118,6 +1118,9 @@ export async function respond(
     pushes.push(() => notify(fcs, `Accepted: ${jobTitle(job)}`, `${who} accepted this job.`, job.id));
     return { ok: true, message: 'Accepted. The job is yours.' };
   });
+  // Duty may have changed (Available -> At job): fleet presets' "anyone
+  // available" flag in the alert config follows it.
+  invalidateAlertConfig();
   for (const p of pushes) await p().catch(() => undefined);
   return result;
 }
@@ -1144,6 +1147,7 @@ export async function closeJob(jobId: number, fleetId: number, by: string, statu
     await c.query(`UPDATE fleet_job_offers SET status = 'done' WHERE job_id = $1 AND status = 'accepted'`, [jobId]);
     await event(c, jobId, by, status);
   });
+  invalidateAlertConfig();
 }
 
 /**
@@ -1168,6 +1172,7 @@ export async function driverDone(jobId: number, fleetId: number, userId: string)
     return false;
   });
   if (whole) await closeJob(jobId, fleetId, userId, 'done');
+  else invalidateAlertConfig();
   return whole ? 'job' : 'mine';
 }
 

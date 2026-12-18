@@ -588,7 +588,11 @@ alertsRouter.get('/api/alerts/me/alerts/:id', userGate, async (c) => {
   try {
     const a = await aiStore.getMyAlert(c.get('userId') as string, id);
     if (!a) return c.json({ error: 'not found' }, 404);
-    return c.json({ alert: { ...a, ...display(a.incident_type, a.location) }, rdio_call_url_base: config.RDIO_CALL_URL_BASE ?? null });
+    // labels: only this person's keywords, not everyone's who matched the incident.
+    return c.json({
+      alert: { ...a, labels: a.my_labels, control_name: undefined, ...display(a.incident_type, a.location) },
+      rdio_call_url_base: config.RDIO_CALL_URL_BASE ?? null,
+    });
   } catch (err) {
     log.error({ err: (err as Error).message }, 'alerts: detail failed');
     return c.json({ error: 'failed to load' }, 500);
