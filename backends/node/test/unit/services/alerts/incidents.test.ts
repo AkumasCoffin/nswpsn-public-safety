@@ -67,6 +67,7 @@ const result = (status: string, over: Partial<AiResult> = {}): AiResult => ({
   location: { street: 'Kings Road', cross_street: '', suburb: 'Blacktown', landmark: '' },
   update_worthy: false,
   update_text: '',
+  update_from: [],
   ...over,
 });
 const ok = (r: AiResult) => ({ ok: true, result: r, error: '', latencyMs: 1000, unreachable: false });
@@ -226,10 +227,24 @@ describe('AI-checked alerts', () => {
     inc.ingestMatches([match({ userId: 'fleet:7', topic: '', fleet })], Date.now());
     await run();
     inc.rememberReceptions([rx(83, 'driver freed')], T0 + 130);
-    runAiCheck.mockResolvedValue(ok(result('confirmed', { update_worthy: true, update_text: 'Driver freed, one to hospital.' })));
+    runAiCheck.mockImplementation(async (input: { receptions: Array<{ n: number; id: number }> }) =>
+      ok(result('confirmed', { update_worthy: true, update_text: 'Driver freed, one to hospital.', update_from: input.receptions.filter((r) => r.id === 83).map((r) => r.n) })));
     await run(Date.now() + 4 * 60_000);
     expect(runAiCheck).toHaveBeenCalledTimes(2);
     expect(addJobNote).toHaveBeenCalledWith(55, 3, null, 'Update: Driver freed, one to hospital.');
+  });
+
+  it('drops a fleet update that cites old receptions or none (another job on the channel)', async () => {
+    const fleet = { fleetId: 3, presetId: 7, name: 'North' };
+    runAiCheck.mockResolvedValue(ok(result('confirmed')));
+    inc.ingestMatches([match({ userId: 'fleet:7', topic: '', fleet })], Date.now());
+    await run();
+    inc.rememberReceptions([rx(84, 'second crash on another road, persons trapped')], T0 + 130);
+    runAiCheck.mockImplementation(async (input: { receptions: Array<{ n: number; id: number }> }) =>
+      ok(result('confirmed', { update_worthy: true, update_text: 'Persons now trapped.', update_from: input.receptions.filter((r) => r.id === HIT.id).map((r) => r.n) })));
+    await run(Date.now() + 4 * 60_000);
+    expect(runAiCheck).toHaveBeenCalledTimes(2);
+    expect(addJobNote).not.toHaveBeenCalled();
   });
 
   it('skips an update that only restates what was sent', () => {

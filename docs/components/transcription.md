@@ -401,7 +401,11 @@ migration 156.
   updates and notes go only to whoever accepted; before that, to everyone
   still holding the offer. An update carries only what is new: the model's
   `update_text` (one sentence), and none is sent when it mostly repeats the
-  alert's overview or earlier updates.
+  alert's overview or earlier updates. An update check is pinned to its incident (the
+  prompt gets its location and first report, and is told other jobs share the
+  channel); the model must cite NEW receptions in `update_from` or the update
+  is dropped, and an update check never changes the incident's type, overview,
+  location or receptions.
 - **Pages.** `/alerts` lists the person's alerts (30 days) and
   `/alerts?alert=<id>` shows one: type, detected possible address, overview,
   key receptions with radio ID and talkgroup, context folded, each linking to

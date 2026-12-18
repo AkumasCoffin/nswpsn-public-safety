@@ -99,6 +99,23 @@ describe('buildMessages', () => {
     const m = ai.buildMessages({ keywords: ['x'], vocab: [], receptions: [], previousOverview: 'Old overview here' });
     expect(m.map((x) => x.content).join('\n')).toContain('Old overview here');
   });
+
+  it('pins an update check to its own incident', () => {
+    const m = ai.buildMessages({
+      keywords: ['x'], vocab: [], receptions: [], previousOverview: 'Old',
+      incidentAddress: 'Potts Point Road', firstReport: 'MVA Potts Point Road', newFrom: 7,
+    });
+    const t = m.map((x) => x.content).join('\n');
+    expect(t).toContain('Its location: Potts Point Road');
+    expect(t).toContain('The report that started it: "MVA Potts Point Road"');
+    expect(t).toContain('Receptions #7 and later are new');
+    expect(t).toContain('Other incidents are on this channel too');
+  });
+
+  it('reads update_from', () => {
+    const r = ai.parseReply('{"update_worthy":true,"update_text":"Driver freed.","update_from":[3,"#4"]}', ['x'], { allowNoVerdicts: true })!;
+    expect(r.update_from).toEqual([3, 4]);
+  });
 });
 
 describe('location rules', () => {

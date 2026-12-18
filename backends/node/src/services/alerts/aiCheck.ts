@@ -79,6 +79,8 @@ export interface AiResult {
   update_worthy: boolean;
   /** Update checks only: ONLY what is new since the alert, one short sentence. */
   update_text: string;
+  /** Update checks only: the reception numbers the update_text comes from. */
+  update_from: number[];
 }
 
 export const SYSTEM_PROMPT = [
@@ -92,12 +94,13 @@ export const SYSTEM_PROMPT = [
   'Calls usually start with a callsign: a brigade or station name (a suburb) plus "Firecom" or a unit like "Pumper 1", in either order ("Blacktown Firecom", "Firecom Blacktown", "Seven Hills 1"). A callsign suburb is NOT the incident location.',
   'RFS names an incident after its street with "Control" ("Jervis Bay Control"), usually said by the incident commander on arrival; later receptions use it as a callsign. Put "<name> Control" in control_name only if it was said.',
   'location: only a place given for the incident itself (street number and street, cross street, suburb, road, landmark), copied as said. Leave a field empty when it was not said.',
+  'The receptions often include OTHER, unrelated incidents on the same channel. Describe ONLY the incident the matched receptions are about: its overview, location and relevant list must leave out anything from other jobs (another address, another crash, other units).',
   'relevant: the numbers of the receptions that describe this incident.',
   'Reply with ONLY this JSON, these exact keys, one verdicts entry per keyword:',
   '{"verdicts":[{"keyword":"<keyword exactly as given>","status":"confirmed|reported|possible|not_incident","reason":"<one sentence>"}],' +
     `"incident_type":"${INCIDENT_TYPES.join('|')}",` +
     '"headline":"<under 60 characters>","overview":"<2 to 3 sentences on what is happening>","relevant":[<numbers>],' +
-    '"control_name":"<or empty>","location":{"street":"","cross_street":"","suburb":"","landmark":""},"update_worthy":false,"update_text":""}',
+    '"control_name":"<or empty>","location":{"street":"","cross_street":"","suburb":"","landmark":""},"update_worthy":false,"update_text":"","update_from":[]}',
 ].join('\n');
 
 /** The abbreviation list, as a fixed second block of instructions. */
@@ -134,6 +137,11 @@ export interface PromptInput {
   vocab: string[][];
   /** Update check: what the alert already said. */
   previousOverview?: string;
+  /** Update check: where the incident is and the report that started it. */
+  incidentAddress?: string;
+  firstReport?: string;
+  /** Update check: receptions numbered above this are new since the last check. */
+  newFrom?: number;
 }
 
 export function buildMessages(input: PromptInput): Array<{ role: 'system' | 'user'; content: string }> {
@@ -146,9 +154,13 @@ export function buildMessages(input: PromptInput): Array<{ role: 'system' | 'use
   let user = `Keywords: ${input.keywords.join(', ')}\nMatched receptions: ${matched.join(', ')}\n`;
   if (input.previousOverview) {
     user +=
-      `This is an UPDATE check. The alert already sent said: "${oneLine(input.previousOverview, 600)}"\n` +
-      'Set update_worthy true only if the receptions add something important that the alert did not say (confirmed on scene, people trapped or freed, escalation, resources, stop message, cancellation).\n' +
-      'Put ONLY that new information in update_text, one short sentence (e.g. "Driver freed, one patient to hospital."). Never repeat what the alert already said. If nothing is new, set update_worthy false and leave update_text empty.\n';
+      `This is an UPDATE check for ONE incident. What was already sent about it: "${oneLine(input.previousOverview, 600)}"\n` +
+      (input.incidentAddress ? `Its location: ${oneLine(input.incidentAddress, 160)}\n` : '') +
+      (input.firstReport ? `The report that started it: "${oneLine(input.firstReport, 400)}"\n` : '') +
+      (input.newFrom ? `Receptions #${input.newFrom} and later are new since the last check.\n` : '') +
+      'Other incidents are on this channel too. Use a reception only if it is clearly about THIS incident (same address or street, same units, or its "Control" name). If you are not sure a reception is about this incident, ignore it.\n' +
+      'Set update_worthy true only if a NEW reception about this incident adds something important that was not already sent (confirmed on scene, people trapped or freed, escalation, resources, stop message, cancellation).\n' +
+      'Put ONLY that new information in update_text, one short sentence (e.g. "Driver freed, one patient to hospital."), and the numbers of the receptions it comes from in update_from. Never repeat what was already sent, and never contradict it unless a reception about this incident clearly corrects it. If nothing is new, set update_worthy false, update_text empty and update_from [].\n';
   }
   user += `<receptions>\n${lines.join('\n')}\n</receptions>`;
   return [
@@ -249,6 +261,10 @@ export function parseReply(
     },
     update_worthy: o['update_worthy'] === true,
     update_text: str(o['update_text'], 300),
+    update_from: (Array.isArray(o['update_from']) ? (o['update_from'] as unknown[]) : [])
+      .map((n) => (typeof n === 'number' ? n : Number.parseInt(String(n).replace('#', ''), 10)))
+      .filter((n) => Number.isInteger(n) && n > 0)
+      .slice(0, 20),
   };
 }
 

@@ -478,13 +478,19 @@ async function checkOne(inc: Incident, kind: 'new' | 'recheck' | 'update', n: nu
   inc.needsCheck = false;
   inc.checks += 1;
   inc.lastCheckMs = Date.now();
+  const checkedBefore = inc.lastCheckedMaxId;
   inc.lastCheckedMaxId = ctx.reduce((m, r) => Math.max(m, r.id), inc.lastCheckedMaxId);
+  const firstNew = rx.find((r) => r.id > checkedBefore)?.n;
+  const firstKey = [...inc.hitIds].sort((a, b) => a - b).map((id) => buffer.get(id)).find((r): r is Rx => !!r);
   const out = await runAiCheck({
     keywords,
     receptions: rx,
     vocab: vocabNow,
     // Everything already sent: the alert's overview plus earlier updates.
     previousOverview: kind === 'update' ? [inc.alertOverview || inc.result?.overview || '', ...inc.updateTexts].filter(Boolean).join(' ') : undefined,
+    incidentAddress: kind === 'update' && inc.location ? locationText(inc.location) : undefined,
+    firstReport: kind === 'update' ? firstKey?.transcript : undefined,
+    newFrom: kind === 'update' ? firstNew : undefined,
   });
   await store
     .recordCheck({
@@ -515,10 +521,17 @@ async function checkOne(inc: Incident, kind: 'new' | 'recheck' | 'update', n: nu
     { incident: inc.dbId, kind, ms: out.latencyMs, receptions: rx.length, verdicts: out.result.verdicts.map((v) => `${v.keyword}:${v.status}`) },
     'alert AI check',
   );
-  await apply(inc, kind, out.result, rx);
+  await apply(inc, kind, out.result, rx, checkedBefore);
 }
 
-async function apply(inc: Incident, kind: 'new' | 'recheck' | 'update', res: AiResult, rx: AiReception[]): Promise<void> {
+async function apply(
+  inc: Incident,
+  kind: 'new' | 'recheck' | 'update',
+  res: AiResult,
+  rx: AiReception[],
+  checkedBefore = 0,
+): Promise<void> {
+  if (kind === 'update') return applyUpdate(inc, res, rx, checkedBefore);
   const byN = new Map(rx.map((r) => [r.n, r]));
   const relevant = res.relevant.map((n) => byN.get(n)).filter((r): r is AiReception => !!r);
   const keyRx = relevant.length ? relevant : rx.filter((r) => r.matched);
@@ -537,8 +550,7 @@ async function apply(inc: Incident, kind: 'new' | 'recheck' | 'update', res: AiR
 
   const previous = inc.result;
   const verdicts: AiVerdict[] = res.verdicts;
-  // An update check judges the incident as a whole; keep the keyword statuses.
-  if (kind !== 'update') for (const v of verdicts) inc.status.set(v.keyword, v.status);
+  for (const v of verdicts) inc.status.set(v.keyword, v.status);
   inc.result = {
     ...res,
     overview: res.overview || previous?.overview || '',
@@ -571,15 +583,35 @@ async function apply(inc: Incident, kind: 'new' | 'recheck' | 'update', res: AiR
     if ([...r.labels].some((l) => confirmed.has(l))) await deliver(inc, r);
   }
 
-  // Quiet updates.
-  // Only new information goes out: the model's update_text, and not when it
-  // just restates what was already sent (nox, Dec 18).
-  const sentSoFar = [inc.alertOverview || previous?.overview || '', ...inc.updateTexts].join(' ');
-  if (kind === 'update' && res.update_worthy && res.update_text && !restates(res.update_text, sentSoFar)) {
-    inc.updatesSent += 1;
-    inc.updateTexts.push(res.update_text);
-    for (const r of inc.recipients.values()) if (r.state === 'sent') await sendUpdate(inc, r);
+}
+
+/**
+ * An update check (fleet jobs only). It never changes what the incident is,
+ * where it is or which receptions belong to it: a busy channel carries other
+ * jobs, and those leaked into jobs (nox, Dec 18). It only adds an update when
+ * the model gives new information AND cites new receptions for it; an update
+ * that restates what was sent is dropped.
+ */
+async function applyUpdate(inc: Incident, res: AiResult, rx: AiReception[], checkedBefore: number): Promise<void> {
+  const byN = new Map(rx.map((r) => [r.n, r]));
+  const from = res.update_from.map((n) => byN.get(n)).filter((r): r is AiReception => !!r);
+  const fresh = from.filter((r) => r.id > checkedBefore);
+  const sentSoFar = [inc.alertOverview || inc.result?.overview || '', ...inc.updateTexts].join(' ');
+  const ok =
+    res.update_worthy &&
+    !!res.update_text &&
+    fresh.length > 0 &&
+    fresh.length === from.length &&
+    !restates(res.update_text, sentSoFar);
+  if (!ok) return;
+  for (const r of fresh) {
+    inc.keyIds.add(r.id);
+    if (r.ts > inc.lastRelatedTs && r.ts <= Date.now() / 1000 + 60) inc.lastRelatedTs = r.ts;
   }
+  inc.updatesSent += 1;
+  inc.updateTexts.push(res.update_text);
+  await persist(inc);
+  for (const r of inc.recipients.values()) if (r.state === 'sent') await sendUpdate(inc, r);
 }
 
 function storedReceptions(inc: Incident): store.StoredReception[] {
