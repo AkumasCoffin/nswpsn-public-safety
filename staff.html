@@ -3425,6 +3425,7 @@
           <div class="tab-dd-menu" id="alerts-dd-menu" role="menu" aria-label="Alerts section">
             <button class="tab-dd-item active" role="menuitem" data-alkind="personal" onclick="openAlertsView('personal')"><i class="fas fa-user"></i> Personal alerts</button>
             <button class="tab-dd-item" role="menuitem" data-alkind="fleets" onclick="openAlertsView('fleets')"><i class="fas fa-truck"></i> Fleet accounts <span class="dd-count" id="dd-fleets-badge" style="display:none;"></span></button>
+            <button class="tab-dd-item" role="menuitem" data-alkind="settings" onclick="openAlertsView('settings')"><i class="fas fa-sliders-h"></i> Matching &amp; AI</button>
           </div>
         </div>
       </div>
@@ -3878,7 +3879,8 @@
 
       <!-- Alerts Tab: transcript keyword alerts (api/alerts.ts) and fleet
            accounts (api/fleetAccounts.ts). Two views, picked from the tab's
-           dropdown: Personal alerts and Fleet accounts. -->
+           dropdown: Personal alerts, Fleet accounts, and Matching & AI (settings
+           shared by both). -->
       <div id="alerts-tab" class="tab-content">
         <div id="al-view-personal">
           <div class="al-head">
@@ -3892,6 +3894,16 @@
             <div id="al-subs"><div class="loading"><i class="fas fa-spinner"></i></div></div>
             <div id="al-sub-edit"></div>
           </section>
+
+        </div>
+
+        <!-- Matching & AI: shared by personal alerts and fleet presets. -->
+        <div id="al-view-settings" style="display:none;">
+          <div class="al-head">
+            <div><h2><i class="fas fa-sliders-h"></i> Matching &amp; AI</h2><div class="al-state">Shared by personal alerts and fleet presets: the AI check, abbreviations, presets and matching rules.</div></div>
+            <button class="btn btn-secondary btn-sm" onclick="alLoad()"><i class="fas fa-sync-alt"></i> Refresh</button>
+          </div>
+          <div class="fm-stats" id="al-ai-stats"></div>
 
           <section class="al-card">
             <div class="al-card-h"><h3>AI check</h3><span class="al-card-note">Matches go to the local model first; only confirmed incidents are sent.</span></div>
@@ -17447,8 +17459,9 @@
         tile(subs.length, 'Subscribers')
         + tile(subs.filter((x) => x.enabled).length, 'Alerts on', 'good')
         + tile(subs.reduce((a, x) => a + (x.alerts_7d || 0), 0), 'Sent, 7 days')
-        + tile(subs.reduce((a, x) => a + (x.reported_7d || 0), 0), 'Reported false, 7 days', subs.some((x) => x.reported_7d) ? 'warn' : '')
-        + model
+        + tile(subs.reduce((a, x) => a + (x.reported_7d || 0), 0), 'Reported false, 7 days', subs.some((x) => x.reported_7d) ? 'warn' : '');
+      document.getElementById('al-ai-stats').innerHTML =
+        model
         + tile(`${okDay.length}/${day.length}`, 'Checks ok, 24 h', day.length && okDay.length < day.length ? 'warn' : '')
         + tile(avg == null ? '—' : `${avg} s`, 'Avg check', '', true)
         + tile(`${s.queue ?? 0} · ${s.open ?? 0}`, 'Queued · open', '', true);
@@ -17462,7 +17475,7 @@
       alRenderStats(r);
       const s = r.status || {};
       const state = !s.configured ? 'Off: ALERTS_AI_URL is not set, so matches are sent without a check.'
-        : s.down_since ? `<span style="color:#fca5a5">Unreachable since ${escapeHtml(alShortTime(s.down_since))}</span> (${escapeHtml(s.last_error || 'no reply')}). Waiting matches go out marked Unverified after 2 minutes.`
+        : s.down_since ? `<span style="color:#fca5a5">Unreachable since ${escapeHtml(alShortTime(s.down_since))}</span> (${escapeHtml(s.last_error || 'no reply')}). Nothing is sent until it answers again.`
         : `Model <code>${escapeHtml(s.model)}</code> · last good reply ${escapeHtml(alShortTime(s.last_ok_at))}`;
       const kw = (r.keywords || []).slice(0, 40);
       const kwHtml = kw.length ? `<div class="al-scroll"><table class="nd-table"><thead><tr><th>Keyword</th><th>Checked</th><th>Confirmed</th><th>No incident</th><th>Sent</th><th>Reported false</th><th></th></tr></thead><tbody>${kw.map((k) => `<tr>
@@ -17558,9 +17571,11 @@
       catch (e) { showToast(e.message, 'error'); }
     }
 
-    // ---- Alerts dropdown-tab: Personal alerts / Fleet accounts ----
+    // ---- Alerts dropdown-tab: Personal alerts / Fleet accounts / Matching & AI ----
     const STAFF_AL_KIND_KEY = 'staff_al_kind';
-    let _alKind = staffRecall(STAFF_AL_KIND_KEY) === 'fleets' ? 'fleets' : 'personal';
+    const AL_KINDS = ['personal', 'fleets', 'settings'];
+    const alKindOf = (k) => (AL_KINDS.includes(k) ? k : 'personal');
+    let _alKind = alKindOf(staffRecall(STAFF_AL_KIND_KEY));
     function toggleAlertsMenu(event) {
       if (event) { event.preventDefault(); event.stopPropagation(); }
       const menu = document.getElementById('alerts-dd-menu');
@@ -17579,16 +17594,15 @@
     }
     // Show one view of the tab and load it.
     function alShowKind(kind) {
-      _alKind = kind === 'fleets' ? 'fleets' : 'personal';
+      _alKind = alKindOf(kind);
       staffRemember(STAFF_AL_KIND_KEY, _alKind);
-      document.getElementById('al-view-personal').style.display = _alKind === 'personal' ? '' : 'none';
-      document.getElementById('al-view-fleets').style.display = _alKind === 'fleets' ? '' : 'none';
+      for (const k of AL_KINDS) document.getElementById(`al-view-${k}`).style.display = _alKind === k ? '' : 'none';
       document.querySelectorAll('#alerts-dd-menu [data-alkind]').forEach((b) => b.classList.toggle('active', b.dataset.alkind === _alKind));
       if (_alKind === 'fleets') alLoadFleets(); else alLoad();
     }
     function openAlertsView(kind) {
       closeAlertsMenu();
-      _alKind = kind === 'fleets' ? 'fleets' : 'personal';
+      _alKind = alKindOf(kind);
       if (currentTab !== 'alerts') switchTab('alerts'); else alShowKind(_alKind);
     }
     document.addEventListener('click', (e) => {
