@@ -178,7 +178,7 @@ a secret in a commit is a leaked secret even if the next commit removes it.
 | Part | Stack | Where |
 |---|---|---|
 | Backend | Node + TypeScript, Hono, `pg`, zod, Vitest | `backends/node` |
-| Node agents | Go 1.26, three separate modules | `feeder-nodes/{radio,pager,aircraft}-node` |
+| Node agents | Go 1.26, four separate modules | `feeder-nodes/{radio,pager,aircraft,poll}-node` |
 | Discord bot | Python, discord.py | `discord-bot` |
 | Public site | vanilla HTML/CSS/JS, Leaflet, **no build step** | repo root |
 | Database | PostgreSQL, numbered migrations | `backends/node/src/db/migrations` |

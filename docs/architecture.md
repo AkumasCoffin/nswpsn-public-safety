@@ -459,7 +459,7 @@ POCSAG page → pager node (rtl_fm | multimon-ng, or rtl_sdr | channelize | mult
 
 **There is no geocoder in that chain, and that is the whole reason it works.**
 The dispatch system puts the coordinates *in the message body*, as a trailing
-`[lon,lat]` bracket. `parsePagerCoords` (`src/sources/pager.ts:85`) pulls them
+`[lon,lat]` bracket. `parsePagerCoords` (`src/sources/pager.ts:124`) pulls them
 out with a regex — two patterns, the bracketed form first and a looser
 unbracketed fallback — and returns them swapped to `[lat, lon]`. Nothing is
 looked up: no geocoder, no gazetteer, no address matching, no network call.
@@ -467,7 +467,7 @@ The fallback pattern's bracket is optional, so it also matches any bare
 comma-separated number pair in the body — a unit/lot number next to a street
 number (`UNIT 5, 12 SMITH ST`). Every result is therefore range-checked
 against the Australian bounding box (`inAuBbox`, shared with the ADS-B source,
-`pager.ts:95`) and dropped when it falls outside it, which rejects those
+`pager.ts:134`) and dropped when it falls outside it, which rejects those
 made-up pairs. A pair of small numbers that happens to land inside Australia
 would still pass, so the check narrows the risk rather than removing it.
 
@@ -488,10 +488,11 @@ Two consequences worth knowing:
   `station` object, so the map, the API and Discord can say it is the station's
   position, not the incident's. Rows archived before this are resolved to their
   station when `/api/pager/hits` reads them.
-- Coordinates are **inherited within an incident**. `src/sources/pager.ts:290`
+- Coordinates are **inherited within an incident**. `src/sources/pager.ts:365`
   runs two passes: parse ids and coords, then group by `incident_id` so every
-  message in a group inherits whichever message in that group had explicit
-  coords. So a follow-up page with no bracket still lands on the right pin,
+  message in a group inherits the coords of the EARLIEST message in that group
+  that had any (lowest timestamp, then lowest id), so a later page cannot move
+  the incident's pin. So a follow-up page with no bracket still lands on the right pin,
   provided something else in its incident carried one.
 
 So the honest one-line answer to "trace a transmission to a pin": a **pager**

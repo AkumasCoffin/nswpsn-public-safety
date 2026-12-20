@@ -41,11 +41,15 @@ server is needed. Positions are timed by the upstream's own clock
 asks:
 
 - Host must be `opendata.adsb.fi` or `api.adsb.lol` (compiled in), `https`,
-  port 443, no user info.
+  port 443, no user info. The path must be that host's point query
+  (`/api/v3/lat/<n>/lon/<n>/dist/<n>` or `/v2/point/<n>/<n>/<n>`) with no query
+  string (poll-agent 0.1.2+).
 - At most one request per host every 950 ms.
-- Redirects are not followed. Bodies over 480 KB are refused as an error, so the
-  reply always fits the backend's 1 MB limit on one agent message (a bigger
-  message would close the whole connection).
+- Redirects are not followed. Bodies over 480 KB are refused as an error, and so
+  is any answer whose encoded reply would pass 1,000,000 bytes (JSON escaping can
+  grow a body far more than double: `<` becomes six bytes). So the reply always
+  fits the backend's 1 MB limit on one agent message (a bigger message would
+  close the whole connection).
 - Timeout is clamped to 1 to 15 s.
 - Starts switched off. It only polls while the node's capture and feed
   switches are both on.
@@ -59,18 +63,23 @@ A node is a volunteer's machine, so its answers are checked, not trusted:
 - Reply fields are type-checked and size-capped.
 - An answer whose `now` is more than 30 s from the server's clock is
   discarded.
-- Each position is checked against what the server already holds for that
-  aircraft. A jump faster than 3,000 km/h (plus 5 km) is dropped. A node whose
-  recent answers hold at least 3 such positions, and at least 20% of the ones
-  that could be checked, is quarantined: paused for an hour, then probed.
+- Each position is checked against the last fix the server's OWN upstreams gave
+  for that aircraft (feeder and poll nodes never set the reference). A jump
+  faster than 3,000 km/h (plus 5 km) is dropped, as is a record more than 20 km
+  outside the circle that was asked for, or with a negative `seen_pos`. Registration and
+  type are dropped and an emergency squawk needs a trusted match, as for feeder
+  nodes. A node whose recent answers hold at least 20 such positions, and at
+  least 20% of the ones that could be checked, is quarantined: paused for an
+  hour, then probed.
 - Only aircraft the server already holds can be checked this way, so an
   aircraft first seen in a poll node's answer is held, not shown, until another
   source has it too: the server's own upstreams or feeder nodes, or a second
   poll node within 5 minutes (`confirmedNewHex` in `sources/adsb.ts`). The
   direct upstreams cover every circle, so a real aircraft shows a pass or two
   later; a lone tampered node can't add made-up aircraft or seed a hex so
-  later real positions look implausible. Two exceptions: two nodes run by the
-  same person can vouch for each other, and while none of the server's own
+  later real positions look implausible. Two nodes run by the same person can
+  NOT vouch for each other (the second node must have a different owner). One
+  exception: while none of the server's own
   upstreams has answered for 3 minutes (refused or rate limited) poll nodes
   are the only source and new aircraft are taken from a single node again.
   The waiting list is capped at 20,000 entries, oldest dropped first. Only `feeder:poller` holders can run a poll node. That

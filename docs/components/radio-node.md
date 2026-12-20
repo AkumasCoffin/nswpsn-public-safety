@@ -209,7 +209,20 @@ chronologically. That queue is what makes a node survive its own internet: a
 dropped link delays receptions, it does not lose them.
 
 The sender drains the queue to `POST /api/node-ingest/call-upload`, enriching each
-with P25 site headers from the control server when available.
+with P25 site headers from the control server when available. A 400, 411 or 422
+answer drops that call (agent 0.2.49+), since resending the same bytes gets the
+same answer and blocks everything queued behind it; 429 and 5xx are retried.
+
+The backend only takes call uploads from **radio** nodes (403 otherwise), at up
+to 120 a minute per node (429). It rebuilds the form from an allowlist (audio,
+audioName, audioType, dateTime, frequency, frequencies, patches, source, sources,
+system, talkgroup), one value each, before forwarding to central rdio with the
+internal key, and replaces a `dateTime` more than 48 hours off with the server's
+time. A 4xx from central rdio comes back as 422 (so the agent drops the call);
+401, 403, 408 and 429 come back as 502 (retried).
+
+`relay_addr` must be loopback. Since agent 0.2.49 a non-loopback value is
+refused at startup instead of only warned about, because the relay has no auth.
 
 Receptions lost between rdio and the queue — a full queue, a write failure — are
 counted and reported in the status frame, so a node shedding traffic shows on the
@@ -261,6 +274,11 @@ page, admin page and admin/upload API on one port:
 Everything else is a 404 and never reaches rdio, so an admin route added to rdio
 later is blocked by default. There is no way to the admin panel from the network,
 with or without the password.
+
+Since agent 0.2.49 the page also answers only clients on a local network:
+loopback, RFC 1918, 100.64.0.0/10 (Tailscale), link-local and IPv6 unique local.
+Anything else, such as a visitor through a router port-forward, gets a 404. The
+check uses the TCP peer, never a forwarded header.
 
 - **Failure is not fatal.** If the port is taken, the agent logs it and feeds as
   normal; only the relay listener restarts the agent.

@@ -295,9 +295,18 @@ parses it and, on a decodable page, enqueues a normalised JSON message. It
 **must always answer 200** so the fire-and-forget reader `curl`s never block or
 retry. A single inbound line is capped at 64 KiB as a sanity bound.
 
+The listener only takes requests from the reader scripts (pager-agent 0.1.29+).
+Every request must carry an `X-Pager-Relay` header, which the scripts send and a
+web page cannot without a CORS preflight the listener never answers. Any request
+with an `Origin` header, or a `Host` that is not loopback (a DNS-rebinding page),
+gets a 403. The `relay_addr` itself must be loopback or the agent refuses to
+start, and if the listener dies the agent exits non-zero so systemd restarts it.
+
 The reader can also tee one frequency's 22050 Hz s16le mono PCM (`rtl_fm`'s, or
 that channel's stream out of `channelize`) to a `/audio` endpoint on the same
-listener, for a staff audio monitor. Off unless configured.
+listener, for a staff audio monitor. Off unless configured. An `audioStart`
+naming a reader that is not in the current plan is ignored rather than
+restarting every reader.
 
 `internal/queue` is the same disk-backed, bounded FIFO the radio agent uses — one
 file per message, named `<20-digit-zero-padded-unixnano>-<rand4>.call`. It is

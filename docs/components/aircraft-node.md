@@ -246,6 +246,13 @@ decoder. Each change restarts the decoder (about 2s of lost reception plus a USB
 settle), so the loop runs on a multi-minute cadence and logs every step. Cheap to
 get right slowly; expensive to thrash.
 
+Since adsb-agent 0.1.21 each move is saved to `autogain.json` in the data dir, so
+a restart or self-update resumes at the last gain instead of searching down from
+maximum again. Switching gain to a fixed value deletes it. A config push or gain
+move that lands while **Recheck SDR** is measuring the ppm waits for the rescan,
+which relaunches with the newest config. A pushed ppm is held to +/-100 and an
+impossible antenna position (outside +/-90, +/-180) is ignored.
+
 ## Crystal correction
 
 `internal/sdrppm` measures the dongle's crystal error by running `rtl_test` and
@@ -320,7 +327,23 @@ The daily-counter flush is **awaited** at shutdown, so the partial minute is
 written out rather than discarded on every restart.
 
 Receiver identity and location are **role-gated** (`/api/adsb/receivers`). The
-public surface never reveals which receivers exist or where they are.
+public surface never reveals which receivers exist or where they are. A node's
+source id in the public aircraft list is opaque, `node:` plus the first 8 hex
+of its id, never its name. The antenna pin must be inside Australia
+(`inAuBbox`), at creation and on every location change.
+
+A feeder node's aircraft are **not trusted outright** (`sources/adsb.ts`):
+
+- `vetFeederRecords` drops a node's registration and type (those come only from
+  the server's own upstreams), caps the callsign at 8 characters, and keeps an
+  emergency squawk only if a trusted source showed the same squawk recently.
+- A node position more than 3,000 km/h away from the last fix the server's own
+  upstreams gave for that hex (within 15 minutes) is dropped. Node records never
+  become the reference other nodes are checked against.
+- Node trails must stay inside Australia and be reachable at 3,000 km/h, and a
+  node can only start 300 new trace hexes a minute.
+- Negative `seen_pos` is clamped to 0, so it can no longer win the freshest-fix
+  merge.
 
 ## Internal packages
 
