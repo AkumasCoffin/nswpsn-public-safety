@@ -92,7 +92,7 @@
       <div class="breadcrumb">Legal</div>
       <h1>📜 Terms &amp; Conditions</h1>
       <p>
-        Last updated: January 2025
+        Last updated: December 2026
       </p>
     </header>
 
@@ -109,6 +109,7 @@
             <li><strong>radio.forcequit.xyz</strong> – Hobby radio streaming and recording service</li>
             <li><strong>nsw-pager.forcequit.xyz</strong> – Pager message feed and monitoring</li>
             <li><strong>AusAware Discord Bot</strong> – Real-time alert notifications for Discord servers</li>
+            <li><strong>RF Nodes &amp; Pollers</strong> – Volunteer-run receivers and fetchers that feed live data to the services above</li>
             <li><strong>Backend APIs</strong> – Data aggregation and delivery services powering the above</li>
           </ul>
           <p>
@@ -157,7 +158,7 @@
              <li>Use services for any illegal, abusive, or malicious purpose</li>
              <li>Commercialise, restream, rebroadcast, or redistribute content without written consent</li>
              <li>Share API keys, editor access, or authentication credentials</li>
-             <li>Submit false or misleading incident reports</li>
+             <li>Submit false or misleading incident reports, pager messages, radio calls, or other data through any part of the service</li>
              <li>Overwhelm services with excessive requests (rate limits are enforced)</li>
            </ul>
            <p><strong>Aggregate statistics</strong> (such as active viewer counts, incident totals) may be displayed publicly.</p>
@@ -192,7 +193,47 @@
 
       <article class="card card-wide">
         <div class="card-header">
-          <div class="card-title">5. Incident Map &amp; Logs</div>
+          <div class="card-title">5. RF Node &amp; Poller Operators</div>
+          <div class="card-tag">Nodes</div>
+        </div>
+        <div class="card-body">
+          <p>
+            These rules apply to anyone who runs an AusAware <strong>RF node</strong> (radio, pager or ADS-B) or <strong>Poller</strong>,
+            and to anyone with access to a device running one. Node data goes straight to the public site, the Discord bot and user alerts,
+            so it must be genuine.
+          </p>
+          <p><strong>Your node must only send:</strong></p>
+          <ul>
+            <li>Transmissions received over the air by its own receiver and antenna, as decoded by the node software, without changes</li>
+            <li>For Pollers, data fetched from the sources the node is configured to use, without changes</li>
+          </ul>
+          <p><strong>You must NOT:</strong></p>
+          <ul>
+            <li>Manually create, type, edit, replay or inject any pager message, radio call, aircraft position or other data into a node, including by sending it to the node's local listener, editing its queue, files or logs, or using test or scripting tools</li>
+            <li>Send fake, test, prank or misleading messages, or re-send old genuine messages as if they were new</li>
+            <li>Feed a node from another website, stream, network or someone else's receiver without written approval from staff</li>
+            <li>Modify, patch or rebuild the node software, or bypass its identity, signing or update checks, unless staff have approved it</li>
+            <li>Share, copy or reuse your node's credentials, or use them anywhere other than on that node</li>
+            <li>Attempt to decode or forward encrypted transmissions</li>
+          </ul>
+          <p><strong>As an operator, you are responsible for:</strong></p>
+          <ul>
+            <li>Everything sent using your node's credentials, whoever sends it. Keep the device secure and do not give others access to it</li>
+            <li>Telling staff straight away if you think your node, its device or its credentials have been compromised</li>
+            <li>Clearing any testing with staff first, so test data stays off the live feed</li>
+            <li>Following all applicable Australian laws while operating your equipment</li>
+          </ul>
+          <p>
+            Data can be traced to the node that sent it, and staff may review node activity and data at any time.
+            If these rules are broken, Forcequit may disable the node without notice, remove the data it sent, revoke your node role and
+            account access, and refer false emergency messages to the relevant authorities.
+          </p>
+        </div>
+      </article>
+
+      <article class="card card-wide">
+        <div class="card-header">
+          <div class="card-title">6. Incident Map &amp; Logs</div>
           <div class="card-tag">Data</div>
         </div>
         <div class="card-body">
@@ -214,7 +255,7 @@
 
       <article class="card card-wide">
         <div class="card-header">
-          <div class="card-title">6. Discord Bot</div>
+          <div class="card-title">7. Discord Bot</div>
           <div class="card-tag">Bot</div>
         </div>
         <div class="card-body">
@@ -237,7 +278,7 @@
 
       <article class="card card-wide">
         <div class="card-header">
-          <div class="card-title">7. Third-Party Services</div>
+          <div class="card-title">8. Third-Party Services</div>
           <div class="card-tag">External</div>
         </div>
         <div class="card-body">
@@ -255,7 +296,7 @@
 
       <article class="card card-wide">
         <div class="card-header">
-          <div class="card-title">8. Intellectual Property &amp; Liability</div>
+          <div class="card-title">9. Intellectual Property &amp; Liability</div>
           <div class="card-tag">Legal</div>
         </div>
         <div class="card-body">
@@ -276,7 +317,7 @@
 
       <article class="card card-wide">
         <div class="card-header">
-          <div class="card-title">9. Termination &amp; Changes</div>
+          <div class="card-title">10. Termination &amp; Changes</div>
           <div class="card-tag">Updates</div>
         </div>
         <div class="card-body">
@@ -285,6 +326,7 @@
             <li>Block or rate-limit users who violate these Terms</li>
             <li>Remove Discord bot access from servers misusing the service</li>
             <li>Revoke API keys used for abusive purposes</li>
+            <li>Disable RF nodes or Pollers and revoke node roles for operators who break Section 5</li>
             <li>Discontinue any or all services without notice</li>
           </ul>
           <p><strong>Changes:</strong> These Terms may be updated at any time. Continued use after updates indicates acceptance. Significant changes will be announced via Discord.</p>
@@ -293,7 +335,7 @@
 
       <article class="card card-wide">
         <div class="card-header">
-          <div class="card-title">10. Contact</div>
+          <div class="card-title">11. Contact</div>
           <div class="card-tag">Contact</div>
         </div>
         <div class="card-body">
