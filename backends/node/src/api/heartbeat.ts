@@ -16,6 +16,7 @@
  * Python's JSON shape so the frontend's existing parser keeps working
  * during cutover.
  */
+import { clientIp } from '../services/auth/clientIp.js';
 import { Hono, type Context } from 'hono';
 import {
   recordHeartbeat,
@@ -49,7 +50,7 @@ function handle(c: Context): Response {
   const pageId = url.searchParams.get('page_id') ?? '';
   const pageType = url.searchParams.get('page_type') ?? 'unknown';
   const isDataPage = parseDataPage(url.searchParams.get('data_page'));
-  const ip = c.req.header('x-forwarded-for') ?? '';
+  const ip = clientIp(c);
 
   const result = recordHeartbeat(pageId, action, {
     pageType,

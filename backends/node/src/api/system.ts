@@ -19,6 +19,7 @@
  *                                    append-only archive tables don't
  *                                    have a duplicate problem.
  */
+import { clientIp } from '../services/auth/clientIp.js';
 import { Hono } from 'hono';
 import { liveStore } from '../store/live.js';
 import { archiveWriter } from '../store/archive.js';
@@ -123,7 +124,7 @@ systemRouter.get('/api/debug/heartbeat-test', (c) => {
   const page_type = url.searchParams.get('page_type') ?? 'unknown';
   const data_page_raw = url.searchParams.get('data_page') ?? 'false';
   const is_data_page = ['true', '1', 'yes'].includes(data_page_raw.toLowerCase());
-  const client_ip = c.req.header('x-forwarded-for') ?? '';
+  const client_ip = clientIp(c);
   const user_agent = (c.req.header('user-agent') ?? 'unknown').slice(0, 100);
   const short_id = page_id.length > 6 ? page_id.slice(-6) : page_id;
   const sessions = listSessions();
@@ -156,7 +157,7 @@ systemRouter.get('/api/debug/heartbeat-test', (c) => {
 // handles that upstream). Endpoint exists so tooling that polls it
 // against either backend gets a deterministic shape.
 systemRouter.get('/api/debug/ratelimit', (c) => {
-  const ip = c.req.header('x-forwarded-for') ?? c.req.header('cf-connecting-ip') ?? '';
+  const ip = clientIp(c);
   return c.json({
     your_ip: ip,
     your_requests: 0,

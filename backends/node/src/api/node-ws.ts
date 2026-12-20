@@ -349,7 +349,9 @@ async function handleAgentUpgrade(
   const installId = (req.headers['x-node-install'] as string | undefined) ?? '';
   // Diagnostic: enough to compare the presented token/install against what a
   // working curl sends, without logging the full secret.
-  const tokenPrefix = token ? token.slice(0, 14) : '(none)';
+  // 12 chars ('npsn_' + 7 hex), the same as nodeToken.logPrefix(): enough to
+  // tell nodes apart, no more of the secret than every other log line shows.
+  const tokenPrefix = token ? token.slice(0, 12) : '(none)';
   const tokenLen = token.length;
   if (!installId) {
     log.warn({ tokenPrefix, tokenLen }, 'agent WS reject: missing install id');
