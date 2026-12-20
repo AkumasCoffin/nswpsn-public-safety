@@ -30,17 +30,49 @@ import {
   adelaideIso,
   fetchSaCfs,
   fetchSaMfs,
-  saAlertLevel,
   saCfsActiveSnapshot,
   saCfsSnapshot,
+  saIncidentLevel,
   saLayerFor,
   saMfsActiveSnapshot,
   saResourcesText,
+  saTypeCase,
+  saWarningLevel,
   toSaFeature,
 } from '../../../src/sources/saFire.js';
 import { saFireRouter } from '../../../src/api/sa-fire.js';
 
-/** A CFS record, verbatim in shape from the live feed. */
+/**
+ * A CFS record from the feed that moved to /feeds/prod/ in December 2026,
+ * verbatim in shape (F2612180100, 20 Dec 2026).
+ */
+const CFS_NEW = {
+  id: 'F2612180100',
+  reported: { date: '18/12/2026', time: '15:15', tz: 'Australia/Adelaide' },
+  agency: 'CFS',
+  location: {
+    name: 'ALAWOONA',
+    coordinates: { lat: '-34.742709', lon: '140.452172' },
+    region: 'R3',
+    fbd: 'MURRAYLANDS',
+  },
+  incident: { type: 'GRASS FIRE', status: 'Controlled', level: 'L1' },
+  resources: { ground: 2, aircraft: 1 },
+  messages: [
+    {
+      id: '20261219171124',
+      category: '',
+      is_warning: false,
+      warning_type: '',
+      title: 'KAROONDA, ALAWOONA',
+      area: 'ALAWOONA',
+      url: 'https://data.eso.sa.gov.au/notifications/prod/CFS-Bushfire-Alawoona-20261219171124.html',
+    },
+  ],
+  messages_count: 1,
+};
+
+/** A CFS record in the old flat shape, still read in case it comes back. */
 const CFS_BURN = {
   IncidentNo: '1722523',
   Date: '01/09/2026',
@@ -120,21 +152,69 @@ describe('saLayerFor — routing is by event, not by agency', () => {
   });
 });
 
-describe('saAlertLevel', () => {
+describe('saIncidentLevel', () => {
   it.each([
-    [1, 'Advice'],
-    [2, 'Watch and Act'],
-    [3, 'Emergency Warning'],
-  ])('reads level %s as %s', (level, label) => {
-    expect(saAlertLevel(level)).toBe(label);
-    // CFS sends a number and MFS a string for the same field.
-    expect(saAlertLevel(String(level))).toBe(label);
+    [1, 'Level 1'],
+    ['1', 'Level 1'],
+    ['L1', 'Level 1'],
+    ['l2', 'Level 2'],
+    ['L3', 'Level 3'],
+  ])('reads %s as %s', (level, label) => {
+    // MFS sends a number, the new CFS feed "L1".
+    expect(saIncidentLevel(level)).toBe(label);
   });
 
   it('treats anything outside the scale as no level', () => {
-    for (const v of [0, 4, null, undefined, '', 'x', {}]) {
-      expect(saAlertLevel(v)).toBe('');
+    for (const v of [0, 4, 'L4', null, undefined, '', 'x', {}]) {
+      expect(saIncidentLevel(v)).toBe('');
     }
+  });
+});
+
+describe('saWarningLevel — only a published warning sets the AWS level', () => {
+  const update = { is_warning: false, warning_type: '', url: 'u' };
+
+  it('is empty for incident updates, which are not warnings', () => {
+    expect(saWarningLevel([update])).toBe('');
+    expect(saWarningLevel([])).toBe('');
+    expect(saWarningLevel(undefined)).toBe('');
+  });
+
+  it('reads the AWS level from warning_type', () => {
+    expect(saWarningLevel([{ is_warning: true, warning_type: 'Advice' }])).toBe('Advice');
+    expect(saWarningLevel([{ is_warning: true, warning_type: 'WATCH AND ACT' }])).toBe('Watch and Act');
+    expect(saWarningLevel([{ is_warning: true, warning_type: 'Emergency Warning' }])).toBe('Emergency Warning');
+  });
+
+  it('takes the most serious when there are several', () => {
+    expect(saWarningLevel([
+      { is_warning: true, warning_type: 'Advice' },
+      { is_warning: true, warning_type: 'Emergency Warning' },
+      { is_warning: true, warning_type: 'Watch and Act' },
+    ])).toBe('Emergency Warning');
+  });
+
+  it('keeps unfamiliar warning wording rather than guessing a level', () => {
+    expect(saWarningLevel([{ is_warning: true, warning_type: 'Bushfire Message' }])).toBe('Bushfire Message');
+  });
+});
+
+describe('saTypeCase', () => {
+  it.each([
+    ['GRASS FIRE', 'Grass Fire'],
+    ['Grass fire', 'Grass Fire'],
+    ['GRASS AND STUBBLE FIRE', 'Grass and Stubble Fire'],
+    ['FLOODING/SALVAGE', 'Flooding/Salvage'],
+    ['LPG CYLINDER', 'LPG Cylinder'],
+    ['ASSIST SAPOL', 'Assist SAPOL'],
+    ['HAZMAT', 'Hazmat'],
+    ['Vehicle Accident', 'Vehicle Accident'],
+    // Mixed case is the agency's own writing and is left alone.
+    ['Fire Alarm (AFA)', 'Fire Alarm (AFA)'],
+    ['FIRE ALARM (AFA)', 'Fire Alarm (AFA)'],
+    ['', ''],
+  ])('%s -> %s', (raw, want) => {
+    expect(saTypeCase(raw)).toBe(want);
   });
 });
 
@@ -173,7 +253,9 @@ describe('toSaFeature', () => {
       title: 'Burn Off - POINT TURTON, SAVIO ROAD',
       status: 'CONTROLLED',
       fireType: 'Burn Off',
-      alertLevel: 'Advice',
+      // The flat feeds carry no warnings; level 1 is the job's size.
+      alertLevel: '',
+      incidentLevel: 'Level 1',
       layer: 'fire',
       district: 'YORKE PENINSULA',
       agency: 'SACFS',
@@ -181,6 +263,69 @@ describe('toSaFeature', () => {
       is_active: true,
     });
     expect(f.properties.location).toBe('POINT TURTON, SAVIO ROAD, YORKE PENINSULA');
+  });
+
+  it('maps a record from the new nested CFS feed', () => {
+    const f = toSaFeature(CFS_NEW, 'SACFS')!;
+    expect(f.geometry.coordinates).toEqual([140.452172, -34.742709]);
+    expect(f.properties).toMatchObject({
+      guid: 'sa:cfs:F2612180100',
+      title: 'Grass Fire - ALAWOONA',
+      status: 'Controlled',
+      fireType: 'Grass Fire',
+      alertLevel: '',
+      incidentLevel: 'Level 1',
+      layer: 'fire',
+      district: 'MURRAYLANDS',
+      resources: 2,
+      aircraft: 1,
+      resourcesText: '2 appliances, 1 aircraft',
+      text: 'Incident Update: KAROONDA, ALAWOONA',
+      url: 'https://data.eso.sa.gov.au/notifications/prod/CFS-Bushfire-Alawoona-20261219171124.html',
+      updatedISO: '2026-12-18T15:15:00+10:30',
+      agency: 'SACFS',
+      source: 'sa_cfs',
+      is_active: true,
+    });
+    expect(f.properties.location).toBe('ALAWOONA, MURRAYLANDS');
+  });
+
+  it('uses the newest linked message, and the agency page when there is none', () => {
+    const f = toSaFeature({
+      ...CFS_NEW,
+      messages: [
+        { id: '20261219100000', category: 'Advice', is_warning: true, warning_type: 'Advice', title: 'OLD', url: 'https://x/old' },
+        { id: '20261219180000', category: '', is_warning: false, title: 'NEW', url: 'https://x/new' },
+        { id: '20261219190000', category: '', is_warning: false, title: 'NO LINK', url: '' },
+      ],
+    }, 'SACFS')!;
+    expect(f.properties.text).toBe('Incident Update: NEW');
+    expect(f.properties.url).toBe('https://x/new');
+    // The warning still sets the level even though a later update is newer.
+    expect(f.properties.alertLevel).toBe('Advice');
+
+    const none = toSaFeature({ ...CFS_NEW, messages: [] }, 'SACFS')!;
+    expect(none.properties.text).toBe('');
+    expect(none.properties.url).toMatch(/cfs\.sa\.gov\.au/);
+  });
+
+  it('treats Going, Contained and Controlled as running, COMPLETED as finished', () => {
+    for (const status of ['Going', 'Contained', 'Controlled']) {
+      const f = toSaFeature({ ...CFS_NEW, incident: { ...CFS_NEW.incident, status } }, 'SACFS')!;
+      expect(f.properties.is_active).toBe(true);
+    }
+    for (const status of ['Completed', 'COMPLETE']) {
+      const f = toSaFeature({ ...CFS_NEW, incident: { ...CFS_NEW.incident, status } }, 'SACFS')!;
+      expect(f.properties.is_active).toBe(false);
+    }
+  });
+
+  it('drops a new-shape record with no id or no coordinates', () => {
+    expect(toSaFeature({ ...CFS_NEW, id: '' }, 'SACFS')).toBeNull();
+    expect(toSaFeature({ ...CFS_NEW, location: { name: 'X' } }, 'SACFS')).toBeNull();
+    expect(toSaFeature({
+      ...CFS_NEW, location: { ...CFS_NEW.location, coordinates: { lat: 'x', lon: '140' } },
+    }, 'SACFS')).toBeNull();
   });
 
   it('namespaces the guid per agency, because they share a sequence', () => {
@@ -242,6 +387,21 @@ describe('toSaFeature', () => {
 describe('fetchSaCfs / fetchSaMfs', () => {
   beforeEach(() => {
     fetchJson.mockReset();
+  });
+
+  it('reads the new nested CFS feed', async () => {
+    fetchJson.mockResolvedValue([CFS_NEW]);
+    const snap = await fetchSaCfs();
+    expect(snap.count).toBe(1);
+    expect(snap.features[0]!.properties.guid).toBe('sa:cfs:F2612180100');
+    // The new URL, not the criimson one that now serves "File Unavailable".
+    expect(fetchJson.mock.calls[0]![0]).toBe('https://data.eso.sa.gov.au/feeds/prod/cfs_current_incidents.json');
+  });
+
+  it('keeps only CFS rows, as the CFS page does', async () => {
+    fetchJson.mockResolvedValue([CFS_NEW, { ...CFS_NEW, id: 'M1', agency: 'MFS' }]);
+    const snap = await fetchSaCfs();
+    expect(snap.features.map((f) => f.properties.guid)).toEqual(['sa:cfs:F2612180100']);
   });
 
   it('reads the CFS array', async () => {

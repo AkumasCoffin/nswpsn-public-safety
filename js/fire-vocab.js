@@ -55,7 +55,7 @@
     { id: 'bush', label: 'Bush Fire', icon: 'fa-tree', fire: true,
       match: /^(bush\s*fire|fire vegetation|vegetation fire|forest fire)$/ },
     { id: 'grass', label: 'Grass Fire', icon: 'fa-seedling', fire: true,
-      match: /^(grass(\s*(and|&|\/)\s*scrub)?\s*fire|scrub fire|grass and scrub fire)$/ },
+      match: /^(grass(\s*(and|&|\/)\s*scrub)?\s*fire|scrub fire|grass and scrub fire|scrub and grass fire|grass and stubble fire|stubble fire|grain\/crop fire|crop fire)$/ },
     { id: 'structure', label: 'Structure Fire', icon: 'fa-house-fire', fire: true,
       match: /^(structure fire|fire structure|building fire|house fire)$/ },
     { id: 'vehicle', label: 'Vehicle Fire', icon: 'fa-car-burst', fire: true,
@@ -71,20 +71,22 @@
       match: /^(planned burn|prescribed burn|hazard reduction|fire permitted burn|permit(ted)? burn)$/ },
     { id: 'burnoff', label: 'Burn Off', icon: 'fa-fire-flame-simple',
       img: 'external-assets/icons/flaticon/fire-sheild-icon-3913893-512.svg', fire: true,
-      match: /^(burn ?off)$/ },
+      match: /^(burn ?off|controlled burn ?off|investigate burn ?off)$/ },
     { id: 'alarm', label: 'Fire Alarm', icon: 'fa-bell', fire: true,
-      match: /^(automatic fire alarm|fire alarm( \(afa\))?|afa|active alarm|alarm bells ringing)$/ },
+      match: /^(automatic fire alarm|fire alarm( \(afa\))?|afa|active alarm|alarm bells ringing|alarm sounding|private alarm)$/ },
     { id: 'other_fire', label: 'Other Fire', icon: 'fa-fire', fire: true,
-      match: /^(fire|fire other|other fire|non structure fire|rubbish fire|haystack fire|smoke complaint\/illegal burn|fire had occurred)$/ },
-    // Not fires. They ride in on a fire agency's feed.
+      match: /^(fire|fire other|other fire|non structure fire|rubbish fire|rubbish bin|haystack fire|smoke complaint\/illegal burn|fire had occurred|bbq fire|dump fire|fence fire|tree fire|incinerator fire|storage yard fire|investigate smoke)$/ },
+    // Not fires. They ride in on a fire agency's feed. The long tails
+    // are the SA CFS type list (cfs-2022-warnings.js on their site),
+    // folded so each of its 80-odd job types lands in a pill.
     { id: 'rescue', label: 'Rescue & Crash', icon: 'fa-helmet-safety', fire: false,
-      match: /^(mva\/transport|road crash|vehicle accident|rescue road crash|rescue technical|search\/rescue|rescue flood|medical|rescue)$/ },
+      match: /^(mva\/transport|road crash|vehicle accident|rescue road crash|rescue technical|search\/rescue|rescue flood|medical|rescue|rescue non vehicle|(animal|confined space|high angle\/vertical|industrial|marine|trench|water) rescue|search|aircraft incident|building impact|building collapsed|vehicle recovery|medical assist)$/ },
     { id: 'hazmat', label: 'Hazmat', icon: 'fa-flask', fire: false,
-      match: /^(hazmat|hazmat all|hazmat incident|hazardous materials|chemical)$/ },
+      match: /^(hazmat|hazmat all|hazmat incident|hazardous materials|chemical|fuel or oil spill|marine spill|grape spill|gas leak|lpg|lpg cylinder|vehicle leaking fuel|fumigation)$/ },
     { id: 'storm', label: 'Storm & Flood', icon: 'fa-water', fire: false,
-      match: /^(flood\/storm\/tree down|riverine flood|flood|storm|tree down)$/ },
+      match: /^(flood\/storm\/tree down|riverine flood|flood|storm|tree down|flooding\/salvage|storm damage|severe weather|wind storm|water removal|lightning)$/ },
     { id: 'other', label: 'Other Incident', icon: 'fa-circle-info', fire: false,
-      match: /^(other|incident|planned event|assist other agency|assist agency|weather|earthquake|power \/ gas.*)$/ },
+      match: /^(other|incident|planned event|assist other agency|assist agency|weather|earthquake|power \/ gas.*|assist (other|other agencies|police|resident|saas|sapol)|mutual aid|cover assignment|change of quarters|stop call|reconnaissance|provide (equipment|shelter)|catering|cleanup|helicopter landing|air support|electrical|power line down|lighting|fire works|bomb scare|explosion|marine vessel|water leak)$/ },
   ];
 
   const TYPE_BY_ID = {};

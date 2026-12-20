@@ -52,11 +52,12 @@ const SaIncidents = featureCollection(
     PointGeometry,
     incidentProperties({
       layer: Layer(['fire', 'flood', 'hazard']),
+      incidentLevel: z.string().describe('SA incident level, "Level 1" to "Level 3": the size of the job, not a public warning'),
       district: z.string().describe('Fire ban district'),
       resources: z.number().nullable().describe('CFS: appliances turned out'),
       aircraft: z.number().nullable().describe('CFS: aircraft turned out'),
       resourcesText: z.string().describe('The two counts as one line, e.g. "3 appliances, 1 aircraft"; empty when none'),
-      text: z.string().describe('CFS: the public message, when one has been written'),
+      text: z.string().describe('CFS: the newest public update, e.g. "Incident Update: KAROONDA, ALAWOONA"; empty when none'),
       url: z.string(),
       is_active: z.boolean().describe('False once the incident is complete (only with all=1)'),
       agency: z.enum(['SACFS', 'SAMFS']),

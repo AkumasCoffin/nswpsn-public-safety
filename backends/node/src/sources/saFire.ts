@@ -1,10 +1,17 @@
 /**
  * South Australia — CFS (country) and MFS (metropolitan) incidents.
  *
- * SA ESS publishes its dispatch feeds as flat JSON on S3:
+ * SA ESS publishes its dispatch feeds as JSON on data.eso.sa.gov.au:
  *
- *   /prod/cfs/criimson/cfs_current_incidents.json   country SA
- *   /prod/mfs/criimson/mfs_current_incidents.json   Adelaide metro
+ *   /feeds/prod/cfs_current_incidents.json          country SA (nested)
+ *   /prod/mfs/criimson/mfs_current_incidents.json   Adelaide metro (flat)
+ *
+ * The CFS feed moved in December 2026. The old criimson path now serves
+ * the "File Unavailable" page, and the new one is a different shape:
+ * nested objects (`incident.type`, `location.coordinates.lat`), an id
+ * like "F2612200057" instead of a bare number, and a `messages` array in
+ * place of Message / Message_link. The MFS feed did not move and is
+ * still flat, so both shapes are read here; toSaFeature tells them apart.
  *
  * Two agencies rather than two feeds of one agency — the Country Fire
  * Service and the Metropolitan Fire Service are separate services the
@@ -15,9 +22,10 @@
  * category <- alertLevel and subcategory <- fireType generically, so
  * these get the same facets as every other agency for free.
  *
- * NEITHER FEED IS GEOJSON. A record is a flat object, and its position
- * is a STRING: `"Location": "-34.735,138.798"`. It is reshaped into a
- * normal Point FeatureCollection here so the frontend path is unchanged.
+ * NEITHER FEED IS GEOJSON. An MFS record is a flat object whose position
+ * is a STRING (`"Location": "-34.735,138.798"`); a CFS record carries
+ * `location.coordinates` as two strings. Both are reshaped into a normal
+ * Point FeatureCollection here so the frontend path is unchanged.
  *
  * THREE THINGS THE DATA DICTATES.
  *
@@ -26,11 +34,12 @@
  *    status code would parse an error page as data. fetchJson throws on
  *    the parse, and the array check below catches anything that parses
  *    but is not a feed.
- * 2. The two agencies share one dispatch sequence: 1722523 is a CFS
- *    incident and 1722545 an MFS one. They do not overlap today — no
- *    shared IncidentNo, no shared coordinates, and `Region` partitions
- *    them cleanly — but the guid is namespaced per agency so the
- *    sequence can never collide in the archive.
+ * 2. The guid is namespaced per agency (sa:cfs:..., sa:mfs:...). The two
+ *    used to share one dispatch sequence; CFS ids now look like
+ *    "F2612200057" while MFS ones are still bare numbers, so they cannot
+ *    meet, but the namespace stays so the archive never has to care.
+ *    CFS guids changed format with the feed move, so a CFS incident
+ *    archived before it does not join up with the same job after.
  * 3. Times are wall-clock with no offset, in a state that runs on the
  *    half hour. See adelaideIso().
  */
@@ -38,7 +47,7 @@ import { fetchJson } from './shared/http.js';
 import { registerSource } from '../services/sourceRegistry.js';
 import { liveStore } from '../store/live.js';
 
-const CFS_URL = 'https://data.eso.sa.gov.au/prod/cfs/criimson/cfs_current_incidents.json';
+const CFS_URL = 'https://data.eso.sa.gov.au/feeds/prod/cfs_current_incidents.json';
 const MFS_URL = 'https://data.eso.sa.gov.au/prod/mfs/criimson/mfs_current_incidents.json';
 
 /** Which map layer a record belongs on. */
@@ -55,7 +64,18 @@ export interface SaFeature {
     guid: string;
     status: string;
     location: string;
+    /**
+     * The Australian Warning System level, when a published warning is
+     * attached ("Advice", "Watch and Act", "Emergency Warning"), else ''.
+     */
     alertLevel: string;
+    /**
+     * SA's own incident level, "Level 1".."Level 3" — how big the job is,
+     * not what the public has been told. Kept apart from alertLevel: every
+     * job in both feeds is level 1, crashes and alarms included, so reading
+     * it as a warning drew every SA pin as an Advice triangle.
+     */
+    incidentLevel: string;
     fireType: string;
     responsibleAgency: string;
     updated: string;
@@ -73,7 +93,7 @@ export interface SaFeature {
      * places at once and only one copy would ever get fixed.
      */
     resourcesText: string;
-    /** CFS only: the public message, when one has been written. */
+    /** CFS only: the newest public update, when one has been written. */
     text: string;
     url: string;
     is_active: boolean;
@@ -108,24 +128,85 @@ function asInt(v: unknown): number | null {
 }
 
 /**
- * The Australian Warning System level, from the CFS's 1/2/3 scale.
+ * SA's incident level as a label: 1 -> "Level 1".
  *
- * Their own definition, taken as published: Level 1 is an Advice, 2 a
- * Watch and Act, 3 an Emergency Warning. `Level` arrives as a number in
- * the CFS feed and as a string in the MFS one, so it is coerced before
- * comparing.
+ * The CFS sends "L1", the MFS a number, and older CFS records a number
+ * too, so all three are read. This is the size of the job (it is 1 for a
+ * grass fire with no appliances and for a car crash alike), NOT a public
+ * warning — see saWarningLevel for that.
  */
-export function saAlertLevel(level: unknown): string {
-  switch (asInt(level)) {
-    case 1:
-      return 'Advice';
-    case 2:
-      return 'Watch and Act';
-    case 3:
-      return 'Emergency Warning';
-    default:
-      return '';
+export function saIncidentLevel(level: unknown): string {
+  const m = /^L?\s*([1-3])$/i.exec(asString(level));
+  return m ? `Level ${m[1]}` : '';
+}
+
+/** Rank of each AWS level, so the most serious attached warning wins. */
+const AWS_LEVELS: readonly [RegExp, string][] = [
+  [/emergency/i, 'Emergency Warning'],
+  [/watch\s*(and|&)\s*act/i, 'Watch and Act'],
+  [/advice/i, 'Advice'],
+];
+
+/**
+ * The Australian Warning System level of the warnings attached to a CFS
+ * incident, or '' when none is.
+ *
+ * The new feed marks each message `is_warning` and names its
+ * `warning_type`. A message that is not a warning is an incident update
+ * and sets no level. A warning whose type is not one of the three AWS
+ * names keeps its own wording rather than being guessed into one.
+ */
+export function saWarningLevel(messages: unknown): string {
+  if (!Array.isArray(messages)) return '';
+  let best = -1;
+  let other = '';
+  for (const m of messages) {
+    if (!m || typeof m !== 'object') continue;
+    const msg = m as Record<string, unknown>;
+    if (msg['is_warning'] !== true) continue;
+    const kind = tidy(msg['warning_type']) || tidy(msg['category']);
+    const rank = AWS_LEVELS.findIndex(([re]) => re.test(kind));
+    if (rank === -1) {
+      if (!other && kind) other = kind;
+      continue;
+    }
+    const score = AWS_LEVELS.length - rank;
+    if (score > best) best = score;
   }
+  if (best > 0) return AWS_LEVELS[AWS_LEVELS.length - best]![1];
+  return other;
+}
+
+/** Words that stay as they are when a type is title-cased. */
+const KEEP_UPPER = new Set(['LPG', 'BBQ', 'SAAS', 'SAPOL', 'MFS', 'CFS', 'SES', 'CFA', 'RFS', 'AFA', 'MVA']);
+const KEEP_LOWER = new Set(['and', 'or', 'of', 'to', 'in', 'on']);
+
+/**
+ * "GRASS FIRE" and "Grass fire" -> "Grass Fire".
+ *
+ * The new CFS feed sends types in capitals, and now and then in sentence
+ * case, where the old one (and the MFS) wrote them the way the CFS's own
+ * type list does. Left alone, one kind of job showed up as two filter
+ * pills. Only all-caps and sentence-case strings are touched, so a type
+ * already written in mixed case ("Fire Alarm (AFA)") keeps its own
+ * acronyms. Known acronyms stay upper; "and"/"or" stay lower, as in the
+ * CFS list.
+ */
+export function saTypeCase(type: string): string {
+  const allCaps = type === type.toUpperCase();
+  const sentence = type.slice(1) === type.slice(1).toLowerCase();
+  if (!allCaps && !sentence) return type;
+  return type
+    .split(/(\s+|\/)/)
+    .map((w, i) => {
+      if (!w || /^(\s+|\/)$/.test(w)) return w;
+      const bare = w.replace(/[^A-Za-z]/g, '').toUpperCase();
+      if (KEEP_UPPER.has(bare)) return w.toUpperCase();
+      const low = w.toLowerCase();
+      if (i > 0 && KEEP_LOWER.has(low)) return low;
+      return low.replace(/[a-z]/, (c) => c.toUpperCase());
+    })
+    .join('');
 }
 
 /**
@@ -261,10 +342,108 @@ const AGENCY_URL: Record<SaAgency, string> = {
   SAMFS: 'https://www.mfs.sa.gov.au/',
 };
 
+/** COMPLETE (MFS) and COMPLETED (CFS's own page checks for this) mean finished. */
+function isClosed(status: string): boolean {
+  return /^complete/i.test(status);
+}
+
+function obj(v: unknown): Record<string, unknown> {
+  return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+}
+
+/**
+ * The newest update attached to a CFS incident, for the popup.
+ *
+ * Message ids are timestamps ("20261219115243"), so the largest is the
+ * latest. Only messages with a link count, the same filter the CFS's own
+ * incidents page uses.
+ */
+function latestMessage(messages: unknown): { text: string; url: string } {
+  if (!Array.isArray(messages)) return { text: '', url: '' };
+  let best: Record<string, unknown> | null = null;
+  for (const m of messages) {
+    const msg = obj(m);
+    if (!tidy(msg['url'])) continue;
+    if (!best || asString(msg['id']) > asString(best['id'])) best = msg;
+  }
+  if (!best) return { text: '', url: '' };
+  const label = tidy(best['category']) || (best['is_warning'] === true ? tidy(best['warning_type']) : '') || 'Incident Update';
+  const what = tidy(best['title']) || tidy(best['area']);
+  return { text: what ? `${label}: ${what}` : label, url: tidy(best['url']) };
+}
+
+/**
+ * One record from the nested CFS feed (December 2026 onward), or null.
+ *
+ *   { id, reported: { date, time, tz }, agency,
+ *     location: { name, coordinates: { lat, lon }, region, fbd },
+ *     incident: { type, status, level }, resources: { ground, aircraft },
+ *     messages: [{ id, category, is_warning, warning_type, title, area, url }] }
+ */
+function toCfsFeature(p: Record<string, unknown>): SaFeature | null {
+  const id = asString(p['id']);
+  if (!id) return null;
+
+  const loc = obj(p['location']);
+  const c = obj(loc['coordinates']);
+  const lat = asString(c['lat']);
+  const lon = asString(c['lon']);
+  if (!lat || !lon) return null;
+  const coords = pointFrom(`${lat},${lon}`);
+  if (!coords) return null;
+
+  const inc = obj(p['incident']);
+  const rep = obj(p['reported']);
+  const res = obj(p['resources']);
+
+  const kind = saTypeCase(tidy(inc['type']));
+  const name = tidy(loc['name']);
+  const district = tidy(loc['fbd']);
+  const status = tidy(inc['status']);
+  const iso = adelaideIso(rep['date'], rep['time']);
+  const resources = asInt(res['ground']);
+  const aircraft = asInt(res['aircraft']);
+  const msg = latestMessage(p['messages']);
+
+  return {
+    type: 'Feature',
+    geometry: { type: 'Point', coordinates: coords },
+    properties: {
+      title: [kind, name].filter(Boolean).join(' - ') || 'SACFS incident',
+      guid: `sa:cfs:${id}`,
+      status,
+      location: locationFor(name, district),
+      alertLevel: saWarningLevel(p['messages']),
+      incidentLevel: saIncidentLevel(inc['level']),
+      fireType: kind,
+      responsibleAgency: 'SACFS',
+      updated: iso
+        ? new Date(iso).toLocaleString('en-AU', { timeZone: 'Australia/Adelaide' })
+        : '',
+      updatedISO: iso,
+      layer: saLayerFor(`${kind} ${name}`),
+      district,
+      resources,
+      aircraft,
+      resourcesText: resourcesFor(resources, aircraft),
+      text: msg.text,
+      url: msg.url || AGENCY_URL.SACFS,
+      is_active: !isClosed(status),
+      agency: 'SACFS',
+      source: 'sa_cfs',
+    },
+  };
+}
+
 /** One SA record, or null when it can't be placed. */
 export function toSaFeature(raw: unknown, agency: SaAgency): SaFeature | null {
   if (!raw || typeof raw !== 'object') return null;
   const p = raw as Record<string, unknown>;
+
+  // The nested CFS shape: an `incident` object and no IncidentNo.
+  if (agency === 'SACFS' && p['IncidentNo'] === undefined && p['incident'] && typeof p['incident'] === 'object') {
+    return toCfsFeature(p);
+  }
 
   const id = asString(p['IncidentNo']);
   if (!id) return null;
@@ -272,7 +451,7 @@ export function toSaFeature(raw: unknown, agency: SaAgency): SaFeature | null {
   const coords = pointFrom(p['Location']);
   if (!coords) return null;
 
-  const kind = tidy(p['Type']);
+  const kind = saTypeCase(tidy(p['Type']));
   const name = tidy(p['Location_name']);
   const district = tidy(p['FBD']);
   const status = tidy(p['Status']);
@@ -292,7 +471,9 @@ export function toSaFeature(raw: unknown, agency: SaAgency): SaFeature | null {
       guid: `sa:${isCfs ? 'cfs' : 'mfs'}:${id}`,
       status,
       location: locationFor(name, district),
-      alertLevel: saAlertLevel(p['Level']),
+      // The flat feeds carry no warnings, only the incident level.
+      alertLevel: '',
+      incidentLevel: saIncidentLevel(p['Level']),
       fireType: kind,
       responsibleAgency: agency,
       updated: iso
@@ -308,7 +489,7 @@ export function toSaFeature(raw: unknown, agency: SaAgency): SaFeature | null {
       url: tidy(p['Message_link']) || AGENCY_URL[agency],
       // COMPLETE is the feed's own word for finished. Everything else —
       // GOING, CONTROLLED — is still running.
-      is_active: status.toUpperCase() !== 'COMPLETE',
+      is_active: !isClosed(status),
       agency,
       source: isCfs ? 'sa_cfs' : 'sa_mfs',
     },
@@ -352,7 +533,13 @@ async function fetchFeed(url: string, agency: SaAgency, label: string): Promise<
   }
   const features: SaFeature[] = [];
   const seen = new Set<string>();
+  // The CFS's own incidents page keeps only rows whose `agency` is CFS,
+  // so the new feed may one day carry other services; do the same. The
+  // flat feeds have no such field and pass.
+  const want = agency === 'SACFS' ? 'CFS' : 'MFS';
   for (const item of data) {
+    const tag = item && typeof item === 'object' ? asString((item as Record<string, unknown>)['agency']) : '';
+    if (tag && tag.toUpperCase() !== want) continue;
     const f = toSaFeature(item, agency);
     if (!f) continue;
     if (seen.has(f.properties.guid)) continue;
