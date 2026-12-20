@@ -71,6 +71,50 @@ const HEARTBEAT_MS = 30_000; // Cloudflare Tunnel kills idle WS ~100s
 const AUTH_REVALIDATE_MS = 60_000; // re-check role + enabled on connected agents
 const STAFF_AUTH_GRACE_MS = 5_000;
 
+/**
+ * Text frames an agent may send: a steady rate plus a burst. A healthy agent
+ * sends a status every 15s (1s while Live is watched), a hello per connection
+ * and the odd event or result, so this is far above normal use. Without it a
+ * single enrolled node could send thousands of frames a second, each one a
+ * registry write, a config build or a chanmgr insert, and hold the writer
+ * pool for the whole site. Over the limit, the frame is dropped; persistently
+ * over it, the socket is closed with 1008 and the agent reconnects with
+ * backoff.
+ */
+const AGENT_FRAMES_PER_SEC = 20;
+const AGENT_FRAME_BURST = 60;
+/** Frames dropped in a row before the socket is closed. */
+const AGENT_FRAME_DROP_CLOSE = 200;
+/** Longest configVersion stored: the server's own are short hashes. */
+const MAX_CONFIG_VERSION_LEN = 64;
+
+/** The handshake's client address, as Cloudflare reports it. */
+function upgradeClientIp(req: import('node:http').IncomingMessage): string {
+  const cf = req.headers['cf-connecting-ip'];
+  if (typeof cf === 'string' && cf) return cf;
+  const xff = req.headers['x-forwarded-for'];
+  if (typeof xff === 'string' && xff) return xff.split(',')[0]!.trim();
+  return req.socket?.remoteAddress ?? '';
+}
+
+/** A token bucket for one agent socket. Exported for tests. */
+export function makeFrameBucket(
+  ratePerSec = AGENT_FRAMES_PER_SEC,
+  burst = AGENT_FRAME_BURST,
+  now: () => number = Date.now,
+): () => boolean {
+  let tokens = burst;
+  let last = now();
+  return () => {
+    const t = now();
+    tokens = Math.min(burst, tokens + ((t - last) / 1000) * ratePerSec);
+    last = t;
+    if (tokens < 1) return false;
+    tokens -= 1;
+    return true;
+  };
+}
+
 interface Alive extends WebSocket {
   isAlive?: boolean;
 }
@@ -337,6 +381,9 @@ interface AgentCtx {
   userId: string;
   installId: string;
   nodeId: string;
+  /** Set once this connection's hello has been handled. The agent sends one
+   *  per connection; repeats are answered but do no registry work. */
+  helloDone?: boolean;
 }
 
 async function handleAgentUpgrade(
@@ -367,7 +414,9 @@ async function handleAgentUpgrade(
     return;
   }
   // Per-node token → the pre-created node it belongs to (no auto-create).
-  const resolved = await resolveNodeToken(token);
+  // The client address feeds the failed-auth limit (see nodeToken.ts): this
+  // handshake is public, and each made-up token used to cost a DB query.
+  const resolved = await resolveNodeToken(token, upgradeClientIp(req));
   if (!resolved.ok) {
     log.warn(
       { tokenPrefix, tokenLen, installId, reason: resolved.reason },
@@ -425,8 +474,25 @@ function setupAgentConnection(ws: Alive, ctx: AgentCtx): void {
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
   hub.registerAgent(ctx.nodeId, ws, ctx.userId, ctx.installId);
+  const allowFrame = makeFrameBucket();
+  let droppedInARow = 0;
 
   ws.on('message', (raw: Buffer, isBinary: boolean) => {
+    // Binary frames are spectrum/audio relayed to staff; they cost no DB work
+    // and the hub already skips a backed-up staff socket, so only text frames
+    // are counted.
+    if (!isBinary && !allowFrame()) {
+      droppedInARow += 1;
+      if (droppedInARow === 1) {
+        log.warn({ nodeId: ctx.nodeId }, 'agent frame rate limit hit; dropping frames');
+      }
+      if (droppedInARow >= AGENT_FRAME_DROP_CLOSE) {
+        log.warn({ nodeId: ctx.nodeId }, 'agent closed: frame flood');
+        try { ws.close(1008, 'frame rate limit'); } catch { /* ignore */ }
+      }
+      return;
+    }
+    if (!isBinary) droppedInARow = 0;
     if (isBinary) {
       hub.relayBinary(ctx.nodeId, raw);
       return;
@@ -444,15 +510,19 @@ function setupAgentConnection(ws: Alive, ctx: AgentCtx): void {
   });
 
   ws.on('close', () => {
+    hub.unregisterAgent(ctx.nodeId, ws);
+    // Everything below is per-NODE state, so it goes only when THIS socket
+    // was the live one: on a reconnect the new socket registers before the
+    // old one's close lands, and wiping here dropped the calls the new
+    // connection had already reported.
+    if (hub.isOnline(ctx.nodeId)) return;
     // Drop the call window with the connection: the client removes the node's
     // whole slice on liveNodeOffline, so holding ended calls across a
     // disconnect would only resurrect them if it reconnected inside the hang.
     liveCallWindow.dropNode(ctx.nodeId);
-    hub.unregisterAgent(ctx.nodeId, ws);
     // A poll node that dropped must not be dealt circles, and anything it was
-    // asked is answered now rather than left to time out. Only when THIS
-    // socket was the live one: a reconnect can land before the old close.
-    if (!hub.isOnline(ctx.nodeId)) notePollNodeOffline(ctx.nodeId);
+    // asked is answered now rather than left to time out.
+    notePollNodeOffline(ctx.nodeId);
   });
   ws.on('error', (err) => log.debug({ err, nodeId: ctx.nodeId }, 'agent ws error'));
 }
@@ -467,6 +537,14 @@ async function handleAgentMessage(
   switch (t) {
     case 'hello': {
       const h = (data ?? {}) as HelloData;
+      if (ctx.helloDone) {
+        // One hello per connection is the protocol. A repeat gets its ack so
+        // a confused agent is not left waiting, but no registry write, config
+        // build or survey check: those are what a hello flood would repeat.
+        ws.send(envelope('helloAck', { ok: true, serverProtocolVersion: PROTOCOL_VERSION, configVersion: null }));
+        return;
+      }
+      ctx.helloDone = true;
       // Every field here is agent-supplied and lands in a text column, so it
       // goes through sanitizeAgentText — see there for the NUL case.
       const meta: HelloMeta = {
@@ -565,7 +643,10 @@ async function handleAgentMessage(
       return;
     }
     case 'configApplied': {
-      const cv = sanitizeAgentText((data as { configVersion?: string } | undefined)?.configVersion);
+      const raw = sanitizeAgentText((data as { configVersion?: string } | undefined)?.configVersion);
+      // Agent-supplied and stored as-is: bounded, so a frame cannot park a
+      // megabyte in the nodes row.
+      const cv = raw === null ? null : raw.slice(0, MAX_CONFIG_VERSION_LEN);
       await updateNode(ctx.nodeId, { config_version: cv });
       return;
     }
@@ -581,7 +662,7 @@ async function handleAgentMessage(
     }
     case 'cmdResult': {
       if (id) {
-        hub.resolveCmd(id, (data ?? { ok: false }) as { ok: boolean; message?: string });
+        hub.resolveCmd(id, (data ?? { ok: false }) as { ok: boolean; message?: string }, ctx.nodeId);
       }
       return;
     }

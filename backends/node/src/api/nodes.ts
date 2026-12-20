@@ -92,7 +92,7 @@ import {
 import { clearAdsbNodeState } from '../services/nodes/adsbNodeStore.js';
 import { _resetNodeClock } from '../sources/adsb.js';
 import { mintNodeToken, _clearNodeTokenCache } from '../services/auth/nodeToken.js';
-import { finaliseNodeDelete, markNodeDeletePending } from '../services/nodes/nodeDelete.js';
+import { deleteNodeCoordinated } from '../services/nodes/nodeDelete.js';
 
 export const nodesRouter = new Hono();
 
@@ -1067,30 +1067,14 @@ nodesRouter.delete('/api/nodes/:id', requireRole(isOwner), async (c) => {
     // check) so a stale hub entry pointing at a row that's already gone
     // never triggers a nodeDelete to the ghost agent. If marking fails,
     // nothing has been sent and we 404 clean.
-    const marked = await markNodeDeletePending(id);
-    if (!marked) {
-      // Row does not exist. If the hub still thinks it has an agent for
-      // this id, that's a stale entry — clean it up defensively so the
-      // next request for this id starts from a clean slate.
-      hub.clearNode(id);
-      return c.json({ error: 'node not found' }, 404);
+    // Coordinated delete (services/nodes/nodeDelete.ts): an online agent is
+    // told to wipe its credentials and the row goes on its ack (202 until
+    // then); an offline node is deleted now. The sweeper backs up a lost ack.
+    const result = await deleteNodeCoordinated(id);
+    if (result === 'not_found') return c.json({ error: 'node not found' }, 404);
+    if (result === 'pending') {
+      return c.json({ ok: true, pending: true, reason: 'awaiting agent ack' }, 202);
     }
-    // Row exists and is now marked pending. If the agent is online, send
-    // nodeDelete and return 202 Accepted — the ack handler will finalise.
-    const online = hub.sendToAgent(id, 'nodeDelete');
-    if (online) {
-      log.info({ id }, 'node delete sent to online agent; awaiting ack');
-      return c.json(
-        { ok: true, pending: true, reason: 'awaiting agent ack' },
-        202,
-      );
-    }
-    // Agent is offline — finalise now. The delete_pending flag we just set
-    // goes away with the row in finaliseNodeDelete → deleteNode. If this
-    // handler is interrupted between mark and finalise (process restart),
-    // the sweeper picks it up after PENDING_TIMEOUT_MS.
-    hub.forceDisconnectAgent(id);
-    await finaliseNodeDelete(id, 'immediate');
     return c.json({ ok: true });
   } catch (err) {
     log.error({ err, id }, 'Error deleting node');

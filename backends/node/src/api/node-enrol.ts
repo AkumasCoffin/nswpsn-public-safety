@@ -21,6 +21,8 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { log } from '../lib/log.js';
 import { consumeEnrolCode } from '../services/auth/nodeEnrol.js';
+import { clientIp as sharedClientIp } from '../services/auth/clientIp.js';
+import { hub } from '../services/nodes/hub.js';
 
 export const nodeEnrolRouter = new Hono();
 
@@ -73,11 +75,7 @@ export function _resetEnrolAttempts(): void {
 }
 
 function clientIp(c: import('hono').Context): string {
-  return (
-    c.req.header('cf-connecting-ip') ??
-    c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ??
-    'unknown'
-  );
+  return sharedClientIp(c) || 'unknown';
 }
 
 nodeEnrolRouter.post('/api/node-enrol', async (c) => {
@@ -119,6 +117,12 @@ nodeEnrolRouter.post('/api/node-enrol', async (c) => {
       log.warn({ nodeId: r.nodeId, nodeKind: r.kind, agentKind: kind }, 'node enrol: kind mismatch');
     }
     log.info({ nodeId: r.nodeId, kind: r.kind, installId }, 'node enrol: issued a token');
+    // The old token is dead, but a socket opened with it stays up until it
+    // drops: the previous machine would keep showing online and taking config
+    // and commands while every upload it made failed. Same for any node that
+    // just lost this machine's install id. Rotating already does this.
+    hub.forceDisconnectAgent(r.nodeId, 're-enrolled');
+    for (const id of r.released ?? []) hub.forceDisconnectAgent(id, 'machine re-enrolled as another node');
     c.header('Cache-Control', 'no-store');
     return c.json({ token: r.token, nodeId: r.nodeId, kind: r.kind });
   } catch (err) {

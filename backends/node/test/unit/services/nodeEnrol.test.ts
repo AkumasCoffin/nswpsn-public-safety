@@ -15,6 +15,7 @@ interface Row {
   install_id: string | null;
   enrol_code_hash: string | null;
   enrol_expires_at: Date | null;
+  delete_pending?: boolean;
 }
 let rows: Row[] = [];
 let poolAvailable = true;
@@ -50,19 +51,19 @@ function makePool() {
       }
       if (s.startsWith('UPDATE nodes SET install_id = NULL')) {
         const [userId, installId, keepId] = params as [string, string, string];
-        let n = 0;
+        const out: Array<{ id: string }> = [];
         for (const r of rows) {
           if (r.user_id === userId && r.install_id === installId && r.id !== keepId) {
             r.install_id = null;
-            n += 1;
+            out.push({ id: r.id });
           }
         }
-        return { rowCount: n, rows: [] };
+        return { rowCount: out.length, rows: out };
       }
       if (s.startsWith('UPDATE nodes SET enrol_code_hash = $2')) {
         const [id, hash, expires] = params as [string, string, Date];
         const r = rows.find((x) => x.id === id);
-        if (!r) return { rowCount: 0, rows: [] };
+        if (!r || r.delete_pending) return { rowCount: 0, rows: [] };
         r.enrol_code_hash = hash;
         r.enrol_expires_at = expires;
         return { rowCount: 1, rows: [] };
@@ -79,6 +80,7 @@ function makePool() {
         const r = rows.find(
           (x) =>
             x.enrol_code_hash === hash &&
+            !x.delete_pending &&
             (x.enrol_expires_at === null || x.enrol_expires_at.getTime() > Date.now()),
         );
         if (!r) return { rowCount: 0, rows: [] };
@@ -149,6 +151,26 @@ describe('enrolment codes', () => {
     // The previous holder loses the binding, because one machine has one id
     // and it is not on that machine any more.
     expect(rows.find((x) => x.id === 'node-old')!.install_id).toBeNull();
+  });
+
+  it('names the nodes it released, so their agents can be disconnected', async () => {
+    rows.push({
+      id: 'node-old', user_id: 'owner-1', kind: 'radio',
+      token_hash: 'h', token_prefix: 'p', install_id: 'machine-a',
+      enrol_code_hash: null, enrol_expires_at: null,
+    });
+    const code = await issueEnrolCode('node-1');
+    const r = await consumeEnrolCode(code!, 'machine-a');
+    expect(r.ok && r.released).toEqual(['node-old']);
+  });
+
+  it('will not issue or honour a code for a node that is being deleted', async () => {
+    const code = await issueEnrolCode('node-1');
+    rows[0]!.delete_pending = true;
+    // A code issued before the delete started is refused at the claim...
+    expect((await consumeEnrolCode(code!, 'machine-a')).ok).toBe(false);
+    // ...and no new one is issued while the delete is pending.
+    expect(await issueEnrolCode('node-1')).toBeNull();
   });
 
   it('only releases the id from the SAME owner', async () => {

@@ -525,9 +525,13 @@ the code and nothing else, so its guards are the whole defence: 128 bits of
 randomness, single-use, expiring, per-IP rate limited, and failure messages that
 say only which of three things went wrong and never anything about a node.
 
-Tokens are `HMAC(FEEDER_TOKEN_SECRET, "<user_id>:<version>")` — the download
-endpoint can regenerate one without the database ever storing plaintext.
-Rotating that secret invalidates every node's token at once.
+Tokens are random per node (`npsn_` + 40 hex, `services/auth/nodeToken.ts`).
+Only their sha256 and a lookup prefix are stored, so a token cannot be
+re-derived: rotating one (or enrolling a machine) mints a new token and drops
+the agent connected with the old one. `FEEDER_TOKEN_SECRET` is a leftover and
+no longer used. A token that is malformed, unknown or held by a node being
+deleted is refused; a client address that fails node auth 60 times in 10
+minutes is answered 503, without a database lookup, until the window ends.
 
 **The WebSocket.** `internal/wsclient` holds a persistent outbound connection to
 `/api/node-ws/agent`: a `hello` on connect, a status heartbeat every 15s,

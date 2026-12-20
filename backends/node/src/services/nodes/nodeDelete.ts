@@ -29,6 +29,7 @@ import { clearAdsbNodeState } from './adsbNodeStore.js';
 import { _resetNodeClock } from '../../sources/adsb.js';
 import { _clearNodeTokenCache } from '../auth/nodeToken.js';
 import { getPool } from '../../db/pool.js';
+import { clearRawLogs } from './rawLogs.js';
 
 /**
  * How long we wait for an agent to ack a nodeDelete before the sweeper
@@ -59,6 +60,9 @@ export async function finaliseNodeDelete(
   _resetNodeClock(id);
   const removed = await deleteNode(id);
   _clearNodeTokenCache();
+  // Raw message captures live on disk, not in a row the delete cascades to:
+  // up to 2 GB per radio node was left behind. Best effort; the row is gone.
+  await clearRawLogs(id).catch((err) => log.warn({ err, id }, 'node delete: raw log cleanup failed'));
   log.info({ id, trigger, removed }, 'node delete finalised');
   return removed;
 }
@@ -105,7 +109,36 @@ export async function markNodeDeletePending(id: string): Promise<boolean> {
       WHERE id = $1`,
     [id],
   );
+  // A cached resolve would keep accepting the token for up to its TTL; the
+  // next request must see delete_pending and be refused.
+  _clearNodeTokenCache();
   return (res.rowCount ?? 0) > 0;
+}
+
+export type CoordinatedDeleteResult = 'not_found' | 'pending' | 'deleted';
+
+/**
+ * The whole delete, for both the staff and the owner route: mark pending
+ * (which is also the existence check), then tell an online agent to wipe its
+ * credentials and wait for its ack; an offline node is finalised at once.
+ * The owner route used to delete the row outright, so the token stayed on the
+ * machine and the agent only stopped when a 401 made it self-disable.
+ */
+export async function deleteNodeCoordinated(id: string): Promise<CoordinatedDeleteResult> {
+  const marked = await markNodeDeletePending(id);
+  if (!marked) {
+    // A stale hub entry for a row that is already gone: clean it up so the
+    // next request for this id starts clean.
+    hub.clearNode(id);
+    return 'not_found';
+  }
+  if (hub.sendToAgent(id, 'nodeDelete')) {
+    log.info({ id }, 'node delete sent to online agent; awaiting ack');
+    return 'pending';
+  }
+  hub.forceDisconnectAgent(id);
+  await finaliseNodeDelete(id, 'immediate');
+  return 'deleted';
 }
 
 /**

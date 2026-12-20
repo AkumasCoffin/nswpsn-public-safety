@@ -28,6 +28,7 @@ import { BLOCKED_CAPCODES, isPagerTimeCode, pagerNoiseReason } from '../services
 import { log } from '../lib/log.js';
 import { describeRelayError } from '../lib/relayError.js';
 import { resolveNodeToken } from '../services/auth/nodeToken.js';
+import { clientIp } from '../services/auth/clientIp.js';
 import { ingestSurveyResults } from '../services/siteSurvey.js';
 import { bumpNodeCallStat, getNode, touchNodeSeenThrottled, type NodeRow } from '../services/nodes/registry.js';
 import { pagerTestingOf } from '../services/nodes/configMerge.js';
@@ -235,7 +236,7 @@ nodeIngestRouter.post('/api/node-ingest/call-upload', async (c) => {
   }
 
   // 3. Resolve the per-node token → the node it belongs to (role gated).
-  const r = await resolveNodeToken(token);
+  const r = await resolveNodeToken(token, clientIp(c));
   if (!r.ok) return authFailureResponse(c, r.reason);
   // TOFU: the token is bound to one machine; a different install is rejected.
   if (r.installId && r.installId !== installId) {
@@ -522,7 +523,7 @@ nodeIngestRouter.post('/api/node-ingest/activity', async (c) => {
   if (!token || !installId) {
     return c.json({ error: 'missing node credentials' }, 401);
   }
-  const r = await resolveNodeToken(token);
+  const r = await resolveNodeToken(token, clientIp(c));
   if (!r.ok) return authFailureResponse(c, r.reason);
   if (r.installId && r.installId !== installId) {
     return installMismatchResponse(c);
@@ -699,7 +700,7 @@ nodeIngestRouter.post('/api/node-ingest/raw-log', async (c) => {
   if (!token || !installId) {
     return c.json({ error: 'missing node credentials' }, 401);
   }
-  const r = await resolveNodeToken(token);
+  const r = await resolveNodeToken(token, clientIp(c));
   if (!r.ok) return authFailureResponse(c, r.reason);
   if (r.installId && r.installId !== installId) {
     return installMismatchResponse(c);
@@ -781,7 +782,7 @@ nodeIngestRouter.post('/api/node-ingest/site-survey', async (c) => {
   if (!token || !installId) {
     return c.json({ error: 'missing node credentials' }, 401);
   }
-  const r = await resolveNodeToken(token);
+  const r = await resolveNodeToken(token, clientIp(c));
   if (!r.ok) return authFailureResponse(c, r.reason);
   if (r.installId && r.installId !== installId) {
     return installMismatchResponse(c);
@@ -835,7 +836,7 @@ nodeIngestRouter.post('/api/node-ingest/site-snapshots', async (c) => {
   if (!token || !installId) {
     return c.json({ error: 'missing node credentials' }, 401);
   }
-  const r = await resolveNodeToken(token);
+  const r = await resolveNodeToken(token, clientIp(c));
   if (!r.ok) return authFailureResponse(c, r.reason);
   if (r.installId && r.installId !== installId) {
     return installMismatchResponse(c);
@@ -1177,7 +1178,7 @@ nodeIngestRouter.post('/api/node-ingest/pager-upload', async (c) => {
   if (!token || !installId) {
     return c.json({ error: 'missing node credentials' }, 401);
   }
-  const r = await resolveNodeToken(token);
+  const r = await resolveNodeToken(token, clientIp(c));
   if (!r.ok) return authFailureResponse(c, r.reason);
   if (r.installId && r.installId !== installId) {
     return installMismatchResponse(c);
@@ -1474,7 +1475,7 @@ nodeIngestRouter.post('/api/node-ingest/adsb-upload', async (c) => {
   if (!token || !installId) {
     return c.json({ error: 'missing node credentials' }, 401);
   }
-  const r = await resolveNodeToken(token);
+  const r = await resolveNodeToken(token, clientIp(c));
   if (!r.ok) {
     // Not attributed to a node — the token did not resolve, so there is no node
     // to attribute it to. Goes to the fleet-wide ring instead.

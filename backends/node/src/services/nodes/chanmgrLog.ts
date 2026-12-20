@@ -11,6 +11,8 @@ import { log } from '../../lib/log.js';
 
 /** Same cap as the agent's ring — the table mirrors it per node. */
 const LOG_CAP = 50;
+/** How far ahead of the server clock an entry may be (agent clock skew). */
+const CHANMGR_MAX_FUTURE_MS = 24 * 60 * 60_000;
 
 /** One manager decision, as shipped in status.channelManager.log. */
 export interface ChanMgrLogEntry {
@@ -26,15 +28,20 @@ export interface ChanMgrLogEntry {
 const highWater = new Map<string, number>();
 
 /** Exported for tests. */
-export function parseRing(channelManager: unknown): ChanMgrLogEntry[] {
+export function parseRing(channelManager: unknown, nowMs = Date.now()): ChanMgrLogEntry[] {
   if (!channelManager || typeof channelManager !== 'object') return [];
   const raw = (channelManager as { log?: unknown }).log;
   if (!Array.isArray(raw)) return [];
   const out: ChanMgrLogEntry[] = [];
-  for (const e of raw) {
+  // The agent's ring holds LOG_CAP entries, newest last; anything longer is
+  // not an agent and would only turn one frame into a huge insert. A time far
+  // ahead of ours is dropped too: it would become the high-water mark and
+  // hide every real entry after it.
+  const maxAt = nowMs + CHANMGR_MAX_FUTURE_MS;
+  for (const e of raw.slice(-LOG_CAP)) {
     if (!e || typeof e !== 'object') continue;
     const { atMs, channel, kind, text } = e as Record<string, unknown>;
-    if (typeof atMs !== 'number' || !Number.isFinite(atMs)) continue;
+    if (typeof atMs !== 'number' || !Number.isFinite(atMs) || atMs > maxAt) continue;
     if (typeof channel !== 'string' || typeof kind !== 'string') continue;
     out.push({
       atMs: Math.trunc(atMs),

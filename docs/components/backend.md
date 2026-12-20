@@ -540,6 +540,15 @@ returned by `/api/config` or carried in `config.js`.
 they do their own token auth, and an enrolling agent has no credential of any
 kind yet.
 
+Because those routes (and the agent WebSocket) are public, node auth has its
+own limits: a token must be exactly `npsn_` + 40 hex before it is looked up,
+an unknown prefix is remembered for 30 s, and an address with 60 failed node
+authentications in 10 minutes is answered 503 without a lookup until its window ends (a
+token already in the resolve cache still works). On an open agent socket,
+text frames are limited to 20/s with a burst of 60; past that they are dropped,
+and 200 dropped in a row closes the socket with 1008. Only the first `hello`
+of a connection does registry work.
+
 ### What a named key can read: scopes
 
 Passing the credential gate is not an authorisation decision — most routes have
@@ -696,17 +705,22 @@ See `docs/components/discord-bot.md`, "Bug reports and suggestions".
 
 ### Deleting a node
 
-`DELETE /api/nodes/:id` is two-phase when the node is online
-(`services/nodes/nodeDelete.ts`, migration `143`):
+`DELETE /api/nodes/:id` (staff) and `DELETE /api/feeder/nodes/:id` (owner)
+share one two-phase delete when the node is online
+(`deleteNodeCoordinated` in `services/nodes/nodeDelete.ts`, migration `143`):
 
-1. The backend sends the agent a `nodeDelete` frame over its control
-   WebSocket. If that send succeeds it marks the row `delete_pending` (with
-   `delete_pending_at`) and answers **202 Accepted**; the row stays for now.
+1. The backend marks the row `delete_pending` (with `delete_pending_at`),
+   which is also the existence check, then sends the agent a `nodeDelete`
+   frame over its control WebSocket. If that send succeeds it answers
+   **202 Accepted**; the row stays for now, but the node's token is already
+   refused, no enrolment code can be issued or used for it, and it drops out
+   of the owner's node list.
 2. The agent wipes its stored credentials, replies `nodeDeleteAck`, and exits
    with status **66**. The generated systemd units carry
    `RestartPreventExitStatus=66`, so it is not restarted into a 401 loop.
 3. On the ack the backend finalises: clears the hub, live call window, ADS-B
-   state and node-token cache, then deletes the row. An ack from a node whose
+   state and node-token cache, deletes the row, then removes the node's raw
+   message captures from `STATE_DIR/raw-logs/<nodeId>/`. An ack from a node whose
    row was never marked pending is ignored.
 4. If no ack arrives, a sweeper finalises the row after 10 minutes
    (`PENDING_TIMEOUT_MS`).

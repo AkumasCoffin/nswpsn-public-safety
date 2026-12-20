@@ -69,12 +69,78 @@ interface CacheEntry {
   feedEnabled: boolean;
   installId: string | null;
   tokenHash: string;
+  deletePending: boolean;
 }
 const RESOLVE_CACHE_TTL_MS = 15_000;
 const resolveCache = new Map<string, CacheEntry>();
 
+/** The only shape mintNodeToken produces. Checked before any lookup, so a
+ *  string that could never be a token never reaches the database. */
+const TOKEN_RE = /^npsn_[0-9a-f]{40}$/;
+
+/**
+ * Prefixes that matched no node row, kept briefly. Every node route is public
+ * (the token is the credential), so without this each made-up token was one
+ * Postgres query, as fast as anyone cared to send them. A real token's prefix
+ * is random, so a prefix that just missed will not start matching inside the
+ * window; minting clears the map anyway.
+ */
+const UNKNOWN_PREFIX_TTL_MS = 30_000;
+const MAX_UNKNOWN_PREFIXES = 10_000;
+const unknownPrefixes = new Map<string, number>();
+
+/**
+ * Failed node authentications per client address. Past the limit, an address
+ * gets no more database lookups until its window ends; a token already in the
+ * resolve cache still works, so a real node sharing the address keeps going.
+ */
+const AUTH_FAIL_WINDOW_MS = 10 * 60_000;
+const AUTH_FAIL_MAX = 60;
+const MAX_FAIL_KEYS = 10_000;
+const authFails = new Map<string, { count: number; resetAt: number }>();
+
+function failBlocked(ip: string, now: number): boolean {
+  const cur = authFails.get(ip);
+  return !!cur && now <= cur.resetAt && cur.count >= AUTH_FAIL_MAX;
+}
+
+function noteAuthFail(ip: string, now: number): void {
+  const cur = authFails.get(ip);
+  if (!cur || now > cur.resetAt) {
+    if (authFails.size >= MAX_FAIL_KEYS) {
+      for (const [k, v] of authFails) if (now > v.resetAt) authFails.delete(k);
+      while (authFails.size >= MAX_FAIL_KEYS) {
+        const first = authFails.keys().next().value;
+        if (first === undefined) break;
+        authFails.delete(first);
+      }
+    }
+    authFails.set(ip, { count: 1, resetAt: now + AUTH_FAIL_WINDOW_MS });
+    return;
+  }
+  cur.count += 1;
+}
+
+function rememberUnknown(prefix: string, now: number): void {
+  if (unknownPrefixes.size >= MAX_UNKNOWN_PREFIXES) {
+    for (const [k, t] of unknownPrefixes) if (now - t > UNKNOWN_PREFIX_TTL_MS) unknownPrefixes.delete(k);
+    while (unknownPrefixes.size >= MAX_UNKNOWN_PREFIXES) {
+      const first = unknownPrefixes.keys().next().value;
+      if (first === undefined) break;
+      unknownPrefixes.delete(first);
+    }
+  }
+  unknownPrefixes.set(prefix, now);
+}
+
 export function _clearNodeTokenCache(): void {
   resolveCache.clear();
+  unknownPrefixes.clear();
+}
+
+/** Test seam. */
+export function _resetNodeAuthFailures(): void {
+  authFails.clear();
 }
 
 export type ResolveResult =
@@ -109,9 +175,14 @@ export type ResolveResult =
  * owner still holding radio_contributor. Compares against the stored hash
  * (constant-time); no secret needed on the hot path.
  */
-export async function resolveNodeToken(token: string): Promise<ResolveResult> {
-  if (!token || !token.startsWith(TOKEN_PREFIX)) {
-    return { ok: false, reason: 'invalid_token' };
+export async function resolveNodeToken(token: string, ip?: string): Promise<ResolveResult> {
+  const now = Date.now();
+  const fail = (reason: 'invalid_token' | 'unknown_node'): ResolveResult => {
+    if (ip) noteAuthFail(ip, now);
+    return { ok: false, reason };
+  };
+  if (!token || !TOKEN_RE.test(token)) {
+    return fail('invalid_token');
   }
   const prefix = lookupPrefix(token);
   const suppliedHash = sha256hex(token);
@@ -131,6 +202,14 @@ export async function resolveNodeToken(token: string): Promise<ResolveResult> {
     // Fast path: cache hit AND hash matches → trust the cache.
     rowExists = true;
     entry = cached;
+  } else if (ip && failBlocked(ip, now)) {
+    // This address has failed too often: answer without a lookup. Not counted
+    // again, so the window still ends on time. 'unavailable' (a 503), not a
+    // 401: agents drop their queued data on a 401, and a real node sharing
+    // the address should wait this out, not lose what it holds.
+    return { ok: false, reason: 'unavailable' };
+  } else if ((unknownPrefixes.get(prefix) ?? 0) > now - UNKNOWN_PREFIX_TTL_MS) {
+    return fail('unknown_node');
   } else {
     // Either no cache entry, or the hash didn't match. Fall through to the
     // DB so the row-deleted-but-cached-TTL-not-yet-expired case returns
@@ -149,8 +228,9 @@ export async function resolveNodeToken(token: string): Promise<ResolveResult> {
       feed_enabled: boolean;
       install_id: string | null;
       token_hash: string | null;
+      delete_pending: boolean | null;
     }>(
-      `SELECT id, user_id, kind, enabled, feed_enabled, install_id, token_hash
+      `SELECT id, user_id, kind, enabled, feed_enabled, install_id, token_hash, delete_pending
          FROM nodes WHERE token_prefix = $1`,
       [prefix],
     );
@@ -166,6 +246,7 @@ export async function resolveNodeToken(token: string): Promise<ResolveResult> {
         feedEnabled: row.feed_enabled,
         installId: row.install_id,
         tokenHash: row.token_hash,
+        deletePending: row.delete_pending === true,
       };
       resolveCache.set(prefix, e);
       if (safeEqualHex(suppliedHash, row.token_hash)) entry = e;
@@ -173,6 +254,7 @@ export async function resolveNodeToken(token: string): Promise<ResolveResult> {
       // Row is gone (or never existed). Drop any stale cache entry so
       // subsequent lookups don't re-trip the same disambiguation.
       resolveCache.delete(prefix);
+      rememberUnknown(prefix, now);
     }
   }
 
@@ -180,7 +262,14 @@ export async function resolveNodeToken(token: string): Promise<ResolveResult> {
     // rowExists narrows this: if the DB (or cache) had a row for the prefix,
     // the token just didn't match — that's an invalid token, not a vanished
     // node. Only the no-row case becomes unknown_node → terminal reason.
-    return { ok: false, reason: rowExists ? 'invalid_token' : 'unknown_node' };
+    return fail(rowExists ? 'invalid_token' : 'unknown_node');
+  }
+  // A node being deleted is already gone as far as its credential goes: the
+  // agent has been told to stop, and one that ignores that must not keep
+  // feeding for the ten minutes until the sweeper removes the row. Answered as
+  // an unknown node, the terminal reason the agent self-disables on.
+  if (entry.deletePending) {
+    return { ok: false, reason: 'unknown_node' };
   }
   // Ongoing role gate, matched to the node's KIND (roleForKind is the single
   // definition — see registry.ts). Losing the relevant role stops that user's

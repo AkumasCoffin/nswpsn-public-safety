@@ -23,8 +23,8 @@ import { requireSupabaseJwt } from '../services/auth/supabaseJwt.js';
 import { hasRole } from '../services/auth/roles.js';
 import { mintNodeToken, resolveNodeToken, _clearNodeTokenCache } from '../services/auth/nodeToken.js';
 import { issueEnrolCode } from '../services/auth/nodeEnrol.js';
-import { adsbNodeSourceId, clearAdsbNodeState } from '../services/nodes/adsbNodeStore.js';
-import { _resetNodeClock } from '../sources/adsb.js';
+import { adsbNodeSourceId } from '../services/nodes/adsbNodeStore.js';
+import { deleteNodeCoordinated } from '../services/nodes/nodeDelete.js';
 import {
   adsbNodeView,
   adsbNodeTracks,
@@ -35,7 +35,6 @@ import {
   createNode,
   getNode,
   rotateNodeToken,
-  deleteNode,
   setNodeLocation,
   countNodesForUser,
   MAX_NODES_PER_USER,
@@ -49,12 +48,12 @@ import { getUsername } from './users.js';
 import { hub } from '../services/nodes/hub.js';
 import { localListenLinks } from '../services/nodes/localListen.js';
 import { nodeUptime, nodeUptimeMany } from '../services/nodes/nodeUptime.js';
-import { liveCallWindow } from '../services/nodeCallWindow.js';
 import { getZoneGroups, isValidZone } from '../services/nodes/rfsZones.js';
 import { AU_STATES } from '../lib/stateMask.js';
 import { pushConfigToNode } from '../services/nodes/configPush.js';
 import { listSurveys, runningSurveys, SURVEY_PASS_PCT } from '../services/siteSurvey.js';
 import { getPool } from '../db/pool.js';
+import { notifyStaff } from '../services/staffNotify.js';
 import { feederRadioStats, feederPagerOverview, feederPagerMessages, pagerPaging, feederNodeDecode } from './node-data.js';
 
 export const feederRouter = new Hono();
@@ -1374,6 +1373,26 @@ feederRouter.put('/api/feeder/nodes/:id/location', async (c) => {
       // Radio saves write suburb (possibly clearing it); other kinds leave it.
       ...(node.kind === 'radio' ? { suburb: (parsed.data as { suburb?: string }).suburb ?? null } : {}),
     });
+    // A pager node's state picks which state's Pagermon its pages are
+    // forwarded to and which frequency plan it is tuned to. The owner may
+    // change it (they move house, they mis-picked it), but staff should know:
+    // the change silently re-routes that node's pages.
+    const newState = (parsed.data as { state?: string }).state;
+    if (node.kind === 'pager' && newState && newState !== node.state) {
+      log.info({ id: node.id, from: node.state, to: newState }, 'owner changed pager node state');
+      notifyStaff(await getPool(), {
+        kind: 'new_node',
+        event: 'update',
+        ref: String(node.id),
+        title: 'pager node state changed',
+        subtitle: `${node.state ?? 'unset'} \u2192 ${newState}`,
+        fields: [
+          { name: 'Name', value: node.name },
+          { name: 'From', value: node.state ?? 'unset' },
+          { name: 'To', value: newState },
+        ],
+      });
+    }
     // A pager node's state selects its frequency plan, and an ADS-B node's
     // lat/lon become the decoder's --lat/--lon — re-push so either change
     // retunes the node live (no-op when offline or unchanged).
@@ -1477,16 +1496,14 @@ feederRouter.delete('/api/feeder/nodes/:id', async (c) => {
   const node = await ownedNode(c);
   if (!node) return c.json({ error: 'not your node' }, 404);
   try {
-    hub.forceDisconnectAgent(node.id);
-    hub.clearNode(node.id);
-    liveCallWindow.dropNode(node.id);
-    // Live snapshot, 8 hours of traces, issue log. Without this a deleted
-    // receiver stays on the map for up to two minutes and keeps its coverage
-    // picture for the rest of the window.
-    clearAdsbNodeState(node.id);
-    _resetNodeClock(node.id);
-    await deleteNode(node.id);
-    _clearNodeTokenCache();
+    // The same coordinated delete staff use (services/nodes/nodeDelete.ts):
+    // an online agent wipes its own credentials and exits before the row
+    // goes, instead of being left holding a dead token. Its finalise clears
+    // the hub, call window, ADS-B state, node clock, token cache and raw logs.
+    const result = await deleteNodeCoordinated(node.id);
+    if (result === 'pending') {
+      return c.json({ ok: true, pending: true, reason: 'awaiting agent ack' }, 202);
+    }
     return c.json({ ok: true });
   } catch (err) {
     log.error({ err, id: node.id }, 'Error deleting feeder node');

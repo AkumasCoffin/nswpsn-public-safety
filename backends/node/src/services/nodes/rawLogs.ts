@@ -113,12 +113,35 @@ export function rawLogPath(nodeId: string, name: string): string | null {
   return path.join(dir, name);
 }
 
+/** Bytes in the node's in-progress (.part) uploads. */
+async function partBytes(dir: string): Promise<number> {
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch {
+    return 0;
+  }
+  let total = 0;
+  for (const name of names) {
+    if (!name.endsWith('.part')) continue;
+    try {
+      const st = await stat(path.join(dir, name));
+      if (st.isFile()) total += st.size;
+    } catch {
+      // gone between readdir and stat (renamed into place): already counted or not ours
+    }
+  }
+  return total;
+}
+
 /** Delete the node's oldest files until what is left fits under `maxBytes`. */
 export async function pruneRawLogs(nodeId: string, maxBytes = RAW_LOG_MAX_NODE_BYTES): Promise<number> {
   const dir = rawLogDir(nodeId);
   if (!dir) return 0;
   const files = await listRawLogs(nodeId);
-  let total = files.reduce((n, f) => n + f.bytes, 0);
+  // Uploads still being written count towards the cap too (they are not
+  // deleted here): otherwise parallel uploads could each pass and overshoot.
+  let total = files.reduce((n, f) => n + f.bytes, 0) + (await partBytes(dir));
   let removed = 0;
   for (let i = files.length - 1; i >= 0 && total > maxBytes; i -= 1) {
     const f = files[i]!;

@@ -8,7 +8,7 @@
 // replaced its own agent with the radio one on first update.
 
 import { describe, it, expect } from 'vitest';
-import { manifestForKind, type Manifest } from '../../../src/api/node-updates.js';
+import { manifestForKind, isLocalDownloadUrl, type Manifest } from '../../../src/api/node-updates.js';
 
 const FULL: Manifest = {
   _comment: 'ignored',
@@ -59,5 +59,19 @@ describe('manifestForKind', () => {
     const m = manifestForKind(FULL, 'something-new');
     expect(m['pager-agent']).toBeUndefined();
     expect(m['adsb-agent']).toBeUndefined();
+  });
+});
+
+describe('isLocalDownloadUrl', () => {
+  // Only our own downloads take a computed hash. A same-named file in the
+  // downloads folder used to override a GitHub-hosted component's pinned one.
+  const base = 'https://ausaware.forcequit.xyz/downloads';
+  it('is true for a file under the downloads base', () => {
+    expect(isLocalDownloadUrl(`${base}/nodeagent-linux-amd64`, base)).toBe(true);
+    expect(isLocalDownloadUrl(`${base}/nodeagent-linux-amd64`, base + '/')).toBe(true);
+  });
+  it('is false for GitHub assets and look-alike hosts', () => {
+    expect(isLocalDownloadUrl('https://github.com/x/y/releases/download/t/sdrtrunk-linux-amd64.zip', base)).toBe(false);
+    expect(isLocalDownloadUrl('https://ausaware.forcequit.xyz/downloads-evil/x', base)).toBe(false);
   });
 });

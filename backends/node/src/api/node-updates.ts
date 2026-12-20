@@ -13,7 +13,8 @@
  * node authenticates with its feeder token, exactly like /api/node-ingest/.
  */
 import { Hono } from 'hono';
-import { readFileSync, existsSync, openSync, fstatSync, closeSync } from 'node:fs';
+import { readFileSync, existsSync, openSync, fstatSync, closeSync, createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +22,7 @@ import { config } from '../config.js';
 import { log } from '../lib/log.js';
 import { requireRole, canManageNodes } from '../services/auth/roles.js';
 import { resolveNodeToken } from '../services/auth/nodeToken.js';
+import { clientIp } from '../services/auth/clientIp.js';
 import { getAutoUpdate } from '../services/nodes/globalConfig.js';
 
 export const nodeUpdatesRouter = new Hono();
@@ -78,27 +80,55 @@ function loadBaseManifest(): Manifest {
 // sha256 cache keyed by file path, invalidated when the file's mtime/size
 // changes (i.e. a new artifact was placed) so a big zip is hashed only once.
 const shaCache = new Map<string, { mtimeMs: number; size: number; hash: string }>();
-function sha256OfDownload(filename: string): string {
+/** One hash per file at a time, shared by every caller that asks meanwhile. */
+const shaInFlight = new Map<string, Promise<string>>();
+
+/**
+ * sha256 of a file in the downloads dir, or '' when it is not there.
+ *
+ * Streamed, not read whole: the first manifest request after a deploy (every
+ * binary has a new mtime) used to readFileSync each agent build in turn on the
+ * event loop, stalling every other request while it hashed them.
+ */
+async function sha256OfDownload(filename: string): Promise<string> {
   const p = path.join(DOWNLOADS_DIR, filename);
-  let fd: number;
+  let st: { mtimeMs: number; size: number; isFile(): boolean };
   try {
-    fd = openSync(p, 'r');
+    st = await stat(p);
   } catch {
     return ''; // not present → empty sha means "no update available"
   }
-  try {
-    // Stat AND read through the SAME file descriptor so the file can't be
-    // swapped between the check and the read (no TOCTOU): the cache key and the
-    // hash always describe the exact same bytes.
-    const st = fstatSync(fd);
-    const cached = shaCache.get(p);
-    if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) return cached.hash;
-    const hash = createHash('sha256').update(readFileSync(fd)).digest('hex');
-    shaCache.set(p, { mtimeMs: st.mtimeMs, size: st.size, hash });
-    return hash;
-  } finally {
-    closeSync(fd);
-  }
+  if (!st.isFile()) return '';
+  const cached = shaCache.get(p);
+  if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) return cached.hash;
+  const key = `${p}:${st.mtimeMs}:${st.size}`;
+  const running = shaInFlight.get(key);
+  if (running) return running;
+  const job = new Promise<string>((resolve) => {
+    const h = createHash('sha256');
+    createReadStream(p)
+      .on('data', (chunk) => h.update(chunk))
+      .on('error', () => resolve(''))
+      .on('end', () => {
+        const hash = h.digest('hex');
+        shaCache.set(p, { mtimeMs: st.mtimeMs, size: st.size, hash });
+        resolve(hash);
+      });
+  }).finally(() => shaInFlight.delete(key));
+  shaInFlight.set(key, job);
+  return job;
+}
+
+/**
+ * Whether a component URL is served from our own downloads folder. Only those
+ * take their sha256 from the local file: a file there that merely shares its
+ * name with a GitHub-hosted component (sdrtrunk-linux-amd64.zip, a rdio
+ * build) used to replace that component's pinned hash, so agents downloading
+ * the real asset from GitHub would fail the check.
+ */
+export function isLocalDownloadUrl(url: string, base = config.NODE_DOWNLOADS_BASE): boolean {
+  const b = base.replace(/\/$/, '') + '/';
+  return url.startsWith(b);
 }
 
 /**
@@ -166,7 +196,7 @@ function loadSignatureDoc(): SignatureDoc | null {
  * operator just drops files in <webroot>/downloads — no hand-hashing, and the
  * agent only fetches an artifact whose sha256 is non-empty (present + hashed).
  */
-function loadManifest(): Manifest {
+async function loadManifest(): Promise<Manifest> {
   const base = loadBaseManifest();
   const out: Manifest = JSON.parse(JSON.stringify(base)) as Manifest;
   for (const key of Object.keys(out)) {
@@ -174,6 +204,9 @@ function loadManifest(): Manifest {
     if (!comp || typeof comp === 'string' || !comp.urls) continue;
     comp.sha256 = comp.sha256 ?? {};
     for (const [platform, url] of Object.entries(comp.urls)) {
+      // Pinned in node-versions.json unless it is served from our own
+      // downloads folder (see isLocalDownloadUrl).
+      if (!isLocalDownloadUrl(url)) continue;
       const filename = url.split('/').pop() ?? '';
       if (!filename) continue;
       // Only override with a computed hash when the artifact is actually
@@ -181,7 +214,7 @@ function loadManifest(): Manifest {
       // artifacts (e.g. an rdio binary served straight off GitHub) there's no
       // local file, so KEEP the sha256 committed in node-versions.json rather
       // than wiping it to '' — otherwise the agent would treat it as "skip".
-      const local = sha256OfDownload(filename);
+      const local = await sha256OfDownload(filename);
       if (local) comp.sha256[platform] = local;
     }
   }
@@ -236,7 +269,7 @@ export function manifestForKind(full: Manifest, kind: string): Manifest {
 nodeUpdatesRouter.get('/api/node-updates/manifest', async (c) => {
   const token = c.req.header('X-Node-Token');
   if (!token) return c.json({ error: 'missing node token' }, 401);
-  const r = await resolveNodeToken(token);
+  const r = await resolveNodeToken(token, clientIp(c));
   if (!r.ok) {
     // X-Node-Reason mirrors the ingest + WS paths: 'unknown' on a deleted node
     // row, 'role_lost' when the contributor role was pulled. An agent that
@@ -254,7 +287,7 @@ nodeUpdatesRouter.get('/api/node-updates/manifest', async (c) => {
     // update commands always apply regardless of this flag. A missing field is
     // treated as enabled on the agent side.
     const autoUpdate = await getAutoUpdate();
-    return c.json({ ...manifestForKind(loadManifest(), r.kind), autoUpdate } as object);
+    return c.json({ ...manifestForKind(await loadManifest(), r.kind), autoUpdate } as object);
   } catch (err) {
     log.error({ err }, 'Error loading node update manifest');
     return c.json({ error: 'manifest unavailable' }, 503);
@@ -264,10 +297,10 @@ nodeUpdatesRouter.get('/api/node-updates/manifest', async (c) => {
 // ---------------------------------------------------------------------------
 // GET /api/nodes/versions — staff (owner|dev).
 // ---------------------------------------------------------------------------
-nodeUpdatesRouter.get('/api/nodes/versions', requireRole(canManageNodes), (c) => {
+nodeUpdatesRouter.get('/api/nodes/versions', requireRole(canManageNodes), async (c) => {
   try {
     return c.json({
-      manifest: loadManifest(),
+      manifest: await loadManifest(),
       note: 'Published component versions. Nodes pull these from /api/node-updates/manifest.',
     });
   } catch (err) {

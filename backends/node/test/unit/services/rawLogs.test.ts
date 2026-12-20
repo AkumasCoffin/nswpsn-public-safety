@@ -3,7 +3,7 @@
  * file may be stored under, and the on-disk store with its size cap.
  */
 import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
-import { mkdtempSync, rmSync, readdirSync, readFileSync, utimesSync } from 'node:fs';
+import { mkdtempSync, rmSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -130,6 +130,19 @@ describe('the store', () => {
     }
     expect(await pruneRawLogs(NODE, 25)).toBe(1);
     expect((await listRawLogs(NODE)).map((f) => f.name)).toEqual(['c.log.gz', 'b.log.gz']);
+  });
+
+  it('counts uploads still in progress towards the cap', async () => {
+    // Parallel uploads each passed the cap check on their own and overshot it.
+    for (const [i, name] of ['a', 'b'].entries()) {
+      await saveRawLog(NODE, `${name}.log`, body('0123456789'));
+      const t = new Date(1_700_000_000_000 + i * 60_000);
+      utimesSync(rawLogPath(NODE, `${name}.log.gz`)!, t, t);
+    }
+    writeFileSync(path.join(rawLogDir(NODE)!, '.c.log.gz.1.2.part'), 'x'.repeat(10));
+    // Without the part file the two files fit under 25; with it they don't.
+    expect(await pruneRawLogs(NODE, 25)).toBe(1);
+    expect((await listRawLogs(NODE)).map((f) => f.name)).toEqual(['b.log.gz']);
   });
 
   it('clears a node and reports how many files it had', async () => {

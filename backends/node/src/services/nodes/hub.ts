@@ -35,6 +35,8 @@ interface StaffConn {
 }
 
 interface PendingCmd {
+  /** The node the command went to: only its agent may answer it. */
+  nodeId: string;
   resolve: (v: { ok: boolean; message?: string; data?: unknown }) => void;
   timer: ReturnType<typeof setTimeout>;
 }
@@ -320,9 +322,19 @@ class NodeHub {
     }
   }
 
-  resolveCmd(id: string, result: { ok: boolean; message?: string; data?: unknown }): void {
+  resolveCmd(
+    id: string,
+    result: { ok: boolean; message?: string; data?: unknown },
+    fromNodeId?: string,
+  ): void {
     const p = this.pending.get(id);
     if (!p) return;
+    // Same rule as resolvePoll: a result from an agent the command was not
+    // sent to is ignored, so one node cannot answer another's command.
+    if (fromNodeId !== undefined && p.nodeId !== fromNodeId) {
+      log.warn({ fromNodeId, askedNodeId: p.nodeId }, 'cmdResult from a node that was not asked; ignored');
+      return;
+    }
     clearTimeout(p.timer);
     this.pending.delete(id);
     p.resolve(result);
@@ -348,7 +360,7 @@ class NodeHub {
         this.pending.delete(id);
         resolve({ ok: false, message: 'command timed out' });
       }, CMD_TIMEOUT_MS);
-      this.pending.set(id, { resolve, timer });
+      this.pending.set(id, { nodeId, resolve, timer });
       try {
         a.ws.send(envelope('cmd', { action, args }, id));
       } catch (err) {

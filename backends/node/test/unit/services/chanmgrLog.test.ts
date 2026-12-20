@@ -33,4 +33,20 @@ describe('chanmgr log ring parsing', () => {
     expect(ring[0]!.kind).toHaveLength(40);
     expect(ring[0]!.text).toHaveLength(500);
   });
+
+  it('keeps at most the agent ring size, newest last', () => {
+    const log = Array.from({ length: 5000 }, (_, i) => ({ atMs: i + 1, channel: 'c', kind: 'k', text: '' }));
+    const ring = parseRing({ log }, 10_000);
+    expect(ring).toHaveLength(50);
+    expect(ring[49]!.atMs).toBe(5000);
+  });
+
+  it('drops an entry stamped far ahead of the server clock', () => {
+    const now = 1_700_000_000_000;
+    const ring = parseRing({ log: [
+      { atMs: now, channel: 'c', kind: 'k' },
+      { atMs: now + 2 * 24 * 3600_000, channel: 'c', kind: 'k' },
+    ] }, now);
+    expect(ring.map((e) => e.atMs)).toEqual([now]);
+  });
 });

@@ -294,3 +294,73 @@ describe('closeNodeWebSockets', () => {
     expect(await closed).toBe(1001);
   });
 });
+
+describe('agent flood limits', () => {
+  it('does the registry work for one hello per connection, however many arrive', async () => {
+    // Every hello was a registry UPDATE, a config build and a survey check, so
+    // one node repeating it could hold the writer pool for the whole site.
+    const ws = await connect('/api/node-ws/agent', agentHeaders);
+    for (let i = 0; i < 40; i += 1) ws.send(JSON.stringify({ t: 'hello', data: { agentVersion: 'x' } }));
+    await new Promise((r) => setTimeout(r, 200));
+    expect(refreshNodeOnHello).toHaveBeenCalledTimes(1);
+  });
+
+  it('clamps the configApplied version it stores', async () => {
+    const ws = await connect('/api/node-ws/agent', agentHeaders);
+    ws.send(JSON.stringify({ t: 'configApplied', data: { configVersion: 'a'.repeat(900_000) } }));
+    await settle();
+    const arg = updateNode.mock.calls[0]![1] as { config_version: string };
+    expect(arg.config_version.length).toBe(64);
+  });
+
+  it('drops text frames past the burst and closes a socket that keeps flooding', async () => {
+    const ws = await connect('/api/node-ws/agent', agentHeaders);
+    const closed = new Promise<number>((resolve) => ws.once('close', resolve));
+    for (let i = 0; i < 400; i += 1) {
+      ws.send(JSON.stringify({ t: 'configApplied', data: { configVersion: String(i) } }));
+    }
+    expect(await closed).toBe(1008);
+    // The burst got through, the rest did not reach the registry.
+    expect(updateNode.mock.calls.length).toBeLessThanOrEqual(70);
+  });
+
+  it('a reconnect does not wipe the new connection\u2019s Live calls', async () => {
+    const { liveCallWindow } = await import('../../../src/services/nodeCallWindow.js');
+    const first = await connect('/api/node-ws/agent', agentHeaders);
+    await settle();
+    const drop = vi.spyOn(liveCallWindow, 'dropNode');
+    const firstClosed = new Promise((resolve) => first.once('close', resolve));
+    await connect('/api/node-ws/agent', agentHeaders);
+    await firstClosed;
+    await settle();
+    expect(hub.isOnline(NODE_ID)).toBe(true);
+    expect(drop).not.toHaveBeenCalled();
+    drop.mockRestore();
+  });
+});
+
+describe('makeFrameBucket', () => {
+  it('allows the burst, then refills at the steady rate', async () => {
+    const { makeFrameBucket } = await import('../../../src/api/node-ws.js');
+    let t = 0;
+    const allow = makeFrameBucket(10, 5, () => t);
+    expect([1, 2, 3, 4, 5].map(() => allow())).toEqual([true, true, true, true, true]);
+    expect(allow()).toBe(false);
+    t += 100; // 0.1 s at 10/s = one frame
+    expect(allow()).toBe(true);
+    expect(allow()).toBe(false);
+  });
+});
+
+describe('cmdResult', () => {
+  it('only the node a command went to can answer it', async () => {
+    const ws = await connect('/api/node-ws/agent', agentHeaders);
+    const cmdFrame = waitFor(ws, 'cmd');
+    const pending = hub.sendCmd(NODE_ID, 'logs');
+    const frame = await cmdFrame;
+    const id = frame['id'] as string;
+    hub.resolveCmd(id, { ok: true, message: 'spoofed' }, 'some-other-node');
+    ws.send(JSON.stringify({ t: 'cmdResult', id, data: { ok: true, message: 'real' } }));
+    expect((await pending).message).toBe('real');
+  });
+});

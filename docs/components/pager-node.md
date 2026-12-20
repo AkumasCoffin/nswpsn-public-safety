@@ -331,6 +331,11 @@ every other state is env-only — `PAGERMON_INGEST_URL_QLD`, `PAGERMON_INGEST_UR
 new state online is: stand up its Pagermon, add its pair, done. When neither a
 DB value nor an env pair is set, `pager-upload` returns 503.
 
+The owner sets `nodes.state` (at creation, or later from the node page), so
+changing it re-routes that node's pages to another state's Pagermon and
+re-tunes it to that state's plan. Staff get a Discord staff notice (the
+new-node channel) whenever an owner changes a pager node's state.
+
 `PAGERMON_URL` is a **different thing** — the read path the backend polls to draw
 pages on the map. Do not confuse the two.
 

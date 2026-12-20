@@ -69,14 +69,22 @@ export async function issueEnrolCode(nodeId: string): Promise<string | null> {
   const res = await pool.query(
     `UPDATE nodes
         SET enrol_code_hash = $2, enrol_issued_at = now(), enrol_expires_at = $3
-      WHERE id = $1`,
+      WHERE id = $1 AND delete_pending IS NOT TRUE`,
     [nodeId, sha256hex(code), expires],
   );
   return (res.rowCount ?? 0) > 0 ? code : null;
 }
 
 export type EnrolResult =
-  | { ok: true; nodeId: string; kind: string; token: string }
+  | {
+      ok: true;
+      nodeId: string;
+      kind: string;
+      token: string;
+      /** Other nodes of this owner that lost the machine's install id. Their
+       *  agents are no longer on this machine and must be disconnected. */
+      released: string[];
+    }
   | { ok: false; reason: 'bad_code' | 'expired' | 'unavailable' };
 
 /**
@@ -141,10 +149,11 @@ export async function consumeEnrolCode(
     // the repurposed-box case. Scoped to the same owner because that is the
     // scope of the constraint, and to other rows so the claim below is not
     // fighting a release of its own binding.
-    const released = await client.query(
+    const released = await client.query<{ id: string }>(
       `UPDATE nodes
           SET install_id = NULL
-        WHERE user_id = $1 AND install_id = $2 AND id <> $3`,
+        WHERE user_id = $1 AND install_id = $2 AND id <> $3
+        RETURNING id`,
       [row.user_id, installId, row.id],
     );
     if ((released.rowCount ?? 0) > 0) {
@@ -170,6 +179,7 @@ export async function consumeEnrolCode(
               enrol_expires_at = NULL
         WHERE enrol_code_hash = $1
           AND (enrol_expires_at IS NULL OR enrol_expires_at > now())
+          AND delete_pending IS NOT TRUE
         RETURNING id, kind`,
       [hash, tokenHash, tokenPrefix, installId],
     );
@@ -185,7 +195,13 @@ export async function consumeEnrolCode(
     // The node's old token is now invalid; drop it from the resolve cache so a
     // previous agent stops being accepted on a cached entry.
     _clearNodeTokenCache();
-    return { ok: true, nodeId: claimedRow.id, kind: claimedRow.kind, token };
+    return {
+      ok: true,
+      nodeId: claimedRow.id,
+      kind: claimedRow.kind,
+      token,
+      released: (released.rows ?? []).map((r) => r.id),
+    };
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     throw err;

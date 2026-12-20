@@ -344,7 +344,9 @@ export async function listNodesForUser(userId: string): Promise<NodeRow[]> {
   const pool = await getPool();
   if (!pool) return [];
   const res = await pool.query<NodeRow>(
-    `SELECT ${NODE_COLS} FROM nodes WHERE user_id = $1 ORDER BY created_at ASC`,
+    // A node the owner just deleted waits for its agent's ack before the row
+    // goes; it is already gone as far as the owner's list is concerned.
+    `SELECT ${NODE_COLS} FROM nodes WHERE user_id = $1 AND delete_pending IS NOT TRUE ORDER BY created_at ASC`,
     [userId],
   );
   return res.rows;
