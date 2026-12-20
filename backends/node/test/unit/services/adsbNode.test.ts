@@ -103,14 +103,15 @@ describe('adsb node store', () => {
     return recordNodeAdsbSnapshot(nodeId, name, records);
   }
 
-  it('tags records with the node as their source', () => {
+  it('tags records with the node as their source, by an opaque id', () => {
     store('node-a', 'adsb-syd-1');
     const recs = nodeAdsbRecords();
     expect(recs).toHaveLength(2);
-    expect(recs[0]!.sources).toEqual(['node:adsb-syd-1']);
+    expect(recs[0]!.sources).toEqual(['node:nodea']);
   });
 
-  it('falls back to a short id when the node has no name', () => {
+  it('never puts the node name (it holds the operator\'s username) in the source id', () => {
+    expect(adsbNodeSourceId('deadbeef-cafe-0000', 'adsb-akumascoffin-a3f9')).toBe('node:deadbeef');
     expect(adsbNodeSourceId('deadbeef-cafe', null)).toBe('node:deadbeef');
   });
 
@@ -157,8 +158,10 @@ describe('adsb node store', () => {
   });
 
   it('keeps nodes separate', () => {
-    store('node-a', 'syd');
-    store('node-b', 'bne', { at: new Date().toISOString(), aircraft: [
+    // Fresh node ids: the clock estimate is keyed by source id, and node-a's
+    // learnt a 10-minute offset from the future-dated test above.
+    store('node-c', 'syd');
+    store('node-d', 'bne', { at: new Date().toISOString(), aircraft: [
       { hex: 'ddd444', lat: -27.4, lon: 153.0, seen_pos: 1 },
     ] });
     expect(nodeAdsbFeedCount()).toBe(2);

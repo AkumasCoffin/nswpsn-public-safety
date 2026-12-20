@@ -95,18 +95,18 @@ describe('reading the carried positions off an upload', () => {
 describe('putting them on the map', () => {
   it('builds a denser trail than the poller alone could', () => {
     ingestNodeTrailPoints('abc123', [
-      [NOW - 4000, -33.0, 151.0, 3000],
-      [NOW - 3000, -33.1, 151.1, 3000],
-      [NOW - 2000, -33.2, 151.2, 3000],
-      [NOW - 1000, -33.3, 151.3, 3000],
+      [NOW - 4000, -33.000, 151.000, 3000],
+      [NOW - 3000, -33.001, 151.001, 3000],
+      [NOW - 2000, -33.002, 151.002, 3000],
+      [NOW - 1000, -33.003, 151.003, 3000],
     ], NOW);
     expect(trailFor('abc123')).toHaveLength(4);
   });
 
   it('keeps the points in time order', () => {
     ingestNodeTrailPoints('abc123', [
-      [NOW - 3000, -33.1, 151.1, null],
-      [NOW - 1000, -33.3, 151.3, null],
+      [NOW - 3000, -33.001, 151.001, null],
+      [NOW - 1000, -33.003, 151.003, null],
     ], NOW);
     const t = trailFor('abc123')!;
     expect(t[0]![0]).toBeLessThan(t[1]![0]);
@@ -116,10 +116,10 @@ describe('putting them on the map', () => {
     // The poller stamps a point when it LOOKED; these are stamped when the fix
     // was taken, so they routinely land behind it. Appending blindly would put
     // the trail out of order; dropping them would lose the density.
-    ingestNodeTrailPoints('abc123', [[NOW - 1000, -33.9, 151.9, null]], NOW);
+    ingestNodeTrailPoints('abc123', [[NOW - 1000, -33.009, 151.009, null]], NOW);
     ingestNodeTrailPoints('abc123', [
-      [NOW - 4000, -33.0, 151.0, null],
-      [NOW - 3000, -33.1, 151.1, null],
+      [NOW - 4000, -33.000, 151.000, null],
+      [NOW - 3000, -33.001, 151.001, null],
     ], NOW);
     const t = trailFor('abc123')!;
     expect(t).toHaveLength(3);

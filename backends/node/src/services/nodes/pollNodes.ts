@@ -84,6 +84,13 @@ export function pollNodesAvailable(): string[] {
 
 /** Ask one node for one URL. Always resolves: a failure is a reply with
  *  status 0 and an error, never a rejection. */
+/** The account that runs a connected poll node, or null when it isn't
+ *  connected. Two nodes only confirm each other's aircraft when different
+ *  people run them. */
+export function pollNodeOwner(nodeId: string): string | null {
+  return hub.agentList().find((a) => a.nodeId === nodeId)?.userId ?? null;
+}
+
 export function requestPoll(nodeId: string, url: string, timeoutMs: number): Promise<PollReply> {
   return new Promise((resolve) => {
     const id = `poll-${randomUUID()}`;
@@ -167,7 +174,12 @@ export async function pollNodeFetchJson<T>(nodeId: string, url: string, timeoutM
     throw new Error('poll node returned a body that is not JSON');
   }
   const now = (body as { now?: unknown } | null)?.now;
-  if (typeof now === 'number' && Number.isFinite(now)) {
+  // Both point APIs a node may ask always send `now`. An answer without one
+  // could be a replay of any old answer, so it is not used.
+  if (typeof now !== 'number' || !Number.isFinite(now)) {
+    throw new Error('poll node answer has no `now`; discarded');
+  }
+  {
     const nowMs = now > 1e12 ? now : now * 1000;
     if (Math.abs(nowMs - Date.now()) > MAX_NOW_SKEW_MS) {
       throw new Error(`poll node answer is ${Math.round((Date.now() - nowMs) / 1000)} s off our clock; discarded`);

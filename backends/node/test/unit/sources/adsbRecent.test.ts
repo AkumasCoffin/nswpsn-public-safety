@@ -96,21 +96,21 @@ describe('adsbRecentTrails', () => {
   it('returns only the points inside the window, each with its time', () => {
     const now = 1_800_000_000_000;
     adsb.ingestNodeTrailPoints('7c6db8', [
-      [now - 30_000, -33.0, 151.0, 5000],
-      [now - 5_000, -33.1, 151.0, 5100],
-      [now - 1_000, -33.2, 151.0, null],
+      [now - 30_000, -33.00, 151.0, 5000],
+      [now - 5_000, -33.01, 151.0, 5100],
+      [now - 1_000, -33.02, 151.0, null],
     ], now);
     const out = adsb.adsbRecentTrails(15, now);
     expect(out.trails['7c6db8']).toEqual([
-      [-33.1, 151.0, 5100, now - 5_000],
-      [-33.2, 151.0, null, now - 1_000],
+      [-33.01, 151.0, 5100, now - 5_000],
+      [-33.02, 151.0, null, now - 1_000],
     ]);
     expect(noteNetworkAircraft).not.toHaveBeenCalled();
   });
 
   it('leaves out aircraft with nothing in the window', () => {
     const now = 1_800_000_000_000;
-    adsb.ingestNodeTrailPoints('quiet1', [[now - 40_000, -33.0, 151.0, 5000], [now - 30_000, -33.1, 151.0, 5000]], now);
+    adsb.ingestNodeTrailPoints('quiet1', [[now - 40_000, -33.00, 151.0, 5000], [now - 30_000, -33.01, 151.0, 5000]], now);
     expect(adsb.adsbRecentTrails(15, now).trails).toEqual({});
   });
 });
@@ -118,10 +118,10 @@ describe('adsbRecentTrails', () => {
 describe('trails snapshot between polls', () => {
   it('picks up receiver points without waiting for the next poll, at most every 2 s', () => {
     const now = 1_800_000_000_000;
-    adsb.ingestNodeTrailPoints('7c6db8', [[now - 2_000, -33.0, 151.0, 5000], [now - 1_000, -33.1, 151.0, 5000]], now);
+    adsb.ingestNodeTrailPoints('7c6db8', [[now - 2_000, -33.00, 151.0, 5000], [now - 1_000, -33.01, 151.0, 5000]], now);
     expect(adsb.adsbTrailsSnapshot(now).trails['7c6db8']).toHaveLength(2);
 
-    adsb.ingestNodeTrailPoints('7c6db8', [[now + 500, -33.2, 151.0, 5000]], now + 600);
+    adsb.ingestNodeTrailPoints('7c6db8', [[now + 500, -33.02, 151.0, 5000]], now + 600);
     // Inside the 2 s rebuild window: the previous build is served.
     expect(adsb.adsbTrailsSnapshot(now + 1_000).trails['7c6db8']).toHaveLength(2);
     expect(adsb.adsbTrailsSnapshot(now + 2_500).trails['7c6db8']).toHaveLength(3);

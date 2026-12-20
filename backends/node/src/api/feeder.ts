@@ -13,6 +13,7 @@
  *   GET /api/feeder/download/linux     (browser, JWT) → install-nswpsn-node.sh
  *   GET /api/feeder/download/windows   (browser, JWT) → install-nswpsn-node.ps1
  */
+import { inAuBbox } from '../lib/auBbox.js';
 import { Hono } from 'hono';
 import type { MiddlewareHandler } from 'hono';
 import { config } from '../config.js';
@@ -316,6 +317,9 @@ const CreateNodeSchema = z
     } else if (v.kind === 'adsb') {
       if (typeof v.lat !== 'number') ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['lat'], message: 'exact antenna position (lat) required for ADS-B nodes' });
       if (typeof v.lon !== 'number') ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['lon'], message: 'exact antenna position (lon) required for ADS-B nodes' });
+      if (typeof v.lat === 'number' && typeof v.lon === 'number' && !inAuBbox(v.lat, v.lon)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['lat'], message: 'the antenna must be in Australia' });
+      }
     }
   });
 feederRouter.post('/api/feeder/nodes', async (c) => {
@@ -1303,13 +1307,16 @@ const PagerLocationSchema = z.object({
   lon: z.number().min(-180).max(180).nullable(),
 });
 // Not nullable: an ADS-B node cannot go "area only".
+// The pin bounds what the node may report (aircraft over 800 km from it are
+// dropped), so a pin outside Australia would let a node feed the map from
+// anywhere.
 const AdsbLocationSchema = z.object({
   lat: z.number().min(-90).max(90),
   lon: z.number().min(-180).max(180),
   // Antenna height above the ground, metres. Optional: absent leaves it as it
   // was, null clears it back to the assumed default.
   antennaHeightM: z.number().min(0).max(500).nullable().optional(),
-});
+}).refine((v) => inAuBbox(v.lat, v.lon), { message: 'the antenna must be in Australia', path: ['lat'] });
 feederRouter.put('/api/feeder/nodes/:id/location', async (c) => {
   const node = await ownedNode(c);
   if (!node) return c.json({ error: 'not your node' }, 404);

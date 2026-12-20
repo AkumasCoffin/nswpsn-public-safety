@@ -35,7 +35,10 @@ vi.mock('../../../src/config.js', () => ({ config: configMock, modeLabel: () => 
 vi.mock('../../../src/services/nodes/pollNodes.js', () => ({
   pollNodesAvailable: () => available,
   pollNodeFetchJson: (nodeId: string, url: string) => pollFetchMock(nodeId, url),
+  // Each node its own owner unless a test says otherwise.
+  pollNodeOwner: (nodeId: string) => owners[nodeId] ?? `owner-of-${nodeId}`,
 }));
+let owners: Record<string, string> = {};
 
 const T0 = 1_800_000_000_000;
 
@@ -105,6 +108,19 @@ describe('adsb poll nodes', () => {
     expect(_pollConfirmForTests('node-a', 'f00003', t + 10 * 60_000, t)).toBe(true);
   });
 
+  it('two poll nodes of the same owner cannot confirm each other', async () => {
+    const { _pollConfirmForTests } = await import('../../../src/sources/adsb.js');
+    owners = { 'node-x': 'same-person', 'node-y': 'same-person' };
+    try {
+      expect(_pollConfirmForTests('node-x', 'f00009', T0)).toBe(false);
+      expect(_pollConfirmForTests('node-y', 'f00009', T0 + 10_000)).toBe(false);
+      // Someone else's node does confirm it.
+      expect(_pollConfirmForTests('node-b', 'f00009', T0 + 20_000)).toBe(true);
+    } finally {
+      owners = {};
+    }
+  });
+
   it('never shows made-up aircraft from a lone poll node', async () => {
     available = ['node-a'];
     fetchJsonMock.mockImplementation(() => ({ ac: [] }));
@@ -139,9 +155,12 @@ describe('adsb poll nodes', () => {
       const i = Number(a.hex.slice(2));
       expect(Math.abs(a.lat - CIRCLES[i]!.lat)).toBeLessThan(1);
     }
-    const pn = snap.upstreams.find((u) => u.id === 'poll_nodes')!;
-    // The circles after the quarantine were not asked or not counted.
-    expect(pn.circles_ok).toBeLessThan(pn.circles_total);
+    // A few bad answers are not enough to pause a node (one disagreeing
+    // source can't trip it); a node that keeps sending them is paused.
+    for (let i = 0; i < 4; i += 1) {
+      vi.setSystemTime(Date.now() + 2_000);
+      await poll();
+    }
     // Quarantined: the next poll deals it nothing.
     pollFetchMock.mockClear();
     vi.setSystemTime(Date.now() + 2_000);

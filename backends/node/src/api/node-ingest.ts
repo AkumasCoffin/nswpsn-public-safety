@@ -456,6 +456,24 @@ const MAX_ACTIVITY_BYTES = 256 * 1024;
 // network needs a handful of posts per minute. 30/min bounds a hostile node.
 const activityRateOk = makeNodeRateLimiter(30, 60_000);
 
+/** Events (not posts) one node may add per minute. 30 posts of 500 allowed
+ *  15,000 rows a minute, ~21M a day kept 30 days, and the node picks its own
+ *  streamId so replays don't dedupe. A busy P25 control channel is a few
+ *  thousand events a minute. Over budget answers 429: the agent keeps the
+ *  batch and re-sends it, so nothing real is lost. */
+const ACTIVITY_EVENTS_PER_MIN = 6_000;
+const activityBudget = new Map<string, { startMs: number; events: number }>();
+function activityEventsOk(nodeId: string, n: number, nowMs = Date.now()): boolean {
+  const b = activityBudget.get(nodeId);
+  if (!b || nowMs - b.startMs >= 60_000) {
+    activityBudget.set(nodeId, { startMs: nowMs, events: n });
+    return n <= ACTIVITY_EVENTS_PER_MIN;
+  }
+  if (b.events + n > ACTIVITY_EVENTS_PER_MIN) return false;
+  b.events += n;
+  return true;
+}
+
 const ActivityEventSchema = z.object({
   // Agent-side event id, unique per stream (dedupe key with streamId).
   id: z.number().int().min(0),
@@ -540,6 +558,10 @@ nodeIngestRouter.post('/api/node-ingest/activity', async (c) => {
     parsed = ActivityBodySchema.parse(await c.req.json());
   } catch {
     return c.json({ error: 'bad body' }, 400);
+  }
+  if (!activityEventsOk(node.id, parsed.events.length)) {
+    log.warn(`activity ingest: EVENT BUDGET node=${node.id.slice(0, 8)} events=${parsed.events.length}`);
+    return c.json({ ok: false, error: 'rate limit' }, 429);
   }
 
   // 6. Record. Fire-safe by contract (never throws); returns how many events
@@ -869,7 +891,9 @@ nodeIngestRouter.post('/api/node-ingest/site-snapshots', async (c) => {
       affiliatedRadioCount: s.affiliatedRadioCount ?? null,
       observationCount: s.observationCount ?? null,
       firstSeenMs: s.firstSeenMs ?? null,
-      lastSeenMs: s.lastSeenMs ?? null,
+      // Never in the future: a future lastSeenMs kept a site marked
+      // "monitored" on the public map long after the node stopped hearing it.
+      lastSeenMs: s.lastSeenMs == null ? null : Math.min(s.lastSeenMs, Date.now()),
       status: s.status ?? null,
       channels: s.channels ?? [],
       neighbors: s.neighbors ?? [],
@@ -1426,15 +1450,18 @@ const AdsbUploadSchema = z.object({
   aircraft: z.array(z.unknown()).max(500),
   stats: z
     .object({
-      msgRate: z.number().nullish(),
-      aircraftTotal: z.number().int().nullish(),
-      aircraftWithPos: z.number().int().nullish(),
-      tracksAll: z.number().int().nullish(),
-      maxRangeKm: z.number().nullish(),
+      // Bounded: these land in integer/real columns of the node's daily and
+      // hourly rows, and an out-of-range value made that upsert fail. A bad value
+      // becomes null rather than failing the whole upload.
+      msgRate: z.number().min(0).max(100_000).nullish().catch(null),
+      aircraftTotal: z.number().int().min(0).max(100_000).nullish().catch(null),
+      aircraftWithPos: z.number().int().min(0).max(100_000).nullish().catch(null),
+      tracksAll: z.number().int().min(0).max(10_000_000).nullish().catch(null),
+      maxRangeKm: z.number().min(0).max(1_000).nullish().catch(null),
       // dBFS, always negative. Sent only by agents from 0.1.6 on, so these
       // stay absent on an un-updated receiver rather than arriving as zero.
-      signalDbfs: z.number().nullish(),
-      signalPeakDbfs: z.number().nullish(),
+      signalDbfs: z.number().min(-100).max(10).nullish().catch(null),
+      signalPeakDbfs: z.number().min(-100).max(10).nullish().catch(null),
     })
     .nullish(),
 });

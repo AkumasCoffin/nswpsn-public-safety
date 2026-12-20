@@ -434,19 +434,19 @@ describe('adsb.trails', () => {
     // A receiver reports the aircraft further south, up to 2 s ago.
     vi.setSystemTime(t0 + 20_000);
     ingestNodeTrailPoints('ahead1', [
-      [t0 + 10_000, -33.1, 151.0, 5000],
-      [t0 + 18_000, -33.2, 151.0, 5000],
+      [t0 + 10_000, -33.01, 151.0, 5000],
+      [t0 + 18_000, -33.02, 151.0, 5000],
     ], t0 + 20_000);
     // The next poll carries an aggregator fix older than the newest receiver
     // point (the poll itself moves the fake clock ~7 s, hence 25 s).
     vi.setSystemTime(t0 + 30_000);
-    fetchJsonMock.mockResolvedValue({ ac: [raw({ hex: 'ahead1', lat: -33.12, lon: 151.0, seen_pos: 25 })] });
+    fetchJsonMock.mockResolvedValue({ ac: [raw({ hex: 'ahead1', lat: -33.012, lon: 151.0, seen_pos: 25 })] });
     p = fetchAdsbAircraft();
     await vi.runAllTimersAsync();
     await p;
     const trail = adsbTrailsSnapshot().trails['ahead1']!;
-    // Still heading south at the end: no doubling back to -33.12.
-    expect(trail[trail.length - 1]![0]).toBe(-33.2);
+    // Still heading south at the end: no doubling back to -33.012.
+    expect(trail[trail.length - 1]![0]).toBe(-33.02);
     vi.useRealTimers();
   });
 

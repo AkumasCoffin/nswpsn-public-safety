@@ -70,7 +70,7 @@ import { config } from '../config.js';
 import { log } from '../lib/log.js';
 import { nodeAdsbRecords, nodeAdsbFeedCount } from '../services/nodes/adsbNodeStore.js';
 import { noteNetworkAircraft } from '../services/nodes/adsbLightcone.js';
-import { pollNodesAvailable, pollNodeFetchJson } from '../services/nodes/pollNodes.js';
+import { pollNodesAvailable, pollNodeFetchJson, pollNodeOwner } from '../services/nodes/pollNodes.js';
 // One-way, like the node store above: this module hands the archive the
 // positions it observed, the archive never reaches back for them.
 import {
@@ -611,7 +611,10 @@ export function normalizeAircraft(
   const hex = (raw.hex ?? '').trim().toLowerCase();
   if (!hex) return null;
   if (!Number.isFinite(raw.lat) || !Number.isFinite(raw.lon)) return null;
-  const ageSec = Number.isFinite(raw.seen_pos) ? (raw.seen_pos as number) : 0;
+  // Never below 0: a negative age would win every merge (fresher() keeps the
+  // lowest), make any jump look possible to the poll-node check, and keep the
+  // aircraft held for hours while its age counted back up to the limit.
+  const ageSec = Number.isFinite(raw.seen_pos) ? Math.max(0, raw.seen_pos as number) : 0;
   if (ageSec > MAX_SEEN_POS_SECS) return null;
 
   const callsign = (raw.flight ?? '').trim() || null;
@@ -996,11 +999,143 @@ const IMPLAUSIBLE_SLACK_KM = 5;
  *  check, is quarantined (paused for an hour, then probed with one circle).
  *  Counted across requests, not per answer: one circle often holds only one
  *  or two aircraft, so a per-answer count would never reach the minimum. */
-const QUARANTINE_MIN = 3;
+const QUARANTINE_MIN = 20;
 const QUARANTINE_FRACTION = 0.2;
 /** Once this many positions have been checked, the tally is halved, so old
  *  answers fade and a node that was briefly wrong is not marked forever. */
 const QUARANTINE_WINDOW = 200;
+/** Poll-node records further than this from the centre of the circle they
+ *  were asked for are not an answer to that question. */
+const CIRCLE_SLACK_KM = 20;
+
+/**
+ * The last position (and squawk) of each aircraft as seen by a TRUSTED
+ * source: the server's own upstreams, never a node. Node records are judged
+ * against this, so a feeder can't move an aircraft and then get honest poll
+ * nodes quarantined for disagreeing with it, and nothing a node says becomes
+ * the baseline for the next check.
+ */
+interface TrustedFix {
+  lat: number;
+  lon: number;
+  /** When the position was observed (arrival minus its age). */
+  obsMs: number;
+  squawk: string | null;
+  emergencySquawk: boolean;
+  squawkObsMs: number;
+}
+const _trustedSeen = new Map<string, TrustedFix>();
+/** A trusted fix older than this is no baseline at all. */
+const TRUSTED_FIX_MAX_AGE_MS = 15 * 60_000;
+const TRUSTED_SEEN_MAX = 30_000;
+
+function noteTrustedRecords(records: readonly AdsbAircraft[], arrivedMs: number): void {
+  for (const r of records) {
+    const obsMs = arrivedMs - r.ageSec * 1000;
+    const prev = _trustedSeen.get(r.hex);
+    if (prev && prev.obsMs >= obsMs) continue;
+    _trustedSeen.delete(r.hex); // re-insert: Map order stays oldest-first
+    _trustedSeen.set(r.hex, {
+      lat: r.lat,
+      lon: r.lon,
+      obsMs,
+      squawk: r.squawk ?? prev?.squawk ?? null,
+      emergencySquawk: r.squawk !== null ? r.emergencySquawk : (prev?.emergencySquawk ?? false),
+      squawkObsMs: r.squawk !== null ? obsMs : (prev?.squawkObsMs ?? 0),
+    });
+  }
+  if (_trustedSeen.size > TRUSTED_SEEN_MAX) {
+    for (const [hex, f] of _trustedSeen) {
+      if (_trustedSeen.size <= TRUSTED_SEEN_MAX * 0.75 && arrivedMs - f.obsMs <= TRUSTED_FIX_MAX_AGE_MS) break;
+      _trustedSeen.delete(hex);
+    }
+  }
+}
+
+function trustedFix(hex: string, nowMs: number): TrustedFix | null {
+  const f = _trustedSeen.get(hex);
+  if (!f) return null;
+  if (nowMs - f.obsMs > TRUSTED_FIX_MAX_AGE_MS) {
+    _trustedSeen.delete(hex);
+    return null;
+  }
+  return f;
+}
+
+/** True when getting from `f` to (lat, lon) by obsMs needs an impossible speed. */
+function implausibleFrom(f: TrustedFix, lat: number, lon: number, obsMs: number): boolean {
+  if (obsMs <= f.obsMs) return false; // older than the baseline: the merge keeps the fresher one
+  const km = distanceKm(f.lat, f.lon, lat, lon);
+  const hours = Math.max(obsMs - f.obsMs, 1_000) / 3_600_000;
+  return km > IMPLAUSIBLE_SLACK_KM + IMPLAUSIBLE_KMH * hours;
+}
+
+/**
+ * What a node may say about an aircraft beyond where it is. Registration and
+ * type are dropped (the merge backfills them from a trusted record, and a
+ * node-only aircraft then writes none into adsb_identities). The callsign is
+ * capped at 8 characters (ICAO's limit). An emergency squawk stands only
+ * when a trusted source has the same aircraft on a squawk within the carry
+ * window; otherwise a node can't raise an emergency on its own, for a real
+ * aircraft or a made-up one.
+ */
+function vetNodeIdentity(r: AdsbAircraft, nowMs: number): AdsbAircraft {
+  const out: AdsbAircraft = { ...r, reg: null, type: null };
+  if (out.callsign !== null) out.callsign = out.callsign.slice(0, 8) || null;
+  const f = trustedFix(r.hex, nowMs);
+  if (f && f.squawk !== null && nowMs - f.squawkObsMs <= SQUAWK_CARRY_SEC * 1000) {
+    out.squawk = f.squawk;
+    out.emergencySquawk = f.emergencySquawk;
+  } else if (out.emergencySquawk || (out.squawk !== null && EMERGENCY_SQUAWKS.has(out.squawk))) {
+    out.squawk = null;
+    out.emergencySquawk = false;
+  }
+  return out;
+}
+
+/**
+ * Feeder (adsb node) records, checked before they are merged: a position that
+ * could not be reached at a plausible speed from the aircraft's last trusted
+ * fix is dropped, and identity fields go through vetNodeIdentity. An aircraft
+ * no trusted source has is kept (local coverage is what feeders are for) but
+ * can't carry an emergency or write an identity.
+ */
+export function vetFeederRecords(records: readonly AdsbAircraft[], nowMs: number): AdsbAircraft[] {
+  const out: AdsbAircraft[] = [];
+  for (const r of records) {
+    const f = trustedFix(r.hex, nowMs);
+    if (f && implausibleFrom(f, r.lat, r.lon, nowMs - r.ageSec * 1000)) continue;
+    out.push(vetNodeIdentity(r, nowMs));
+  }
+  return out;
+}
+
+/** True when a node trail point is plausible: inside Australia and, where a
+ *  trusted fix exists, reachable from it. */
+function plausibleNodeTrail(hex: string, points: ReadonlyArray<TrailPoint>, nowMs: number): boolean {
+  for (let i = 0; i < points.length; i += 1) {
+    const p = points[i]!;
+    if (!inAuBbox(p[1], p[2])) return false;
+    const q = points[i - 1];
+    if (q) {
+      const km = distanceKm(q[1], q[2], p[1], p[2]);
+      const hours = Math.max(p[0] - q[0], 1_000) / 3_600_000;
+      if (km > IMPLAUSIBLE_SLACK_KM + IMPLAUSIBLE_KMH * hours) return false;
+    }
+  }
+  const f = trustedFix(hex, nowMs);
+  const newest = points[points.length - 1];
+  return !(f && newest && implausibleFrom(f, newest[1], newest[2], newest[0]));
+}
+
+/** TEST-ONLY. */
+export function _adsbTrustForTests(): { reset(): void; note(r: AdsbAircraft[], arrivedMs: number): void } {
+  return {
+    reset: () => { _trustedSeen.clear(); _pollUnconfirmed.clear(); _pollNodeTally.clear(); },
+    note: (r, arrivedMs) => noteTrustedRecords(r, arrivedMs),
+  };
+}
+
 /** Per poll node: positions checked and found implausible, recently. */
 const _pollNodeTally = new Map<string, { checked: number; bad: number }>();
 
@@ -1014,7 +1149,7 @@ const _pollNodeTally = new Map<string, { checked: number; bad: number }>();
  */
 /** An aircraft only a poll node has reported, and which node, until another
  *  source confirms it. */
-const _pollUnconfirmed = new Map<string, { nodeId: string; atMs: number }>();
+const _pollUnconfirmed = new Map<string, { nodeId: string; ownerId: string; atMs: number }>();
 /** How long a poll node's report of an unknown aircraft waits for a second source. */
 const POLL_CONFIRM_MS = 5 * 60_000;
 const POLL_UNCONFIRMED_MAX = 20_000;
@@ -1037,14 +1172,18 @@ const OWN_UPSTREAMS_DOWN_MS = 3 * 60_000;
  */
 function confirmedNewHex(nodeId: string, hex: string, nowMs: number): boolean {
   if (nowMs - _ownUpstreamOkMs > OWN_UPSTREAMS_DOWN_MS) return true;
+  // A second node only confirms when someone ELSE runs it: two nodes of one
+  // owner (up to MAX_NODES_PER_USER) could otherwise confirm each other's
+  // made-up hexes.
+  const ownerId = pollNodeOwner(nodeId) ?? nodeId;
   const seen = _pollUnconfirmed.get(hex);
-  if (seen && nowMs - seen.atMs <= POLL_CONFIRM_MS && seen.nodeId !== nodeId) {
+  if (seen && nowMs - seen.atMs <= POLL_CONFIRM_MS && seen.nodeId !== nodeId && seen.ownerId !== ownerId) {
     _pollUnconfirmed.delete(hex);
     return true;
   }
   if (!seen || nowMs - seen.atMs > POLL_CONFIRM_MS) {
     _pollUnconfirmed.delete(hex);
-    _pollUnconfirmed.set(hex, { nodeId, atMs: nowMs });
+    _pollUnconfirmed.set(hex, { nodeId, ownerId, atMs: nowMs });
   }
   if (_pollUnconfirmed.size > POLL_UNCONFIRMED_MAX) {
     // Oldest first (insertion order). Drop stale ones, then the oldest down
@@ -1064,28 +1203,41 @@ export function _pollConfirmForTests(nodeId: string, hex: string, nowMs: number,
   return confirmedNewHex(nodeId, hex, nowMs);
 }
 
-function checkPollNodeRecords(nodeId: string, records: AdsbAircraft[], arrivedMs: number): AdsbAircraft[] {
+function checkPollNodeRecords(
+  nodeId: string,
+  records: AdsbAircraft[],
+  arrivedMs: number,
+  circle: Circle | null = null,
+  badUpfront = 0,
+): AdsbAircraft[] {
   const kept: AdsbAircraft[] = [];
-  let checked = 0;
-  let bad = 0;
-  for (const r of records) {
-    const prev = _lastSeen.get(r.hex);
+  let checked = badUpfront;
+  let bad = badUpfront;
+  for (const r0 of records) {
+    // Not an answer to the circle we asked for (a Tasmania circle can't hold
+    // an aircraft over Perth): dropped, and it counts against the node.
+    if (circle && distanceKm(circle.lat, circle.lon, r0.lat, r0.lon) > RADIUS_KM + CIRCLE_SLACK_KM) {
+      checked += 1;
+      bad += 1;
+      continue;
+    }
+    const r = vetNodeIdentity(r0, arrivedMs);
+    // Judged against TRUSTED sources only (the server's own upstreams): a
+    // feeder or another poll node must not set the baseline this checks.
+    const prev = trustedFix(r.hex, arrivedMs);
     if (!prev) {
       if (confirmedNewHex(nodeId, r.hex, arrivedMs)) kept.push(r);
       continue;
     }
     _pollUnconfirmed.delete(r.hex);
-    const prevAt = prev.atMs - prev.rec.ageSec * 1000;
     const at = arrivedMs - r.ageSec * 1000;
     // Older than what we hold: the merge keeps the fresher one anyway.
-    if (at <= prevAt) {
+    if (at <= prev.obsMs) {
       kept.push(r);
       continue;
     }
     checked += 1;
-    const km = distanceKm(prev.rec.lat, prev.rec.lon, r.lat, r.lon);
-    const hours = Math.max(at - prevAt, 1_000) / 3_600_000;
-    if (km > IMPLAUSIBLE_SLACK_KM + IMPLAUSIBLE_KMH * hours) {
+    if (implausibleFrom(prev, r.lat, r.lon, at)) {
       bad += 1;
       continue;
     }
@@ -1607,14 +1759,26 @@ async function fetchUpstream(up: Upstream, circles: readonly Circle[]): Promise<
             : [];
         const arrivedMs = Date.now();
         const records: AdsbAircraft[] = [];
+        // A poll node relaying a real upstream never sends a negative age;
+        // one that does is tampering, so it counts against the node.
+        let negativeAge = 0;
         for (const raw of ac) {
+          if (up.pollNode && Number.isFinite(raw.seen_pos) && (raw.seen_pos as number) < 0) {
+            negativeAge += 1;
+            continue;
+          }
           const norm = normalizeAircraft(raw, up.sourceId ?? up.id);
           if (!norm) continue;
           _arrivedMs.set(norm, arrivedMs);
           records.push(norm);
         }
-        if (!up.pollNode) _ownUpstreamOkMs = arrivedMs;
-        const kept = up.pollNode ? checkPollNodeRecords(up.pollNode, records, arrivedMs) : records;
+        if (!up.pollNode) {
+          _ownUpstreamOkMs = arrivedMs;
+          noteTrustedRecords(records, arrivedMs);
+        }
+        const kept = up.pollNode
+          ? checkPollNodeRecords(up.pollNode, records, arrivedMs, c, negativeAge)
+          : records;
         noteCircleAnswer(c, kept.length, arrivedMs);
         return { ok: true as const, records: kept };
       } catch (err) {
@@ -1746,6 +1910,13 @@ export function ingestNodeTrailPoints(
     .filter((p) => p[0] <= nowMs && p[0] > nowMs - TRAIL_RECENT_MS)
     .sort((a, b) => a[0] - b[0]);
   if (fresh.length === 0) return;
+  // A node's trail is drawn on the public map and archived, so it must be a
+  // path an aircraft could fly (inside Australia, no impossible jumps, and
+  // reachable from the last trusted fix). One bad point drops the batch.
+  if (!plausibleNodeTrail(hex, fresh, nowMs)) return;
+  // The poll's TRAIL_MAX_HEXES backstop runs only once a poll, so a node
+  // sending new hexes between polls could grow _trails without bound.
+  if (!_trails.has(hex) && _trails.size >= TRAIL_MAX_HEXES) return;
   // The archive keeps every one of these at the rate the receiver heard
   // them; the trail below thins them for display.
   noteAdsbNodePoints(hex, fresh);
@@ -1902,7 +2073,7 @@ export function adsbRecentAircraft(recentSec: number, nowMs: number = Date.now()
     const aged = snap.aircraft
       .filter((a) => !a.estimated)
       .map((a) => ({ ...a, ageSec: a.ageSec + held }));
-    const merged = mergeAircraft([...aged, ...nodeAdsbRecords(nowMs)])
+    const merged = mergeAircraft([...aged, ...vetFeederRecords(nodeAdsbRecords(nowMs), nowMs)])
       .filter((a) => a.ageSec <= sec && !a.estimated && inAuBbox(a.lat, a.lon));
     return {
       ...snap,
@@ -2077,7 +2248,7 @@ export async function fetchAdsbAircraft(): Promise<AdsbSnapshot> {
   // One instant for everything below: every source's age is measured to it,
   // so "freshest wins" compares like with like.
   const mergeNow = Date.now();
-  const nodeRecords = nodeAdsbRecords(mergeNow);
+  const nodeRecords = vetFeederRecords(nodeAdsbRecords(mergeNow), mergeNow);
   const nodeFeeds = nodeAdsbFeedCount();
 
   const fresh = mergeAircraft([

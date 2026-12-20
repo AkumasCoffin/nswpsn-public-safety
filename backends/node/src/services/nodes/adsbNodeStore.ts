@@ -174,12 +174,16 @@ export function nodeAdsbObservedRangeKm(nodeId: string): number | null {
   return nodeAdsbObservedRange(nodeId)?.maxKm ?? null;
 }
 
-/** The source id a node's records carry, e.g. `node:adsb-akumascoffin-a3f9`.
- *  Shows up in the aircraft's `sources[]` on the map, so a position that came
- *  from our own hardware is distinguishable from an aggregator's. */
-export function adsbNodeSourceId(nodeId: string, name: string | null): string {
-  const label = (name ?? '').trim() || nodeId.slice(0, 8);
-  return `node:${label}`;
+/** The source id a node's records carry, e.g. `node:3f9a1c2e`. Shows up in
+ *  the aircraft's `sources[]` on the map (public) and in history, so a
+ *  position that came from our own hardware is distinguishable from an
+ *  aggregator's. Opaque on purpose: it used to be the node NAME, which holds
+ *  the operator's username (and often a street or suburb), and the public
+ *  surface must never say who runs a receiver. Staff and owners map it back
+ *  to a name through /api/adsb/receivers and the feeder card. `_name` is kept
+ *  so callers don't change. */
+export function adsbNodeSourceId(nodeId: string, _name: string | null): string {
+  return `node:${nodeId.replace(/-/g, '').slice(0, 8)}`;
 }
 
 /**
@@ -373,6 +377,36 @@ interface Trace {
 
 const traces = new Map<string, Map<string, Trace>>();
 
+/**
+ * New aircraft one node may start a trace for, per minute. A real receiver
+ * meets a few new aircraft a minute even at a busy airport; a node rotating
+ * made-up hex codes could otherwise fill TRACE_MAX_AIRCRAFT (about 70 MB of
+ * points) in a few hours. Aircraft over the cap still go on the map; they
+ * just don't start a coverage trace.
+ */
+const TRACE_NEW_HEX_PER_MIN = 300;
+const newHexWindow = new Map<string, { startMs: number; count: number }>();
+
+function allowNewTrace(nodeId: string, nowMs: number): boolean {
+  const w = newHexWindow.get(nodeId);
+  if (!w || nowMs - w.startMs >= 60_000) {
+    newHexWindow.set(nodeId, { startMs: nowMs, count: 1 });
+    return true;
+  }
+  if (w.count >= TRACE_NEW_HEX_PER_MIN) return false;
+  w.count += 1;
+  return true;
+}
+
+/** Mark a trace as just seen. Re-inserting keeps each node's Map in
+ *  least-recently-seen order, so eviction takes the first entry in O(1)
+ *  instead of scanning every trace for each new aircraft. */
+function touchTrace(byHex: Map<string, Trace>, hex: string, tr: Trace, nowMs: number): void {
+  tr.lastMs = nowMs;
+  byHex.delete(hex);
+  byHex.set(hex, tr);
+}
+
 /** Fold one snapshot's positions into the node's traces. */
 function recordTraces(nodeId: string, records: AdsbAircraft[], nowMs: number): void {
   let byHex = traces.get(nodeId);
@@ -384,6 +418,7 @@ function recordTraces(nodeId: string, records: AdsbAircraft[], nowMs: number): v
   for (const r of records) {
     const tr = byHex.get(r.hex);
     if (!tr) {
+      if (!allowNewTrace(nodeId, nowMs)) continue;
       if (byHex.size >= TRACE_MAX_AIRCRAFT) evictOldestTrace(byHex);
       byHex.set(r.hex, {
         lat: [r.lat], lon: [r.lon], t: [nowMs],
@@ -414,14 +449,14 @@ function recordTraces(nodeId: string, records: AdsbAircraft[], nowMs: number): v
       (dt >= TRACE_MIN_GAP_MS && movedKm >= TRACE_MIN_MOVE_KM) ||
       dt >= TRACE_IDLE_GAP_MS;
     if (!worthStoring) {
-      tr.lastMs = nowMs;
+      touchTrace(byHex, r.hex, tr, nowMs);
       continue;
     }
 
     tr.lat.push(r.lat);
     tr.lon.push(r.lon);
     tr.t.push(nowMs);
-    tr.lastMs = nowMs;
+    touchTrace(byHex, r.hex, tr, nowMs);
     if (tr.lat.length > TRACE_MAX_POINTS) {
       tr.lat.shift();
       tr.lon.shift();
@@ -439,15 +474,9 @@ function recordTraces(nodeId: string, records: AdsbAircraft[], nowMs: number): v
  * receiver appear to have stopped hearing.
  */
 function evictOldestTrace(byHex: Map<string, Trace>): void {
-  let oldestHex: string | null = null;
-  let oldestMs = Infinity;
-  for (const [hex, tr] of byHex) {
-    if (tr.lastMs < oldestMs) {
-      oldestMs = tr.lastMs;
-      oldestHex = hex;
-    }
-  }
-  if (oldestHex) byHex.delete(oldestHex);
+  // Least recently seen first (see touchTrace).
+  const oldestHex = byHex.keys().next().value;
+  if (oldestHex !== undefined) byHex.delete(oldestHex);
 }
 
 /**
@@ -758,6 +787,7 @@ export function _resetAdsbNodeStore(): void {
   observedRangeKm.clear();
   pending.clear();
   traces.clear();
+  newHexWindow.clear();
   lastPruneMs.clear();
   authFailures.length = 0;
 }
