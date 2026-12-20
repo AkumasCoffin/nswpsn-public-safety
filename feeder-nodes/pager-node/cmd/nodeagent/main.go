@@ -196,6 +196,13 @@ func (p *program) Start(s service.Service) error {
 		defer close(p.done)
 		if err := runAgent(ctx, p.configPath); err != nil {
 			log.Printf("agent run ended with error: %v", err)
+			// A dead component (the relay could not bind its port) leaves a
+			// process that looks alive to systemd but forwards nothing. Exit
+			// non-zero so Restart=always brings up a fresh one that retries.
+			var ce componentError
+			if errors.As(err, &ce) {
+				os.Exit(1)
+			}
 		}
 	}()
 	return nil
@@ -400,6 +407,7 @@ func runAgent(ctx context.Context, configPath string) error {
 	sender := newSender(cfg)
 
 	// Launch the long-lived goroutines.
+	var runErr error
 	errCh := make(chan error, 1)
 	go func() {
 		if lerr := listener.Run(ctx); lerr != nil {
@@ -416,13 +424,21 @@ func runAgent(ctx context.Context, configPath string) error {
 		log.Printf("shutdown signal received; stopping...")
 	case e := <-errCh:
 		log.Printf("component error: %v", e)
+		runErr = componentError{e}
 	}
 
 	// Give in-flight graceful shutdowns a brief moment.
 	time.Sleep(300 * time.Millisecond)
 	log.Printf("stopped")
-	return nil
+	return runErr
 }
+
+// componentError marks a run that ended because a long-lived component died,
+// not because it was asked to stop.
+type componentError struct{ err error }
+
+func (e componentError) Error() string { return e.err.Error() }
+func (e componentError) Unwrap() error { return e.err }
 
 // sender POSTs buffered pager messages to ${server_url}/api/node-ingest/pager-upload.
 type sender struct {
@@ -546,8 +562,10 @@ func allResults(n int, r queue.SendResult) []queue.SendResult {
 }
 
 // send forwards one buffered message and maps the HTTP status to a SendResult:
-// 200 -> OK (delete); 401/403/404/413 -> Drop (delete, futile to retry);
-// anything else / network error -> Retry (keep + backoff).
+// 200 -> OK (delete); 400/401/403/411/413 -> Drop (delete, futile to retry:
+// the server rejected the message itself); anything else, including 404 (a
+// backend mid-deploy or a proxy hiccup, not a verdict on this page), 429 and
+// 5xx, or a network error -> Retry (keep + backoff).
 func (s *sender) send(contentType string, body []byte) queue.SendResult {
 	req, err := http.NewRequest(http.MethodPost, s.url, bytes.NewReader(body))
 	if err != nil {
@@ -574,7 +592,8 @@ func (s *sender) send(contentType string, body []byte) queue.SendResult {
 	switch resp.StatusCode {
 	case http.StatusOK:
 		return queue.SendOK
-	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusRequestEntityTooLarge:
+	case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden,
+		http.StatusLengthRequired, http.StatusRequestEntityTooLarge:
 		log.Printf("sender: dropping message (server returned %d — retry is futile)", resp.StatusCode)
 		return queue.SendDrop
 	default:

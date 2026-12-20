@@ -100,6 +100,7 @@ type readerManager struct {
 	rescanning bool
 	lastCfg    wsclient.PagerConfig // the config the readers are built from
 	audioLabel string               // reader label currently tapped for browser audio ("" = none)
+	labels     map[string]bool      // reader labels in the plan last applied; audioStart may only name one
 	// compOf maps each running frequency's label to the supervisor component
 	// that carries it (several labels share one when they share a dongle).
 	compOf map[string]string
@@ -344,6 +345,7 @@ func (m *readerManager) applyLocked() error {
 		}
 		usedLabel[labels[i]] = true
 	}
+	m.labels = usedLabel
 	groups, unplaced := channelize.Assign(hzOf(freqs), len(m.devices), m.perDongle())
 	for _, i := range unplaced {
 		log.Printf("readers: %s (%.4f MHz) is NOT being received: no dongle can take it (%d attached)", labels[i], freqs[i].MHz, len(m.devices))
@@ -363,7 +365,10 @@ func (m *readerManager) applyLocked() error {
 		dev := m.devices[gi]
 		ppm := dev.PPM
 		if cfg.Ppm != nil {
-			ppm = *cfg.Ppm
+			// The override comes from the server's config push. Hold it to the
+			// same bound as a measured value: anything wider is a typo or a bad
+			// push, and would detune every reader off its channel.
+			ppm = max(-maxPlausiblePPM, min(maxPlausiblePPM, *cfg.Ppm))
 		} else if !dev.PPMMeasured {
 			log.Printf("readers: SDR index=%d was idle at the last detect, so its ppm was never measured; running at 0 until the next SDR recheck", dev.Index)
 		}
@@ -504,6 +509,13 @@ func (m *readerManager) Rescan() error {
 func (m *readerManager) AudioStart(label string) error {
 	label = strings.TrimPrefix(strings.TrimSpace(label), "reader:")
 	m.mu.Lock()
+	if !m.labels[label] {
+		// Not a reader in the current plan. Tapping it would match nothing and
+		// only restart every reader (dropping pages while they come back).
+		m.mu.Unlock()
+		log.Printf("readers: audio monitor start for unknown reader %q ignored", label)
+		return nil
+	}
 	m.audioLabel = label
 	m.mu.Unlock()
 	log.Printf("readers: audio monitor start for %q", label)

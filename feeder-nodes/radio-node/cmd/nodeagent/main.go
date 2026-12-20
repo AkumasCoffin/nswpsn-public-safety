@@ -791,8 +791,10 @@ func newSender(cfg *agentcfg.Config, sdr *sdrctl.Client) *sender {
 }
 
 // send forwards one buffered call and maps the HTTP status to a SendResult:
-// 200 -> OK (delete); 401/403/404/413 -> Drop (delete, futile to retry);
-// anything else / network error -> Retry (keep + backoff).
+// 200 -> OK (delete); 400/401/403/404/411/413/422 -> Drop (delete, futile to
+// retry: the server rejected this call itself, and resending the same bytes
+// gets the same answer while blocking every call queued behind it);
+// anything else (429, 5xx) / network error -> Retry (keep + backoff).
 func (s *sender) send(contentType string, body []byte) queue.SendResult {
 	req, err := http.NewRequest(http.MethodPost, s.url, bytes.NewReader(body))
 	if err != nil {
@@ -819,7 +821,8 @@ func (s *sender) send(contentType string, body []byte) queue.SendResult {
 	switch resp.StatusCode {
 	case http.StatusOK:
 		return queue.SendOK
-	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusRequestEntityTooLarge:
+	case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound,
+		http.StatusLengthRequired, http.StatusRequestEntityTooLarge, http.StatusUnprocessableEntity:
 		log.Printf("sender: dropping call (server returned %d — retry is futile)", resp.StatusCode)
 		return queue.SendDrop
 	default:

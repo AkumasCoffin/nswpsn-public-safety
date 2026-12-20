@@ -18,6 +18,11 @@ func TestCheckRefusesHostsOffTheAllowlist(t *testing.T) {
 		"https://opendata.adsb.fi:8443/api/v3/lat/1/lon/2/dist/3",
 		"https://user:pw@opendata.adsb.fi/api/v3",
 		"https://opendata.adsb.fi.evil.example/api",
+		"https://opendata.adsb.fi/api/v2/callsign/QFA1",
+		"https://opendata.adsb.fi/api/v3/lat/1/lon/2/dist/3?x=1",
+		"https://opendata.adsb.fi/api/v3/lat/1/lon/2/dist/3/../../../all",
+		"https://api.adsb.lol/v2/point/1/2/3#frag",
+		"https://api.adsb.lol/v2/mil",
 		"not a url\x00",
 	} {
 		if _, err := Check(u); err == nil {
@@ -122,8 +127,16 @@ func TestFetchRefusesABodyOverTheCap(t *testing.T) {
 	if res.Body != "" || !strings.Contains(res.Error, "discarded") || res.Refused {
 		t.Fatalf("want a failure with no body, got status=%d err=%q bodyLen=%d", res.Status, res.Error, len(res.Body))
 	}
-	if maxBody*2 > 1<<20 {
-		// Worst case JSON escaping roughly doubles a body; keep it inside 1 MB.
-		t.Fatalf("maxBody %d leaves no room under the backend's 1 MB frame limit", maxBody)
+}
+
+// A body under maxBody can still pass the frame limit once JSON-escaped: every
+// '<' becomes \u003c. That must fail like any oversized answer.
+func TestFetchRefusesABodyThatGrowsPastTheFrame(t *testing.T) {
+	escapey := strings.Repeat("<", maxBody-10)
+	res := fetchVia(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(escapey))
+	})
+	if res.Body != "" || !strings.Contains(res.Error, "encoded") || res.Refused {
+		t.Fatalf("want a failure with no body, got status=%d err=%q bodyLen=%d", res.Status, res.Error, len(res.Body))
 	}
 }

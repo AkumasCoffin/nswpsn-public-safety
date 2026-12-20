@@ -126,6 +126,17 @@ func (c *Config) validateSecurity() error {
 			)
 		}
 	}
+	// ws_url carries the node token in its upgrade headers, so it gets the
+	// same rule: wss, or a loopback dev server.
+	if s := strings.TrimSpace(c.WSURL); s != "" {
+		u, err := url.Parse(s)
+		if err != nil {
+			return fmt.Errorf("invalid ws_url %q: %w", s, err)
+		}
+		if u.Scheme != "wss" && !isLoopbackHost(u.Hostname()) {
+			return fmt.Errorf("ws_url must be wss (got %q) — refusing to send the node token over an unencrypted socket", s)
+		}
+	}
 	return nil
 }
 

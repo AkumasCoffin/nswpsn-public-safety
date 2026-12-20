@@ -15,11 +15,12 @@ set -euo pipefail
 # --output-error=warn so a dropped audio consumer (staff stopped listening) never
 # breaks the decode pipeline; the curl streams the body with -T - (chunked).
 rtl_fm -d {{.DeviceIndex}}{{if .Gain}} -g {{.Gain}}{{end}} -p {{.PPM}} -E dc -F 0 -l 0 -A fast -f {{.FreqMHz}}M -s 22050 - \
-{{if .AudioURL}} | tee --output-error=warn >(curl -s -X POST -T - --max-time 86400 '{{.AudioURL}}' -H 'X-Pager-Source: {{.Label}}' 2>/dev/null || true) \
+{{if .AudioURL}} | tee --output-error=warn >(curl -s -X POST -T - --max-time 86400 '{{.AudioURL}}' -H 'X-Pager-Relay: 1' -H 'X-Pager-Source: {{.Label}}' 2>/dev/null || true) \
 {{end}} | multimon-ng -b1 -c {{.ProtoArgs}} -f alpha -t raw /dev/stdin \
  | while IFS= read -r line; do
      curl -s --max-time 5 '{{.RelayURL}}' \
        --data-binary "$line" \
+       -H 'X-Pager-Relay: 1' \
        -H 'X-Pager-Source: {{.Label}}' \
        -H "X-Pager-Freq: {{.FreqMHz}}" >/dev/null || true
    done

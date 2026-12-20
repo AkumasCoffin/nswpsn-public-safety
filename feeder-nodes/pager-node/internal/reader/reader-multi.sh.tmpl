@@ -24,10 +24,11 @@ post() {
   while IFS= read -r line; do
     curl -s --max-time 5 '{{.RelayURL}}' \
       --data-binary "$line" \
+      -H 'X-Pager-Relay: 1' \
       -H "X-Pager-Source: $1" \
       -H "X-Pager-Freq: $2" >/dev/null || true
   done
 }
 rtl_sdr -d {{.DeviceIndex}}{{if .Gain}} -g {{.Gain}}{{end}} -p {{.PPM}} -f {{.CentreHz}} -s {{.SampleRate}} - \
  | '{{.Exe}}' channelize {{.SampleRate}} {{.CentreHz}}{{range .Channels}} \
-     {{.Hz}} >({{if .Audio}}tee --output-error=warn >(curl -s -X POST -T - --max-time 86400 '{{$.AudioURL}}' -H 'X-Pager-Source: {{.Label}}' 2>/dev/null || true) | {{end}}multimon-ng -b1 -c {{$.ProtoArgs}} -f alpha -t raw /dev/stdin | post '{{.Label}}' '{{.FreqMHz}}'){{end}}
+     {{.Hz}} >({{if .Audio}}tee --output-error=warn >(curl -s -X POST -T - --max-time 86400 '{{$.AudioURL}}' -H 'X-Pager-Relay: 1' -H 'X-Pager-Source: {{.Label}}' 2>/dev/null || true) | {{end}}multimon-ng -b1 -c {{$.ProtoArgs}} -f alpha -t raw /dev/stdin | post '{{.Label}}' '{{.FreqMHz}}'){{end}}

@@ -176,3 +176,25 @@ func TestPortIsZeroOnceStopped(t *testing.T) {
 		t.Fatalf("a stopped proxy must not advertise a port, got %d", s.Port())
 	}
 }
+
+func TestOnlyLocalNetworksReachThePage(t *testing.T) {
+	for addr, want := range map[string]bool{
+		"127.0.0.1:5000":      true,
+		"[::1]:5000":          true,
+		"192.168.1.20:5000":   true,
+		"10.0.0.5:5000":       true,
+		"172.20.1.1:5000":     true,
+		"100.101.102.103:1":   true,
+		"[fd12::1]:5000":      true,
+		"[fe80::1]:5000":      true,
+		"[::ffff:10.1.2.3]:1": true,
+		"8.8.8.8:5000":        false,
+		"172.32.0.1:5000":     false,
+		"[2001:db8::1]:5000":  false,
+		"garbage":             false,
+	} {
+		if got := fromLocalNetwork(addr); got != want {
+			t.Errorf("fromLocalNetwork(%q) = %v, want %v", addr, got, want)
+		}
+	}
+}

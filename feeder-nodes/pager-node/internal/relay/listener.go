@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -78,10 +79,44 @@ func New(addr string, q *queue.Queue) *Listener {
 	mux.HandleFunc("/", l.handleCatchAll)
 	l.srv = &http.Server{
 		Addr:              addr,
-		Handler:           mux,
+		Handler:           guard(mux),
 		ReadHeaderTimeout: 15 * time.Second,
 	}
 	return l
+}
+
+// RelayHeader must be on every request to the relay. The reader scripts send
+// it; a web page cannot. A browser will only send a custom header after a CORS
+// preflight, which this server never answers, so a page the node's owner has
+// open cannot POST forged pages or audio to the loopback port.
+const RelayHeader = "X-Pager-Relay"
+
+// guard turns away anything that did not come from our own reader scripts:
+// requests without RelayHeader, any request a browser marked with an Origin,
+// and any Host that is not loopback (a DNS-rebinding page uses its own name).
+// The refusal is a 403, which the reader curls ignore just like a 200.
+func guard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get(RelayHeader) == "" || r.Header.Get("Origin") != "" || !loopbackHost(r.Host) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// loopbackHost reports whether a Host header names this machine's loopback.
+func loopbackHost(hostport string) bool {
+	h := hostport
+	if host, _, err := net.SplitHostPort(hostport); err == nil {
+		h = host
+	}
+	h = strings.Trim(h, "[]")
+	if strings.EqualFold(h, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
 }
 
 // Run starts the HTTP server and blocks until ctx is cancelled, then performs a

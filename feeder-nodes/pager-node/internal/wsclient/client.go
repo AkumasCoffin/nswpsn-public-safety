@@ -217,6 +217,10 @@ func (c *Client) session(ctx context.Context) (connected bool, rejected bool, er
 	log.Printf("wsclient: connected to %s", url)
 
 	c.writeMu.Lock()
+	// Cap what one server frame may make us allocate. Without it a single
+	// oversized frame (a broken or compromised backend, or a bad proxy) is
+	// read whole into memory. Config pushes and commands are a few KB.
+	conn.SetReadLimit(4 << 20)
 	c.conn = conn
 	c.writeMu.Unlock()
 

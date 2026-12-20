@@ -10,7 +10,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"io/fs"
 	"log"
+	"math"
+	"os"
+	"path/filepath"
+	"strconv"
 	"sync"
 	"time"
 
@@ -60,6 +67,68 @@ type aircraftManager struct {
 	lastStats wsclient.AdsbStats
 
 	rescanMu sync.Mutex
+	// rescanning is set (under mu) while Rescan has the decoder stopped and
+	// rtl_test holds the dongle. A config push or gain move in that window
+	// only records its change; Rescan's own relaunch picks it up. Without this
+	// a push mid-rescan started dump1090 on a device rtl_test still held.
+	rescanning bool
+}
+
+// gainFile holds the gain the autogain loop last moved to, so a restart or a
+// self-update resumes there instead of walking down from maximum again (a
+// search that takes the best part of an hour at one step per five minutes).
+const gainFile = "autogain.json"
+
+// maxPlausiblePPM bounds a ppm correction. Real dongles are within a few tens;
+// anything wider is a typo or a bad push and would detune the receiver.
+const maxPlausiblePPM = 100
+
+func (m *aircraftManager) gainPath() string { return filepath.Join(m.cfg.DataDir, gainFile) }
+
+// loadGain returns the remembered gain, or nil when there is none or it is
+// not a sane value.
+func (m *aircraftManager) loadGain() *float64 {
+	b, err := os.ReadFile(m.gainPath())
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			log.Printf("autogain: read remembered gain: %v", err)
+		}
+		return nil
+	}
+	var v struct {
+		GainDB float64 `json:"gainDb"`
+	}
+	if json.Unmarshal(b, &v) != nil || math.IsNaN(v.GainDB) || v.GainDB < 0 || v.GainDB > autogain.StartGain {
+		return nil
+	}
+	log.Printf("autogain: resuming at remembered %.1f dB", v.GainDB)
+	return &v.GainDB
+}
+
+// saveGain remembers g. Failure only costs a slower search after a restart.
+func (m *aircraftManager) saveGain(g float64) {
+	b, _ := json.Marshal(map[string]float64{"gainDb": g})
+	tmp := m.gainPath() + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		log.Printf("autogain: remember gain: %v", err)
+		return
+	}
+	if err := os.Rename(tmp, m.gainPath()); err != nil {
+		log.Printf("autogain: remember gain: %v", err)
+	}
+}
+
+// sanePosition returns lat/lon only when both are real coordinates.
+func sanePosition(lat, lon *float64) (*float64, *float64) {
+	if lat == nil || lon == nil {
+		return nil, nil
+	}
+	if math.IsNaN(*lat) || math.IsNaN(*lon) || *lat < -90 || *lat > 90 || *lon < -180 || *lon > 180 {
+		log.Printf("decoder: ignoring impossible antenna position %s,%s",
+			strconv.FormatFloat(*lat, 'f', -1, 64), strconv.FormatFloat(*lon, 'f', -1, 64))
+		return nil, nil
+	}
+	return lat, lon
 }
 
 func newAircraftManager(ctx context.Context, cfg *agentcfg.Config) *aircraftManager {
@@ -100,6 +169,10 @@ func (m *aircraftManager) ApplyBoot(cfg wsclient.AdsbConfig) (bool, error) {
 // launchLocked builds the decoder params from the applied config and restarts
 // the supervisor. Caller must hold m.mu.
 func (m *aircraftManager) launchLocked() error {
+	if m.rescanning {
+		// Rescan relaunches with m.applied once the measurement is done.
+		return nil
+	}
 	cfg := m.applied
 
 	fixed, auto, ok := decoder.ParseGain(cfg.Gain)
@@ -118,13 +191,20 @@ func (m *aircraftManager) launchLocked() error {
 		// so from dump1090's point of view gain is fixed and only the agent
 		// knows it is being adapted.
 		if m.gain == nil {
-			m.gain = autogain.New(nil)
+			m.gain = autogain.New(m.loadGain())
 		}
 		g := m.gain.Gain()
 		gainDB = &g
 	default:
 		// Fixed (or default): tear down any controller so a later switch back
 		// to "auto" starts its search fresh rather than from a stale state.
+		if m.gain != nil {
+			// Leaving auto: forget the remembered gain too, so a later switch
+			// back searches fresh rather than resuming a stale value.
+			if err := os.Remove(m.gainPath()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				log.Printf("autogain: forget remembered gain: %v", err)
+			}
+		}
 		m.gain = nil
 		gainDB = fixed
 	}
@@ -136,20 +216,26 @@ func (m *aircraftManager) launchLocked() error {
 	if ppm == nil && m.measuredPPM != nil {
 		ppm = m.measuredPPM
 	}
+	if ppm != nil && (*ppm < -maxPlausiblePPM || *ppm > maxPlausiblePPM) {
+		v := max(-maxPlausiblePPM, min(maxPlausiblePPM, *ppm))
+		log.Printf("decoder: ppm %d is outside +/-%d; using %d", *ppm, maxPlausiblePPM, v)
+		ppm = &v
+	}
+	lat, lon := sanePosition(cfg.Lat, cfg.Lon)
 
 	scriptPath, err := decoder.Write(m.cfg.DecoderDir(), decoder.Params{
 		Bin:     m.cfg.Dump1090Bin,
 		JSONDir: m.cfg.JSONDir,
 		GainDB:  gainDB,
 		PPM:     ppm,
-		Lat:     cfg.Lat,
-		Lon:     cfg.Lon,
+		Lat:     lat,
+		Lon:     lon,
 	})
 	if err != nil {
 		return err
 	}
 
-	if cfg.Lat == nil || cfg.Lon == nil {
+	if lat == nil || lon == nil {
 		// Worth saying out loud: without a position the decoder reports no
 		// range at all, and the staff Data tab's range cards stay empty. The
 		// backend requires a pin at creation, so this means something upstream
@@ -284,6 +370,7 @@ func (m *aircraftManager) Rescan() error {
 	// relaunched exactly as it was. MeasurePPM's own contract says it runs
 	// before the decoder starts; only the boot path was honouring it.
 	m.mu.Lock()
+	m.rescanning = true
 	if m.supCancel != nil {
 		m.supCancel()
 		m.supCancel = nil
@@ -301,6 +388,7 @@ func (m *aircraftManager) Rescan() error {
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.rescanning = false
 	return m.launchLocked()
 }
 
@@ -354,13 +442,14 @@ func (m *aircraftManager) considerGain(w *decoderjson.StatsWindow, now time.Time
 	if m.gain == nil {
 		return
 	}
-	_, moved := m.gain.Consider(autogain.Sample{
+	g, moved := m.gain.Consider(autogain.Sample{
 		Messages:       w.Messages,
 		StrongFraction: w.StrongFraction(),
 	}, now)
 	if !moved {
 		return
 	}
+	m.saveGain(g)
 	// The new gain is read back out of the controller by launchLocked.
 	if err := m.launchLocked(); err != nil {
 		log.Printf("autogain: restart after gain change failed: %v", err)

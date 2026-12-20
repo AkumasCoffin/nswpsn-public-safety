@@ -7,6 +7,8 @@
 //   - any host not on its own compiled-in allowlist, so a compromised or
 //     mistaken backend cannot use someone's home connection as a general
 //     proxy;
+//   - any path but that host's point query, and any query string, so even an
+//     allowed host can only be asked the one thing this agent exists for;
 //   - anything but https;
 //   - a second request to the same host inside minHostGap, so a backend bug
 //     cannot push a host past its published rate limit from this IP (the
@@ -19,11 +21,13 @@ package poller
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -32,26 +36,33 @@ import (
 	"github.com/AkumasCoffin/nswpsn-node/poll-node/internal/protocol"
 )
 
-// AllowedHosts are the only hosts this agent will ever request. Each is a free
-// ADS-B aggregator's API, and each documents a per-IP limit of about one
+// AllowedHosts are the only hosts this agent will ever request, each with the
+// one path shape it may be asked for: a point query (lat, lon, radius). Each is
+// a free ADS-B aggregator's API, and each documents a per-IP limit of about one
 // request a second or less.
-var AllowedHosts = map[string]bool{
-	"opendata.adsb.fi": true,
-	"api.adsb.lol":     true,
+var AllowedHosts = map[string]*regexp.Regexp{
+	"opendata.adsb.fi": regexp.MustCompile(`^/api/v3/lat/` + num + `/lon/` + num + `/dist/` + num + `$`),
+	"api.adsb.lol":     regexp.MustCompile(`^/v2/point/` + num + `/` + num + `/` + num + `$`),
 }
+
+// num is one decimal number in a path segment.
+const num = `-?[0-9]{1,4}(?:\.[0-9]{1,8})?`
 
 const (
 	// minHostGap is the shortest gap allowed between two requests to one
 	// host. The aggregators document one request a second; a little over
 	// that absorbs timer jitter at the backend.
 	minHostGap = 950 * time.Millisecond
-	// maxBody caps a response. A 250 nm point query is roughly 700 bytes an
-	// aircraft, so even 300 aircraft is about 210 KB. The answer goes back inside one WebSocket frame, and the
-	// backend closes any agent socket whose frame passes 1 MB (node-ws.ts
-	// MAX_PAYLOAD), so the cap leaves room for JSON escaping (at worst about
-	// double, every quote gaining a backslash) and the envelope:
-	// a bigger answer fails this one request instead of the whole connection.
+	// maxBody caps a response as read. A 250 nm point query is roughly 700
+	// bytes an aircraft, so even 300 aircraft is about 210 KB.
 	maxBody = 480 << 10
+	// maxEncoded caps the answer as it will be SENT. It goes back inside one
+	// WebSocket frame, and the backend closes any agent socket whose frame
+	// passes 1 MB (node-ws.ts MAX_PAYLOAD). JSON escaping can grow a body far
+	// more than double (a '<' becomes six bytes), so maxBody alone does not
+	// keep the frame under that; this check does, with room for the envelope.
+	// A bigger answer fails this one request instead of the whole connection.
+	maxEncoded = 1_000_000
 	// Timeout bounds, whatever the backend asks for.
 	minTimeout     = 1 * time.Second
 	maxTimeout     = 15 * time.Second
@@ -119,8 +130,12 @@ func Check(raw string) (*url.URL, error) {
 		return nil, errors.New("only the standard https port is allowed")
 	}
 	host := strings.ToLower(u.Hostname())
-	if !AllowedHosts[host] {
+	path, ok := AllowedHosts[host]
+	if !ok {
 		return nil, fmt.Errorf("host %q is not on this agent's allowlist", host)
+	}
+	if u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.RawPath != "" || !path.MatchString(u.Path) {
+		return nil, fmt.Errorf("only a point query may be asked of %s", host)
 	}
 	return u, nil
 }
@@ -219,6 +234,11 @@ func (p *Poller) Fetch(ctx context.Context, req protocol.PollRequest) protocol.P
 		return p.fail(res)
 	}
 	res.Body = string(body)
+	if enc, err := json.Marshal(res); err != nil || len(enc) > maxEncoded {
+		res.Body = ""
+		res.Error = fmt.Sprintf("answer over %d bytes once encoded; discarded", maxEncoded)
+		return p.fail(res)
+	}
 	p.ok.Add(1)
 	p.mu.Lock()
 	p.lastErr = ""

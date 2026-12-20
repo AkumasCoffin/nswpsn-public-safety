@@ -146,3 +146,20 @@ func TestAudioTapKeepsTheCurrentConfig(t *testing.T) {
 		t.Fatalf("stopping the tap reverted the config:\n%s", script)
 	}
 }
+
+// A label that names no reader in the plan must not restart the readers.
+func TestAudioStartIgnoresUnknownReader(t *testing.T) {
+	m := testManager(t)
+	if err := m.Apply(cfgAt("v1", 148.5875)); err != nil {
+		t.Fatalf("initial apply: %v", err)
+	}
+	if err := m.AudioStart("reader:NOT_A_READER"); err != nil {
+		t.Fatalf("audio start: %v", err)
+	}
+	m.mu.Lock()
+	got := m.audioLabel
+	m.mu.Unlock()
+	if got != "" {
+		t.Fatalf("audioLabel = %q, want it left empty", got)
+	}
+}

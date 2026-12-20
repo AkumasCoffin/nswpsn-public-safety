@@ -483,6 +483,10 @@ func (c *Client) session(ctx context.Context) (connected bool, rejected bool, er
 	log.Printf("wsclient: connected to %s", url)
 
 	c.writeMu.Lock()
+	// Cap what one server frame may make us allocate. Without it a single
+	// oversized frame (a broken or compromised backend, or a bad proxy) is
+	// read whole into memory. A radio config push carries every talkgroup of every agency, so this is generous; it bounds a bad frame, it does not size a normal one.
+	conn.SetReadLimit(16 << 20)
 	c.conn = conn
 	c.writeMu.Unlock()
 

@@ -106,11 +106,53 @@ func (s *Server) Run(ctx context.Context) error {
 }
 
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
-	if !allowed(r) {
+	if !fromLocalNetwork(r.RemoteAddr) || !allowed(r) {
 		http.NotFound(w, r)
 		return
 	}
 	s.proxy.ServeHTTP(w, r)
+}
+
+// localNets are the networks a home LAN (or a tailnet) can be on. The page is
+// for the owner's own network, so a port-forward or a UPnP mapping that puts it
+// on the internet must not make it public. Proxies are not trusted: RemoteAddr
+// is the TCP peer, never a header.
+var localNets = func() []*net.IPNet {
+	var out []*net.IPNet
+	for _, c := range []string{
+		"127.0.0.0/8", "::1/128", // loopback
+		"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", // RFC 1918
+		"100.64.0.0/10",  // CGNAT range, used by Tailscale
+		"169.254.0.0/16", // IPv4 link-local
+		"fc00::/7",       // IPv6 unique local
+		"fe80::/10",      // IPv6 link-local
+	} {
+		_, n, _ := net.ParseCIDR(c)
+		out = append(out, n)
+	}
+	return out
+}()
+
+// fromLocalNetwork reports whether the TCP peer is on a private or local
+// network.
+func fromLocalNetwork(remoteAddr string) bool {
+	h, _, err := net.SplitHostPort(remoteAddr)
+	if err != nil {
+		h = remoteAddr
+	}
+	ip := net.ParseIP(h)
+	if ip == nil {
+		return false
+	}
+	if v4 := ip.To4(); v4 != nil {
+		ip = v4
+	}
+	for _, n := range localNets {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return false
 }
 
 // allowed is the whole policy: the listener page, its files, the public stats

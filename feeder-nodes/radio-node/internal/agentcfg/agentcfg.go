@@ -134,7 +134,7 @@ func Load(path string) (*Config, error) {
 // its sha256 together and serve a matching malicious binary → fleet-wide RCE.
 // Require https except for a loopback dev server. The local relay is
 // unauthenticated by design (rdio downstreams can't auth), so it must bind
-// loopback — a non-loopback bind is warned about loudly.
+// loopback — a non-loopback bind is refused, as the pager agent does.
 func (c *Config) validateSecurity() error {
 	if s := strings.TrimSpace(c.ServerURL); s != "" {
 		u, err := url.Parse(s)
@@ -148,13 +148,24 @@ func (c *Config) validateSecurity() error {
 			)
 		}
 	}
+	// ws_url carries the node token in its upgrade headers, so it gets the
+	// same rule: wss, or a loopback dev server.
+	if s := strings.TrimSpace(c.WSURL); s != "" {
+		u, err := url.Parse(s)
+		if err != nil {
+			return fmt.Errorf("invalid ws_url %q: %w", s, err)
+		}
+		if u.Scheme != "wss" && !isLoopbackHost(u.Hostname()) {
+			return fmt.Errorf("ws_url must be wss (got %q) — refusing to send the node token over an unencrypted socket", s)
+		}
+	}
 	if a := strings.TrimSpace(c.RelayAddr); a != "" {
 		host, _, err := net.SplitHostPort(a)
 		if err != nil {
 			host = a
 		}
 		if !isLoopbackHost(host) {
-			log.Printf("WARNING: relay_addr %q is not loopback; the local relay is unauthenticated — any host that can reach it can inject calls under this node's identity", a)
+			return fmt.Errorf("relay_addr %q is not loopback — the local relay is unauthenticated, so any host that can reach it could inject calls under this node's identity; bind it to 127.0.0.1", a)
 		}
 	}
 	// local_listen_addr is meant to be reachable from the network; it only
