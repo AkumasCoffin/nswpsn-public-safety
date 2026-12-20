@@ -410,17 +410,24 @@ export async function fetchPager(): Promise<PagerSnapshot> {
 
   const out: PagerMessage[] = [];
   for (const [incId, items] of groups) {
-    // Canonical coords = first coord-bearing message in the group; may stay
-    // null (e.g. an FRNSW FRINC turnout group has no coords at all). Coordless
-    // groups are still emitted so they reach the archive/logs — the map paths
-    // skip null coords, so they never draw a pin.
+    // Canonical coords = the EARLIEST coord-bearing message in the group
+    // (lowest timestamp, then lowest Pagermon id); may stay null (e.g. an
+    // FRNSW FRINC turnout group has no coords at all). Coordless groups are
+    // still emitted so they reach the archive/logs — the map paths skip null
+    // coords, so they never draw a pin. Earliest, not newest: Pagermon lists
+    // newest first, so "first in the list" let any later page quoting the
+    // same incident id (a fake one included) move the real incident's pin.
     let canonLat: number | null = null;
     let canonLon: number | null = null;
+    let canonKey: [number, number] | null = null;
     for (const it of items) {
-      if (it.lat !== null && it.lon !== null) {
+      if (it.lat === null || it.lon === null) continue;
+      const ts = typeof it.msg.timestamp === 'number' && Number.isFinite(it.msg.timestamp) ? it.msg.timestamp : Infinity;
+      const id = typeof it.msg.id === 'number' && Number.isFinite(it.msg.id) ? it.msg.id : Infinity;
+      if (canonKey === null || ts < canonKey[0] || (ts === canonKey[0] && id < canonKey[1])) {
+        canonKey = [ts, id];
         canonLat = it.lat;
         canonLon = it.lon;
-        break;
       }
     }
 

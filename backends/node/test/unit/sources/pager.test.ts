@@ -287,6 +287,25 @@ describe('pager.fetchPager', () => {
     );
   });
 
+  it('takes an incident\'s pin from its EARLIEST page, so a later page cannot move it', async () => {
+    configMock['PAGERMON_URL'] = 'http://pager.example/api/messages';
+    fetchJsonMock.mockResolvedValueOnce({
+      // Pagermon order: newest first. The newest page quotes the same incident
+      // with different coords (a fake, or a correction we don't trust).
+      messages: [
+        { id: 9, address: '1418811', timestamp: 1700000500, message: 'Incident 25-139605 [149.1,-35.3] respond' },
+        { id: 4, address: '1418811', timestamp: 1700000000, message: 'Incident 25-139605 [151.2,-33.8] respond' },
+      ],
+    });
+    const { fetchPager } = await import('../../../src/sources/pager.js');
+    const out = await fetchPager();
+    expect(out.count).toBe(2);
+    for (const m of out.messages) {
+      expect(m.lat).toBe(-33.8);
+      expect(m.lon).toBe(151.2);
+    }
+  });
+
   it('includes apikey query param when configured', async () => {
     configMock['PAGERMON_URL'] = 'http://pager.example/api/messages';
     configMock['PAGERMON_API_KEY'] = 'sek=ret';

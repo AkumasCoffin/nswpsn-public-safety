@@ -153,6 +153,40 @@ function formFirstString(form: BodyData<{ all: true }>, name: string): string | 
   return typeof first === 'string' ? first : null;
 }
 
+/**
+ * The multipart fields a radio node's upload may carry to central rdio —
+ * exactly what a local rdio downstream sends, minus every label. Anything
+ * else is dropped: label fields (systemLabel, talkgroupLabel/Name/Tag/Group)
+ * so labels only ever come from central's own config, and rdio's field
+ * aliases (systemId, talkgroupId, patched_talkgroups) and duplicate values,
+ * which rdio resolves differently from the relay's own checks (rdio keeps the
+ * LAST value of a field, the PF filter read the first). One value per field.
+ */
+const CALL_UPLOAD_FIELDS: ReadonlySet<string> = new Set([
+  'audio', 'audioName', 'audioType', 'dateTime', 'frequency', 'frequencies',
+  'patches', 'source', 'sources', 'system', 'talkgroup',
+]);
+
+/** A call's dateTime may be this far from the server clock, either way. */
+const CALL_MAX_SKEW_MS = 48 * 60 * 60_000;
+
+/** rdio's dateTime: unix seconds (digits) or RFC 3339. Null when neither. */
+export function parseCallDateTime(raw: string | null): Date | null {
+  if (raw === null) return null;
+  const s = raw.trim();
+  if (/^\d+$/.test(s)) {
+    const d = new Date(Number(s) * 1000);
+    return Number.isFinite(d.getTime()) ? d : null;
+  }
+  const t = Date.parse(s);
+  return Number.isFinite(t) ? new Date(t) : null;
+}
+
+/** Per-node call upload limit. A busy radio node is a few calls a minute per
+ *  talkgroup; 120/min leaves room for a backlog drain and still bounds a
+ *  hostile node. Answered 429, which the agent retries — never an ack. */
+const callUploadRateOk = makeNodeRateLimiter(120, 60_000);
+
 // Shared auth-failure response. Centralises the status + X-Node-Reason header
 // mapping so every ingest endpoint reports the same reason the WS handshake
 // does. Agents that recognise the header self-disable on terminal reasons
@@ -207,9 +241,20 @@ nodeIngestRouter.post('/api/node-ingest/call-upload', async (c) => {
   if (r.installId && r.installId !== installId) {
     return installMismatchResponse(c);
   }
+  // Calls come from radio nodes only. Every other radio route checks the
+  // kind; this one did not, so a pager or ADS-B node with its feed on could
+  // post calls into any central rdio system under the internal key.
+  if (r.kind !== 'radio') {
+    return c.json({ error: 'not a radio node' }, 403);
+  }
   const node = { id: r.nodeId, feed_enabled: r.feedEnabled };
   // NOTE: `enabled` (capture on/off) is NOT gated here — with capture off the
   // agent isn't decoding so no calls arrive; feed_enabled is the upload control.
+
+  if (!callUploadRateOk(node.id)) {
+    log.warn(`node relay: RATE-LIMITED node=${node.id.slice(0, 8)}`);
+    return c.json({ error: 'rate limited' }, 429);
+  }
 
   // 5. Size guard (manual — see MAX_CALL_BYTES comment). Legit uploads (the
   //    agent's Go sender, which posts a fixed []byte) always carry a
@@ -243,8 +288,9 @@ nodeIngestRouter.post('/api/node-ingest/call-upload', async (c) => {
     try {
       // The call's OWN start time, not arrival time, so a late delivery still
       // finds the calls it belongs to.
-      const epoch = Number(formFirstString(form, 'dateTime') ?? '');
-      const startedAt = Number.isFinite(epoch) ? new Date(epoch * 1000) : new Date();
+      // rdio downstreams send RFC 3339, older senders unix seconds; reading
+      // only the numeric form put every forwarded call at "now".
+      const startedAt = parseCallDateTime(formFirstString(form, 'dateTime')) ?? new Date();
       // AUTOMATIC patches. vce sends the talkgroups it saw carrying this
       // transmission as `patches` (RdioScannerBroadcaster), and this upload is
       // the ONLY place that reaches us — the activity feed the grouping runs on
@@ -303,24 +349,32 @@ nodeIngestRouter.post('/api/node-ingest/call-upload', async (c) => {
     return c.json({ ok: true, fed: false });
   }
 
-  // 7. Rebuild a FormData, copying every field/file EXCEPT `key`, which we
-  //    replace with the server-held internal key. Repeated keys arrive as
-  //    arrays (all: true) — append each. Files keep their filename + we grab
-  //    the audio file's size for the per-node byte rollup.
+  // 7. Rebuild a FormData from CALL_UPLOAD_FIELDS only, ONE value each (the
+  //    first — the same one the PF filter above read). `key` is never copied:
+  //    the internal key is force-set below so the node can never inject an
+  //    alternate central-rdio key. Files keep their filename + we grab the
+  //    audio file's size for the per-node byte rollup.
   const fd = new FormData();
   let bytes = 0;
   for (const [name, value] of Object.entries(form)) {
-    // Drop any incoming `key` — the internal key is force-set below so the
-    // node can never inject an alternate central-rdio key.
-    if (name === 'key') continue;
-    const values = Array.isArray(value) ? value : [value];
-    for (const v of values) {
-      if (v instanceof File) {
-        fd.append(name, v, v.name);
-        if (name === 'audio') bytes = v.size;
-      } else {
-        fd.append(name, v);
-      }
+    if (!CALL_UPLOAD_FIELDS.has(name)) continue;
+    const v = Array.isArray(value) ? value[0] : value;
+    if (v === undefined) continue;
+    if (name === 'audio') {
+      if (!(v instanceof File)) continue;
+      fd.append(name, v, v.name);
+      bytes = v.size;
+    } else if (typeof v === 'string') {
+      fd.append(name, v);
+    }
+  }
+  // dateTime from the node's clock: kept when within ±48h of ours, else the
+  // receipt time (a node clock that far out would file the call days away
+  // and could make rdio's duplicate check drop a real call).
+  {
+    const dt = parseCallDateTime(formFirstString(form, 'dateTime'));
+    if (!dt || Math.abs(dt.getTime() - Date.now()) > CALL_MAX_SKEW_MS) {
+      fd.set('dateTime', new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'));
     }
   }
   // set() (not append()) guarantees exactly one `key`, present even if the
@@ -370,6 +424,14 @@ nodeIngestRouter.post('/api/node-ingest/call-upload', async (c) => {
   log.warn(
     `node relay: upstream ${resp.status} node=${node.id.slice(0, 8)} ${snippet}`,
   );
+  // A 4xx from central about THIS call (incomplete, unknown system or
+  // talkgroup) can't be fixed by retrying: 422 tells the agent to drop it
+  // instead of blocking its queue behind it for 5 minutes. 401/403 (our
+  // internal key refused) and 429 are relay-side problems, so they stay 502
+  // and the call waits for the fix like any outage.
+  if (resp.status >= 400 && resp.status < 500 && ![401, 403, 408, 429].includes(resp.status)) {
+    return c.json({ error: 'upstream rejected', status: resp.status }, 422);
+  }
   return c.json({ error: 'upstream rejected', status: resp.status }, 502);
 });
 
@@ -867,6 +929,27 @@ const PAGER_BATCH_MAX = 25;
 const pagerRxRateOk = makeNodeRateLimiter(1800, 60_000);
 const pagerForwardRateOk = makeNodeRateLimiter(120, 60_000);
 
+/** POCSAG / FLEX capcode: 1-10 digits. */
+const PAGER_ADDRESS_RE = /^\d{1,10}$/;
+/** How far ahead of the server clock a node's page time may be. */
+const PAGER_MAX_FUTURE_MS = 60_000;
+/** Oldest page time accepted as-is: a queue backlog after an outage. Older
+ *  than this is a broken clock, not a backlog, and gets the receipt time. */
+const PAGER_MAX_PAST_MS = 24 * 60 * 60_000;
+
+/**
+ * The page time to store and forward: the node's own time when it is within
+ * [now - 24h, now + 60s], else the server's receipt time. Always returns an
+ * ISO string.
+ */
+export function clampPagerTimestamp(ts: string | undefined, nowMs: number): string {
+  const t = ts ? new Date(ts).getTime() : NaN;
+  if (!Number.isFinite(t) || t > nowMs + PAGER_MAX_FUTURE_MS || t < nowMs - PAGER_MAX_PAST_MS) {
+    return new Date(nowMs).toISOString();
+  }
+  return new Date(t).toISOString();
+}
+
 const PagerMsgSchema = z.object({
   // POCSAG capcode / address (digits). Kept as a string — Pagermon treats it as text.
   address: z.string().min(1).max(32),
@@ -904,6 +987,20 @@ async function relayOnePagerMessage(
     log.warn(`pager relay: RATE-LIMITED rx node=${node.id.slice(0, 8)}`);
     return { acked: false, why: 'rate limit' };
   }
+
+  // A POCSAG/FLEX address is digits only. The agent only ever emits digits,
+  // so anything else came from a hand-made request; it is never forwarded
+  // (Pagermon has built SQL from the address) and is acked as dropped so a
+  // queue holding one can't wedge on it.
+  parsed.address = parsed.address.trim();
+  if (!PAGER_ADDRESS_RE.test(parsed.address)) {
+    log.warn(`pager relay: BAD ADDRESS ${JSON.stringify(parsed.address.slice(0, 32))} dropped node=${node.id.slice(0, 8)}`);
+    return { acked: true, dropped: 'bad address' };
+  }
+  // The node's clock is not trusted: a future time would pin the page to the
+  // top of Pagermon's newest-first list (and out of the 30-day prune), a stale
+  // one (a Pi booted without an RTC) would hide it from Discord and fleet jobs.
+  parsed.timestamp = clampPagerTimestamp(parsed.timestamp, Date.now());
 
   const rawMessage = parsed.message;
   parsed.message = sanitizePagerText(parsed.message);
