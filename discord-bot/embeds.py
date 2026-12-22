@@ -1672,7 +1672,8 @@ class EmbedBuilder:
 
         if alert_type in self._INCIDENT_TYPES:
             return self.build_incident_container(
-                data, alert_type, previous_message=previous_message)
+                data, alert_type, previous_message=previous_message,
+                warning_was=alert.get('warning_was'))
         elif alert_type == 'firms':
             return self.build_firms_container(data)
         elif alert_type.startswith('bom_'):
@@ -1719,9 +1720,18 @@ class EmbedBuilder:
                 return color
         return default
 
+    # The severity scale's own tokens (shared/alert-catalog.json), in words.
+    _WARNING_WORDS = {'advice': 'Advice', 'watch_and_act': 'Watch and Act',
+                      'emergency': 'Emergency Warning'}
+
     def build_incident_container(self, data: Dict[str, Any], alert_type: str,
-                                 previous_message: Dict[str, Any] = None):
-        """The shared card for every emergency-service incident feed."""
+                                 previous_message: Dict[str, Any] = None,
+                                 warning_was: Optional[str] = None):
+        """The shared card for every emergency-service incident feed.
+
+        `warning_was` is set when the post is because the warning level rose:
+        the severity token it rose from, '' for no warning.
+        """
         data = data or {}
         props = data.get('properties') or {}
 
@@ -1765,7 +1775,12 @@ class EmbedBuilder:
         )
 
         fields = []
-        upd = self._update_line(previous_message, status, alert_level)
+        if warning_was is not None and alert_level:
+            was = self._WARNING_WORDS.get(warning_was)
+            upd = (f"**Warning raised** {was} → {alert_level}" if was
+                   else f"**Warning issued** {alert_level}")
+        else:
+            upd = self._update_line(previous_message, status, alert_level)
         if upd:
             fields = []          # the update line leads; it is not a field
             headline = self._join([upd, headline], sep='\n')

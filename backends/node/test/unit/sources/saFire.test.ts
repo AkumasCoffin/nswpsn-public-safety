@@ -37,7 +37,7 @@ import {
   saMfsActiveSnapshot,
   saResourcesText,
   saTypeCase,
-  saWarningLevel,
+  saWarning,
   toSaFeature,
 } from '../../../src/sources/saFire.js';
 import { saFireRouter } from '../../../src/api/sa-fire.js';
@@ -171,31 +171,37 @@ describe('saIncidentLevel', () => {
   });
 });
 
-describe('saWarningLevel — only a published warning sets the AWS level', () => {
-  const update = { is_warning: false, warning_type: '', url: 'u' };
+describe('saWarning — only a published warning sets the AWS level', () => {
+  const warn = (category: string, warning_type = '') => ({ is_warning: true, category, warning_type });
 
   it('is empty for incident updates, which are not warnings', () => {
-    expect(saWarningLevel([update])).toBe('');
-    expect(saWarningLevel([])).toBe('');
-    expect(saWarningLevel(undefined)).toBe('');
+    const none = { level: '', action: '' };
+    expect(saWarning([{ is_warning: false, category: '', warning_type: '', url: 'u' }])).toEqual(none);
+    expect(saWarning([])).toEqual(none);
+    expect(saWarning(undefined)).toEqual(none);
   });
 
-  it('reads the AWS level from warning_type', () => {
-    expect(saWarningLevel([{ is_warning: true, warning_type: 'Advice' }])).toBe('Advice');
-    expect(saWarningLevel([{ is_warning: true, warning_type: 'WATCH AND ACT' }])).toBe('Watch and Act');
-    expect(saWarningLevel([{ is_warning: true, warning_type: 'Emergency Warning' }])).toBe('Emergency Warning');
+  // Pairs as the CFS published them for the Pata and Rockleigh fires, 22 Dec 2026.
+  it.each([
+    ['Watch and Act', 'Prepare to Leave'],
+    ['Advice', 'Stay Informed'],
+    ['Emergency Warning', 'Take Shelter Now'],
+  ])('reads %s from category and keeps "%s" as the action', (level, action) => {
+    expect(saWarning([warn(level, action)])).toEqual({ level, action });
   });
 
-  it('takes the most serious when there are several', () => {
-    expect(saWarningLevel([
-      { is_warning: true, warning_type: 'Advice' },
-      { is_warning: true, warning_type: 'Emergency Warning' },
-      { is_warning: true, warning_type: 'Watch and Act' },
-    ])).toBe('Emergency Warning');
+  it('takes the most serious when there are several, with its own action', () => {
+    expect(saWarning([
+      warn('Advice', 'Stay Informed'),
+      warn('EMERGENCY WARNING', 'Leave Now'),
+      warn('Watch and Act', 'Prepare to Leave'),
+    ])).toEqual({ level: 'Emergency Warning', action: 'Leave Now' });
   });
 
-  it('keeps unfamiliar warning wording rather than guessing a level', () => {
-    expect(saWarningLevel([{ is_warning: true, warning_type: 'Bushfire Message' }])).toBe('Bushfire Message');
+  it('never guesses a level from the action or from an unfamiliar category', () => {
+    expect(saWarning([warn('', 'Leave Now')])).toEqual({ level: '', action: 'Leave Now' });
+    expect(saWarning([warn('Bushfire Message')])).toEqual({ level: 'Bushfire Message', action: '' });
+    expect(saWarning([warn('Bushfire Message'), warn('Advice', 'Stay Informed')]).level).toBe('Advice');
   });
 });
 
@@ -294,7 +300,7 @@ describe('toSaFeature', () => {
     const f = toSaFeature({
       ...CFS_NEW,
       messages: [
-        { id: '20261219100000', category: 'Advice', is_warning: true, warning_type: 'Advice', title: 'OLD', url: 'https://x/old' },
+        { id: '20261219100000', category: 'Advice', is_warning: true, warning_type: 'Stay Informed', title: 'OLD', url: 'https://x/old' },
         { id: '20261219180000', category: '', is_warning: false, title: 'NEW', url: 'https://x/new' },
         { id: '20261219190000', category: '', is_warning: false, title: 'NO LINK', url: '' },
       ],
@@ -303,6 +309,7 @@ describe('toSaFeature', () => {
     expect(f.properties.url).toBe('https://x/new');
     // The warning still sets the level even though a later update is newer.
     expect(f.properties.alertLevel).toBe('Advice');
+    expect(f.properties.action).toBe('Stay Informed');
 
     const none = toSaFeature({ ...CFS_NEW, messages: [] }, 'SACFS')!;
     expect(none.properties.text).toBe('');

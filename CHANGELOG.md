@@ -21,6 +21,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased] — Fleet accounts
 
+### Fixed (fire warnings)
+- **fires:** SA CFS warning levels are read from the message's `category`. The
+  call to action beside it ("Prepare to Leave", "Take Shelter Now") was being
+  read as the level, so no CFS warning had a real one and an Emergency Warning
+  drew as an ordinary pin. The action is now its own field, `action`, which the
+  Discord card shows.
+- **bot:** a fire whose warning level rises posts again even when its status has
+  not changed (NSW RFS, VIC, SA and NT incidents). A level that falls does not.
+
 ### Changed (Essential Energy)
 - **power:** Essential Energy's outages are read by loading its public outage
   page in a plain headed Chromium, once every 5 minutes, and taking the JSON

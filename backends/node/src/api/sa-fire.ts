@@ -53,6 +53,7 @@ const SaIncidents = featureCollection(
     incidentProperties({
       layer: Layer(['fire', 'flood', 'hazard']),
       incidentLevel: z.string().describe('SA incident level, "Level 1" to "Level 3": the size of the job, not a public warning'),
+      action: z.string().describe('CFS: what the attached warning says to do, e.g. "Prepare to Leave"; empty when none'),
       district: z.string().describe('Fire ban district'),
       resources: z.number().nullable().describe('CFS: appliances turned out'),
       aircraft: z.number().nullable().describe('CFS: aircraft turned out'),

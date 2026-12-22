@@ -69,6 +69,8 @@ export interface SaFeature {
      * attached ("Advice", "Watch and Act", "Emergency Warning"), else ''.
      */
     alertLevel: string;
+    /** CFS only: what the attached warning says to do ("Leave Now"), else ''. */
+    action: string;
     /**
      * SA's own incident level, "Level 1".."Level 3" — how big the job is,
      * not what the public has been told. Kept apart from alertLevel: every
@@ -133,7 +135,7 @@ function asInt(v: unknown): number | null {
  * The CFS sends "L1", the MFS a number, and older CFS records a number
  * too, so all three are read. This is the size of the job (it is 1 for a
  * grass fire with no appliances and for a car crash alike), NOT a public
- * warning — see saWarningLevel for that.
+ * warning — see saWarning for that.
  */
 export function saIncidentLevel(level: unknown): string {
   const m = /^L?\s*([1-3])$/i.exec(asString(level));
@@ -149,32 +151,33 @@ const AWS_LEVELS: readonly [RegExp, string][] = [
 
 /**
  * The Australian Warning System level of the warnings attached to a CFS
- * incident, or '' when none is.
+ * incident, and what that warning tells people to do.
  *
- * The new feed marks each message `is_warning` and names its
- * `warning_type`. A message that is not a warning is an incident update
- * and sets no level. A warning whose type is not one of the three AWS
- * names keeps its own wording rather than being guessed into one.
+ * The CFS names the level in `category` ("Watch and Act") and the call to
+ * action in `warning_type` ("Prepare to Leave"). The action is never read
+ * as a level: "Leave Now" goes out with more than one of them. A message
+ * that is not marked `is_warning` is an incident update and sets nothing.
+ * With several warnings the most serious wins, and the action is that
+ * warning's own. A category that is not one of the three AWS names keeps
+ * its own wording rather than being guessed into one.
  */
-export function saWarningLevel(messages: unknown): string {
-  if (!Array.isArray(messages)) return '';
+export function saWarning(messages: unknown): { level: string; action: string } {
+  let out = { level: '', action: '' };
+  if (!Array.isArray(messages)) return out;
   let best = -1;
-  let other = '';
   for (const m of messages) {
     if (!m || typeof m !== 'object') continue;
     const msg = m as Record<string, unknown>;
     if (msg['is_warning'] !== true) continue;
-    const kind = tidy(msg['warning_type']) || tidy(msg['category']);
-    const rank = AWS_LEVELS.findIndex(([re]) => re.test(kind));
-    if (rank === -1) {
-      if (!other && kind) other = kind;
-      continue;
-    }
-    const score = AWS_LEVELS.length - rank;
-    if (score > best) best = score;
+    const category = tidy(msg['category']);
+    const action = tidy(msg['warning_type']);
+    const rank = AWS_LEVELS.findIndex(([re]) => re.test(category));
+    const score = rank === -1 ? 0 : AWS_LEVELS.length - rank;
+    if (score <= best) continue;
+    best = score;
+    out = { level: rank === -1 ? category : AWS_LEVELS[rank]![1], action };
   }
-  if (best > 0) return AWS_LEVELS[AWS_LEVELS.length - best]![1];
-  return other;
+  return out;
 }
 
 /** Words that stay as they are when a type is title-cased. */
@@ -404,6 +407,7 @@ function toCfsFeature(p: Record<string, unknown>): SaFeature | null {
   const resources = asInt(res['ground']);
   const aircraft = asInt(res['aircraft']);
   const msg = latestMessage(p['messages']);
+  const warning = saWarning(p['messages']);
 
   return {
     type: 'Feature',
@@ -413,7 +417,8 @@ function toCfsFeature(p: Record<string, unknown>): SaFeature | null {
       guid: `sa:cfs:${id}`,
       status,
       location: locationFor(name, district),
-      alertLevel: saWarningLevel(p['messages']),
+      alertLevel: warning.level,
+      action: warning.action,
       incidentLevel: saIncidentLevel(inc['level']),
       fireType: kind,
       responsibleAgency: 'SACFS',
@@ -473,6 +478,7 @@ export function toSaFeature(raw: unknown, agency: SaAgency): SaFeature | null {
       location: locationFor(name, district),
       // The flat feeds carry no warnings, only the incident level.
       alertLevel: '',
+      action: '',
       incidentLevel: saIncidentLevel(p['Level']),
       fireType: kind,
       responsibleAgency: agency,

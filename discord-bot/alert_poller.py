@@ -7,6 +7,7 @@ import asyncio
 import hashlib
 import logging
 import re
+import time
 from collections import Counter
 from datetime import datetime, timezone, timedelta
 from typing import List, Dict, Any, Optional
@@ -68,6 +69,12 @@ class AlertPoller:
         # cycle 2 every active item for it fired as "new": exactly the
         # restart flood the bootstrap exists to prevent.
         self._bootstrapped: set = set()
+
+        # alert_type -> {incident guid: (warning rank, when it was last listed)},
+        # so a fire whose warning level rises posts again even though its status,
+        # which is what its id is built from, has not moved. In memory only: a
+        # restart takes the levels it finds as its baseline, like the bootstrap.
+        self._warning_ranks: Dict[str, Dict[str, tuple]] = {}
 
         # Shared HTTP session — created lazily on first use so it binds to
         # the running event loop. The subscribed endpoints are fetched each 60s cycle;
@@ -484,6 +491,55 @@ class AlertPoller:
     # keeps a pass to one message.
     REBASELINE_EXEMPT = frozenset({'firms'})
 
+    # How long a level is remembered once its incident leaves the feed, so one
+    # that drops out for a few polls is still compared with what it was.
+    WARNING_RANK_KEEP_S = 7 * 86400
+
+    @staticmethod
+    def _warning_rank(alert_type: str, item: Dict[str, Any]) -> int:
+        """A record's place on its type's warning scale: 1 Advice, 2 Watch and
+        Act, 3 Emergency Warning; 0 when it carries none of them."""
+        token = alert_catalog.severity_token(alert_type, item)
+        scale = alert_catalog.severity_tokens(alert_type)
+        return scale.index(token) + 1 if token in scale else 0
+
+    def _raised_warnings(self, alert_type: str, items: List[Dict[str, Any]]) -> tuple:
+        """The incidents whose warning level rose since the last fetch.
+
+        Returns ({alert id: the rank it rose from}, {guid: rank now}). The
+        second is for _remember_warnings, once the fetch has been dealt with:
+        a database error before then leaves the rise to be found again.
+
+        Only the incident feeds. The warning feeds (geo_fire_warning) carry
+        the level in their ids. An incident not met before is not a rise: it
+        is new, and posts for that. A level that falls is only remembered, so
+        easing off stays quiet and a second rise posts again.
+        """
+        if alert_type not in alert_catalog.keys_with_shape('geo_fire'):
+            return {}, {}
+        known = self._warning_ranks.get(alert_type, {})
+        raised: Dict[str, int] = {}
+        ranks: Dict[str, int] = {}
+        for item in items:
+            props = item.get('properties') or {}
+            guid = props.get('guid') or props.get('link') or props.get('title')
+            if not guid:
+                continue
+            rank = self._warning_rank(alert_type, item)
+            # Listed twice in one fetch: the more serious one counts.
+            ranks[guid] = max(rank, ranks.get(guid, 0))
+            if guid in known and rank > known[guid][0]:
+                raised[self._get_alert_id(alert_type, item)] = known[guid][0]
+        return raised, ranks
+
+    def _remember_warnings(self, alert_type: str, ranks: Dict[str, int]) -> None:
+        """Keep this fetch's levels, and forget incidents long out of the feed."""
+        now = time.monotonic()
+        known = self._warning_ranks.setdefault(alert_type, {})
+        known.update({guid: (rank, now) for guid, rank in ranks.items()})
+        for guid in [g for g, (_, at) in known.items() if now - at > self.WARNING_RANK_KEEP_S]:
+            del known[guid]
+
     @staticmethod
     def _record_state(item: Any) -> str:
         """The state a record says it is in (properties.state), '' for none."""
@@ -503,6 +559,7 @@ class AlertPoller:
     async def _new_alerts_for(self, loop, alert_type: str, data: Any) -> List[Dict[str, Any]]:
         """The alerts in one fetched feed that have not been seen, marked seen."""
         items = self._extract_items(alert_type, data)
+        raised, warning_ranks = self._raised_warnings(alert_type, items)
 
         # On a source's first SUCCESSFUL fetch after startup, bootstrap
         # it: mark every currently-active item as seen without firing
@@ -525,6 +582,7 @@ class AlertPoller:
             batch = [(alert_type, self._get_alert_id(alert_type, item)) for item in items]
             await loop.run_in_executor(None, self.db.mark_alerts_seen_batch, batch)
             self._bootstrapped.add(alert_type)
+            self._remember_warnings(alert_type, warning_ranks)
             return []
         logger.debug(f"  → {alert_type}: {len(items)} items")
 
@@ -547,12 +605,13 @@ class AlertPoller:
 
         # Run synchronous DB calls in executor to avoid blocking the event loop
         unseen = await loop.run_in_executor(None, self.db.filter_unseen_alerts, candidates)
-        if not unseen:
+        if unseen:
+            # Mark all unseen as seen in one batch commit
+            await loop.run_in_executor(None, self.db.mark_alerts_seen_batch, unseen)
+        self._remember_warnings(alert_type, warning_ranks)
+        if not unseen and not raised:
             logger.debug(f"  → No new {alert_type} alerts")
             return []
-
-        # Mark all unseen as seen in one batch commit
-        await loop.run_in_executor(None, self.db.mark_alerts_seen_batch, unseen)
 
         # Most of a feed new at once is not news: the ids changed upstream —
         # a source swapped behind an endpoint (the interstate road feeds
@@ -566,7 +625,7 @@ class AlertPoller:
             logger.warning(
                 f"re-baselining {alert_type}: {len(unseen)} of {len(candidates)} items new at once"
             )
-            return []
+            unseen = []
 
         # A feed merging several states' records (the road feeds) can have one
         # state's ids change — SA's roadworks becoming one record per job, VIC
@@ -587,17 +646,30 @@ class AlertPoller:
                 )
             unseen = [u for u in unseen if state_of[u[1]] not in quiet]
 
+        # Seen already, but under a higher warning than last time. Added after
+        # the guards above, which are about ids changing, not levels.
+        new_ids = {aid for _, aid in unseen}
+        unseen = unseen + [(alert_type, aid) for aid in raised if aid not in new_ids]
+
+        scale = alert_catalog.severity_tokens(alert_type)
         alerts = []
         for _, alert_id in unseen:
             item = item_by_id[alert_id]
             source_ts = self._get_alert_timestamp(alert_type, item)
-            alerts.append({
+            alert = {
                 'type': alert_type,
                 'id': alert_id,
                 'data': item,
                 'timestamp': source_ts.isoformat()
-            })
-            logger.info(f"New alert: {alert_type} - {alert_id}")
+            }
+            if alert_id in raised:
+                # The token it rose from ('advice'), '' for no warning at all.
+                was = raised[alert_id]
+                alert['warning_was'] = scale[was - 1] if was else ''
+                logger.info(f"Warning raised: {alert_type} - {alert_id} (was {alert['warning_was'] or 'none'})")
+            else:
+                logger.info(f"New alert: {alert_type} - {alert_id}")
+            alerts.append(alert)
         return alerts
 
     async def check_alerts(self) -> List[Dict[str, Any]]:

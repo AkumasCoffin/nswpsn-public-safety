@@ -255,7 +255,7 @@ exposed via `backends/node/src/api/*` + `src/api/v1/*`.
 |--------|---------------|-------|
 | NSW RFS | `sources/rfs.ts` | Current, warnings, and watch-and-act. |
 | QLD | `sources/qldFire.ts` | QFES current + warnings. |
-| SA | `sources/saFire.ts` | CFS (`data.eso.sa.gov.au/feeds/prod/cfs_current_incidents.json`, nested, moved Dec 2026) and MFS (`/prod/mfs/criimson/`, flat). SA "Level 1-3" is the incident size, kept as `incidentLevel`; `alertLevel` comes only from CFS warning messages. |
+| SA | `sources/saFire.ts` | CFS (`data.eso.sa.gov.au/feeds/prod/cfs_current_incidents.json`, nested, moved Dec 2026) and MFS (`/prod/mfs/criimson/`, flat). SA "Level 1-3" is the incident size, kept as `incidentLevel`; `alertLevel` comes only from the `category` of CFS warning messages; their `warning_type` is the call to action, kept as `action`. |
 | VIC | `sources/vicEmergency.ts` | VicEmergency (ambulance + fire + warnings). |
 | WA | `sources/waEmergency.ts` | DFES feed. |
 | NT | `sources/ntFire.ts` | NT Fire. |
