@@ -491,7 +491,7 @@ vehicles (`api/fleet.ts`, `wire?tab=fleet`), which are unrelated. Code:
   stamped more than 15 minutes before the baseline ever makes or joins a job,
   so a feed restored from disk after a restart can't turn old pages into
   driver offers. Pages that arrive late after a Pagermon outage while running
-  still count; an undated page counts only after the first new page. One job per incident per preset (`fleet_jobs.incident_key`,
+  still count, up to 24 hours old; an undated page counts only after the first new page. One job per incident per preset (`fleet_jobs.incident_key`,
   pager incident id, within 12 hours): later pages join it with no new push, and
   a stop message adds an "Update on Job" note pushed to its drivers. A stop on
   its own makes no job. Only pages with incident coordinates pin the job

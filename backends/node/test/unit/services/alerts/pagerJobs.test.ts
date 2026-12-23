@@ -4,7 +4,7 @@
  * exercised against Postgres when written.
  */
 import { describe, it, expect } from 'vitest';
-import { freshPages, PAGE_MAX_AGE_SECS, pagerPresetMatches, resetPagerJobs, runPagerJobsOnce } from '../../../../src/services/alerts/pagerJobs.js';
+import { freshPages, PAGE_MAX_AGE_SECS, pagesSince, pagerPresetMatches, resetPagerJobs, runPagerJobsOnce } from '../../../../src/services/alerts/pagerJobs.js';
 import type { PagerMessage } from '../../../../src/sources/pager.js';
 
 const page = (o: Partial<PagerMessage>): PagerMessage => ({
@@ -47,6 +47,11 @@ describe('freshPages', () => {
   });
   it('keeps late pages after an outage while running (age is against the baseline, not the clock)', () => {
     expect(freshPages([page({ id: 4, timestamp: base + 7200 })], new Set(), base).map((m) => m.id)).toEqual([4]);
+  });
+  it('skips a backlog page over a day old, however long this has been running', () => {
+    const now = base + 5 * 86_400;
+    const pages = [page({ id: 6, timestamp: now - 2 * 86_400 }), page({ id: 7, timestamp: now - 20 * 3600 })];
+    expect(freshPages(pages, new Set(), pagesSince(base, now)).map((m) => m.id)).toEqual([7]);
   });
   it('trusts an undated page only after the first change since the baseline', () => {
     expect(freshPages([page({ id: 5, timestamp: null })], new Set(), base, true)).toEqual([]);

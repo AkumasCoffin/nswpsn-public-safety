@@ -547,8 +547,9 @@ kind yet.
 Because those routes (and the agent WebSocket) are public, node auth has its
 own limits: a token must be exactly `npsn_` + 40 hex before it is looked up,
 an unknown prefix is remembered for 30 s, and an address with 60 failed node
-authentications in 10 minutes is answered 503 without a lookup until its window ends (a
-token already in the resolve cache still works). On an open agent socket,
+authentications in 10 minutes is answered 503 without a lookup until its window ends. A
+token this process has already accepted or minted is still looked up, so one
+dead node doesn't lock out the working ones behind the same router. On an open agent socket,
 text frames are limited to 20/s with a burst of 60; past that they are dropped,
 and 200 dropped in a row closes the socket with 1008. Only the first `hello`
 of a connection does registry work.

@@ -312,6 +312,14 @@ restarting every reader.
 file per message, named `<20-digit-zero-padded-unixnano>-<rand4>.call`. It is
 what makes the node survive its own internet.
 
+A 404, 429 or 5xx keeps the pages queued, whether one page was sent or a batch
+of up to 25 (batches since pager-agent 0.1.30); a 401 or 403 deletes them.
+
+Each upload carries the node's clock in `X-Node-Time` (0.1.30+). The backend
+uses it to correct a clock more than a minute out and to keep the real time of
+pages queued for up to 30 days. Without it, a page over 24 hours old is stamped
+with the time it arrived.
+
 ## Credentials stay on the server
 
 The agent relays to `POST /api/node-ingest/pager-upload`

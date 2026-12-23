@@ -497,6 +497,7 @@ func (s *sender) sendBatch(items []queue.Item) []queue.SendResult {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Node-Token", s.token)
 	req.Header.Set("X-Node-Install", s.installID)
+	setNodeTime(req)
 	req.Header.Set("User-Agent", version.UserAgent())
 
 	resp, err := s.httpClient.Do(req)
@@ -521,10 +522,11 @@ func (s *sender) sendBatch(items []queue.Item) []queue.SendResult {
 			out[i] = s.send(it.ContentType, it.Body)
 		}
 		return out
-	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
+	case http.StatusUnauthorized, http.StatusForbidden:
 		log.Printf("sender: dropping batch (server returned %d — retry is futile)", resp.StatusCode)
 		return allResults(len(items), queue.SendDrop)
 	default:
+		// 404 included: a backend mid-deploy, not a verdict on these pages (see send).
 		log.Printf("sender: batch got %d (will retry)", resp.StatusCode)
 		return allResults(len(items), queue.SendRetry)
 	}
@@ -553,6 +555,13 @@ func (s *sender) sendBatch(items []queue.Item) []queue.SendResult {
 	return out
 }
 
+// setNodeTime sends this node's clock as the request leaves, so the backend can
+// tell a page's real age: a queue held through a long outage keeps its times,
+// and a wrong clock is corrected instead of guessed at.
+func setNodeTime(req *http.Request) {
+	req.Header.Set("X-Node-Time", time.Now().UTC().Format(time.RFC3339))
+}
+
 func allResults(n int, r queue.SendResult) []queue.SendResult {
 	out := make([]queue.SendResult, n)
 	for i := range out {
@@ -575,6 +584,7 @@ func (s *sender) send(contentType string, body []byte) queue.SendResult {
 	req.Header.Set("Content-Type", contentType)
 	req.Header.Set("X-Node-Token", s.token)
 	req.Header.Set("X-Node-Install", s.installID)
+	setNodeTime(req)
 	req.Header.Set("User-Agent", version.UserAgent())
 
 	resp, err := s.httpClient.Do(req)

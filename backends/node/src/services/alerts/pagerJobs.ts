@@ -59,6 +59,15 @@ let firstSinceBaseline = true;
  */
 export const PAGE_MAX_AGE_SECS = 15 * 60;
 
+/** A page older than this never makes or joins a job, however long this has
+ *  been running: a node back from a long outage delivers what it queued. */
+export const PAGE_MAX_BACKLOG_SECS = 24 * 60 * 60;
+
+/** What freshPages measures against: the baseline, or a day ago if later. */
+export function pagesSince(baseline: number, nowSecs: number): number {
+  return Math.max(baseline, nowSecs - PAGE_MAX_BACKLOG_SECS);
+}
+
 /**
  * New pages worth acting on: not seen before, and not stamped long before the
  * baseline. An undated page is only trusted once a new page has come in after
@@ -139,7 +148,7 @@ export async function runPagerJobsOnce(feed?: PagerMessage[]): Promise<number> {
       log.info({ pages: seen.size }, 'fleet pager jobs: baseline set (no jobs)');
       return 0;
     }
-    const fresh = freshPages(messages, seen, baselineSecs, firstSinceBaseline);
+    const fresh = freshPages(messages, seen, pagesSince(baselineSecs, Date.now() / 1000), firstSinceBaseline);
     if (messages.some((m) => !seen!.has(String(m.id)))) firstSinceBaseline = false;
     for (const m of messages) seen.add(String(m.id));
     // Keep the set from growing forever: the feed only holds the last 100.

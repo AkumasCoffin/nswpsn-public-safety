@@ -2,7 +2,8 @@
  * Pager relay hardening (Dec 2026 node review, pager H1/H2):
  *   - an address that is not 1-10 digits is never forwarded (Pagermon built
  *     SQL from it) and is acked as dropped so a queue can't wedge on it;
- *   - the node's page time is clamped to [now - 24h, now + 60s].
+ *   - the node's page time is clamped to [now - 24h, now + 60s], or to 30 days
+ *     back when the agent sends its clock (X-Node-Time).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -36,7 +37,7 @@ vi.mock('../../../src/services/nodes/registry.js', async (orig) => {
 
 import { clampPagerTimestamp } from '../../../src/api/node-ingest.js';
 
-async function upload(msg: Record<string, unknown>) {
+async function upload(msg: Record<string, unknown>, headers: Record<string, string> = {}) {
   const { nodeIngestRouter } = await import('../../../src/api/node-ingest.js');
   const body = JSON.stringify({ function: 0, source: 'NSWRFS', freqMhz: 148.8, ...msg });
   return nodeIngestRouter.request('/api/node-ingest/pager-upload', {
@@ -47,6 +48,7 @@ async function upload(msg: Record<string, unknown>) {
       'content-length': String(Buffer.byteLength(body)),
       'X-Node-Token': 'npsn_test',
       'X-Node-Install': 'install-1',
+      ...headers,
     },
   });
 }
@@ -61,6 +63,16 @@ describe('clampPagerTimestamp', () => {
     for (const ts of ['2026-12-20T02:05:00Z', '2030-01-01T00:00:00Z', '2026-12-18T00:00:00Z', 'garbage', undefined]) {
       expect(clampPagerTimestamp(ts, now)).toBe('2026-12-20T02:00:00.000Z');
     }
+  });
+  it('keeps the time of an old backlog when the node clock is known to be right', () => {
+    expect(clampPagerTimestamp('2026-12-17T00:00:00Z', now, now - 2_000)).toBe('2026-12-17T00:00:00.000Z');
+    expect(clampPagerTimestamp('2026-10-01T00:00:00Z', now, now)).toBe('2026-12-20T02:00:00.000Z');
+  });
+  it('corrects a node clock that is out', () => {
+    // Clock three days slow, page an hour old by it.
+    const agentNow = now - 3 * 86_400_000;
+    expect(clampPagerTimestamp('2026-12-17T01:00:00Z', now, agentNow)).toBe('2026-12-20T01:00:00.000Z');
+    expect(clampPagerTimestamp('2026-12-20T01:59:00Z', now, NaN)).toBe('2026-12-20T01:59:00.000Z');
   });
 });
 
@@ -79,6 +91,17 @@ describe('POST /api/node-ingest/pager-upload hardening', () => {
     }
     expect(fetchMock).not.toHaveBeenCalled();
     expect(recordPagerEvent).not.toHaveBeenCalled();
+  });
+
+  it('stores and forwards a days-old backlog page under its own time', async () => {
+    const t = Math.floor(Date.now() / 1000) - 3 * 86_400;
+    const res = await upload(
+      { address: '1418811', message: 'FIRE CALL AT TEST ST', timestamp: new Date(t * 1000).toISOString() },
+      { 'X-Node-Time': new Date().toISOString() },
+    );
+    expect(res.status).toBe(200);
+    expect(recordPagerEvent.mock.calls[0]![0].receivedAt.getTime()).toBe(t * 1000);
+    expect(new URLSearchParams(String(fetchMock.mock.calls[0]![1]!.body)).get('datetime')).toBe(String(t));
   });
 
   it('forwards a digit address with a future time rewritten to now', async () => {

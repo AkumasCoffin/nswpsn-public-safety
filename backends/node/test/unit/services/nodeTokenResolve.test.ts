@@ -35,7 +35,7 @@ vi.mock('../../../src/services/auth/roles.js', () => ({
   hasRole: vi.fn(async () => true),
 }));
 
-const { resolveNodeToken, _clearNodeTokenCache, _resetNodeAuthFailures } = await import(
+const { mintNodeToken, resolveNodeToken, _clearNodeTokenCache, _resetNodeAuthFailures } = await import(
   '../../../src/services/auth/nodeToken.js'
 );
 
@@ -93,6 +93,33 @@ describe('resolveNodeToken guards', () => {
     expect((await resolveNodeToken(GOOD, '9.9.9.9')).ok).toBe(true); // now cached
     for (let i = 0; i < 61; i += 1) await resolveNodeToken(fake(200 + i), '9.9.9.9');
     expect((await resolveNodeToken(GOOD, '9.9.9.9')).ok).toBe(true);
+  });
+
+  it('keeps a working node going from a blocked address after its cache entry expires', async () => {
+    vi.useFakeTimers();
+    try {
+      await resolveNodeToken(GOOD, '9.9.9.9');
+      for (let i = 0; i < 61; i += 1) await resolveNodeToken(fake(300 + i), '9.9.9.9');
+      vi.advanceTimersByTime(16_000);
+      expect((await resolveNodeToken(GOOD, '9.9.9.9')).ok).toBe(true);
+      _clearNodeTokenCache(); // any node being minted, rotated or deleted
+      expect((await resolveNodeToken(GOOD, '9.9.9.9')).ok).toBe(true);
+      // Once refused it is a stranger again.
+      rows[0]!.token_hash = sha('rotated');
+      _clearNodeTokenCache();
+      expect(await resolveNodeToken(GOOD, '9.9.9.9')).toEqual({ ok: false, reason: 'invalid_token' });
+      expect(await resolveNodeToken(GOOD, '9.9.9.9')).toEqual({ ok: false, reason: 'unavailable' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('lets a token minted here through from a blocked address', async () => {
+    for (let i = 0; i < 61; i += 1) await resolveNodeToken(fake(400 + i), '9.9.9.9');
+    const t = mintNodeToken();
+    rows[0]!.token_hash = t.tokenHash;
+    rows[0]!.token_prefix = t.tokenPrefix;
+    expect((await resolveNodeToken(t.token, '9.9.9.9')).ok).toBe(true);
   });
 
   it('treats a node that is being deleted as gone', async () => {

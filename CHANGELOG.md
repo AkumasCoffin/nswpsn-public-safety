@@ -33,6 +33,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **map:** two layers, off by default: fire bans and permit areas, and nearby
   safer places. Tasmania only so far.
 
+### Fixed (nodes)
+- **nodes:** a node failing to log in no longer locks out working nodes at the
+  same address. A token already accepted since the backend started is still
+  checked while the address is over the failed-login limit.
+- **pager-agent 0.1.30:** a batch of pages is kept and retried on a 404, as a
+  single page already was, instead of deleted.
+- **pager:** pages queued through an outage of more than a day keep their own
+  time (the agent now sends its clock with each upload) instead of arriving as
+  new. Pages over 24 hours old never make or join a fleet job.
+
 ### Fixed (fire status colours)
 - **fires:** "Not Under Control" is red; it matched "under control" and would
   have been green. "Patrol" is green.

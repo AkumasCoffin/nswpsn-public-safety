@@ -55,7 +55,9 @@ function safeEqualHex(a: string, b: string): boolean {
  */
 export function mintNodeToken(): { token: string; tokenHash: string; tokenPrefix: string } {
   const token = TOKEN_PREFIX + randomBytes(TOKEN_BYTES).toString('hex');
-  return { token, tokenHash: sha256hex(token), tokenPrefix: lookupPrefix(token) };
+  const tokenHash = sha256hex(token);
+  rememberGood(tokenHash);
+  return { token, tokenHash, tokenPrefix: lookupPrefix(token) };
 }
 
 // Short-lived cache so a burst of call uploads from one node doesn't hit the
@@ -91,13 +93,31 @@ const unknownPrefixes = new Map<string, number>();
 
 /**
  * Failed node authentications per client address. Past the limit, an address
- * gets no more database lookups until its window ends; a token already in the
- * resolve cache still works, so a real node sharing the address keeps going.
+ * gets no more database lookups until its window ends, except for a token this
+ * process minted or has already accepted (goodTokens): one dead node at an
+ * address must not take the working ones behind the same router down with it.
  */
 const AUTH_FAIL_WINDOW_MS = 10 * 60_000;
 const AUTH_FAIL_MAX = 60;
 const MAX_FAIL_KEYS = 10_000;
 const authFails = new Map<string, { count: number; resetAt: number }>();
+
+/**
+ * Hashes of tokens minted or accepted since start. Being here only buys a
+ * database lookup from a blocked address; the row still decides, so a rotated
+ * or deleted token is refused as usual (and forgotten).
+ */
+const MAX_GOOD_TOKENS = 10_000;
+const goodTokens = new Set<string>();
+
+function rememberGood(tokenHash: string): void {
+  if (goodTokens.has(tokenHash)) return;
+  if (goodTokens.size >= MAX_GOOD_TOKENS) {
+    const first = goodTokens.values().next().value;
+    if (first !== undefined) goodTokens.delete(first);
+  }
+  goodTokens.add(tokenHash);
+}
 
 function failBlocked(ip: string, now: number): boolean {
   const cur = authFails.get(ip);
@@ -141,6 +161,7 @@ export function _clearNodeTokenCache(): void {
 /** Test seam. */
 export function _resetNodeAuthFailures(): void {
   authFails.clear();
+  goodTokens.clear();
 }
 
 export type ResolveResult =
@@ -202,11 +223,12 @@ export async function resolveNodeToken(token: string, ip?: string): Promise<Reso
     // Fast path: cache hit AND hash matches → trust the cache.
     rowExists = true;
     entry = cached;
-  } else if (ip && failBlocked(ip, now)) {
+  } else if (ip && failBlocked(ip, now) && !goodTokens.has(suppliedHash)) {
     // This address has failed too often: answer without a lookup. Not counted
     // again, so the window still ends on time. 'unavailable' (a 503), not a
     // 401: agents drop their queued data on a 401, and a real node sharing
-    // the address should wait this out, not lose what it holds.
+    // the address that has not connected since this process started should
+    // wait this out, not lose what it holds.
     return { ok: false, reason: 'unavailable' };
   } else if ((unknownPrefixes.get(prefix) ?? 0) > now - UNKNOWN_PREFIX_TTL_MS) {
     return fail('unknown_node');
@@ -259,11 +281,13 @@ export async function resolveNodeToken(token: string, ip?: string): Promise<Reso
   }
 
   if (!entry) {
+    goodTokens.delete(suppliedHash);
     // rowExists narrows this: if the DB (or cache) had a row for the prefix,
     // the token just didn't match — that's an invalid token, not a vanished
     // node. Only the no-row case becomes unknown_node → terminal reason.
     return fail(rowExists ? 'invalid_token' : 'unknown_node');
   }
+  rememberGood(suppliedHash);
   // A node being deleted is already gone as far as its credential goes: the
   // agent has been told to stop, and one that ignores that must not keep
   // feeding for the ten minutes until the sweeper removes the row. Answered as

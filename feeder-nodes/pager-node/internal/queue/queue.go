@@ -33,7 +33,7 @@ type SendResult int
 const (
 	// SendOK: upload succeeded — delete the item.
 	SendOK SendResult = iota
-	// SendDrop: permanent failure (401/403/404/413) — delete without retry.
+	// SendDrop: permanent failure (400/401/403/411/413) — delete without retry.
 	SendDrop
 	// SendRetry: transient failure — keep the item and retry after backoff.
 	SendRetry

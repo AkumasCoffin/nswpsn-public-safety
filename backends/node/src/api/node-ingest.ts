@@ -958,18 +958,31 @@ const pagerForwardRateOk = makeNodeRateLimiter(120, 60_000);
 const PAGER_ADDRESS_RE = /^\d{1,10}$/;
 /** How far ahead of the server clock a node's page time may be. */
 const PAGER_MAX_FUTURE_MS = 60_000;
-/** Oldest page time accepted as-is: a queue backlog after an outage. Older
- *  than this is a broken clock, not a backlog, and gets the receipt time. */
+/** Oldest page time accepted from an agent that does not send its own clock
+ *  (before pager-agent 0.1.30): an older one may be a broken clock. */
 const PAGER_MAX_PAST_MS = 24 * 60 * 60_000;
+/** Oldest accepted when the agent does send its clock, so a page's age is
+ *  known: a queue held through a long outage. Pagermon keeps 30 days. */
+const PAGER_MAX_BACKLOG_MS = 30 * 24 * 60 * 60_000;
+/** A node clock this close to ours is right; the gap is network delay. */
+const PAGER_CLOCK_SLACK_MS = 60_000;
 
 /**
  * The page time to store and forward: the node's own time when it is within
  * [now - 24h, now + 60s], else the server's receipt time. Always returns an
  * ISO string.
+ *
+ * `agentNowMs` is the node's clock as it sent the request (X-Node-Time). With
+ * it, a clock that is out is corrected by the difference, and a page up to 30
+ * days old keeps its time: without it, a backlog over a day old was stamped
+ * with the time it arrived and passed for new pages.
  */
-export function clampPagerTimestamp(ts: string | undefined, nowMs: number): string {
-  const t = ts ? new Date(ts).getTime() : NaN;
-  if (!Number.isFinite(t) || t > nowMs + PAGER_MAX_FUTURE_MS || t < nowMs - PAGER_MAX_PAST_MS) {
+export function clampPagerTimestamp(ts: string | undefined, nowMs: number, agentNowMs?: number): string {
+  let t = ts ? new Date(ts).getTime() : NaN;
+  const clockKnown = agentNowMs !== undefined && Number.isFinite(agentNowMs);
+  if (clockKnown && Math.abs(nowMs - agentNowMs) > PAGER_CLOCK_SLACK_MS) t += nowMs - agentNowMs;
+  const maxPast = clockKnown ? PAGER_MAX_BACKLOG_MS : PAGER_MAX_PAST_MS;
+  if (!Number.isFinite(t) || t > nowMs + PAGER_MAX_FUTURE_MS || t < nowMs - maxPast) {
     return new Date(nowMs).toISOString();
   }
   return new Date(t).toISOString();
@@ -1005,6 +1018,7 @@ async function relayOnePagerMessage(
   nodeRow: NodeRow | null,
   ingest: { url: string; apiKey: string },
   parsed: z.infer<typeof PagerMsgSchema>,
+  agentNowMs?: number,
 ): Promise<PagerRelayOutcome> {
   // Reception rate limit — charged per MESSAGE, batch or not, so a batch is
   // not a way around it.
@@ -1025,7 +1039,7 @@ async function relayOnePagerMessage(
   // The node's clock is not trusted: a future time would pin the page to the
   // top of Pagermon's newest-first list (and out of the 30-day prune), a stale
   // one (a Pi booted without an RTC) would hide it from Discord and fleet jobs.
-  parsed.timestamp = clampPagerTimestamp(parsed.timestamp, Date.now());
+  parsed.timestamp = clampPagerTimestamp(parsed.timestamp, Date.now(), agentNowMs);
 
   const rawMessage = parsed.message;
   parsed.message = sanitizePagerText(parsed.message);
@@ -1215,6 +1229,9 @@ nodeIngestRouter.post('/api/node-ingest/pager-upload', async (c) => {
     return c.json({ error: 'message too large' }, 413);
   }
 
+  // The node's clock as it sent this (pager-agent 0.1.30+), to date its pages.
+  const agentNowMs = Date.parse(c.req.header('X-Node-Time') ?? '');
+
   // 5. Parse. Two body shapes share one pipeline:
   //    - the original single message object (agents <= 0.1.19), whose
   //      response semantics are preserved EXACTLY — deployed agents map
@@ -1247,7 +1264,7 @@ nodeIngestRouter.post('/api/node-ingest/pager-upload', async (c) => {
         results.push({ ok: true, dropped: 'bad message' });
         continue;
       }
-      const out = await relayOnePagerMessage(node, nodeRow, ingest, parsed.data);
+      const out = await relayOnePagerMessage(node, nodeRow, ingest, parsed.data, agentNowMs);
       results.push(out.acked
         ? { ok: true, ...(out.fed === false ? { fed: false } : {}), ...(out.dropped ? { dropped: out.dropped } : {}) }
         : { ok: false, retry: true });
@@ -1262,7 +1279,7 @@ nodeIngestRouter.post('/api/node-ingest/pager-upload', async (c) => {
     return c.json({ error: 'bad body' }, 400);
   }
 
-  const out = await relayOnePagerMessage(node, nodeRow, ingest, parsed);
+  const out = await relayOnePagerMessage(node, nodeRow, ingest, parsed, agentNowMs);
   if (out.acked) {
     if (out.fed === false) return c.json({ ok: true, fed: false });
     if (out.dropped) return c.json({ ok: true, dropped: out.dropped });
