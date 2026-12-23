@@ -33,6 +33,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **map:** two layers, off by default: fire bans and permit areas, and nearby
   safer places. Tasmania only so far.
 
+### Fixed (beach warnings)
+- **map:** the beach popup shows each BOM warning's name, area and issue time
+  instead of raw data. Only the newest issue of each bulletin is listed, and
+  cancelled, sheep grazier and frost warnings are left out.
+
 ### Fixed (nodes)
 - **nodes:** a node failing to log in no longer locks out working nodes at the
   same address. A token already accepted since the backend started is still

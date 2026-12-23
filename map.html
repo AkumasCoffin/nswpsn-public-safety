@@ -19754,6 +19754,69 @@ function initPagerHoursFromStorage() {
       }
     }
 
+    /**
+     * The BOM warnings worth showing at a beach, newest first. BeachSafe lists
+     * every bulletin its state had since yesterday as { location, issued_at,
+     * text, link }, older issues of the same one included. The link names the
+     * bulletin, so only the newest per link is kept. Cancelled ones go after
+     * that, so a cancellation also hides the warning it ends.
+     */
+    function latestBeachWarnings(list) {
+      const newest = new Map();
+      (Array.isArray(list) ? list : []).forEach(w => {
+        const isText = typeof w === 'string';
+        const text = String((isText ? w : w && (w.text || w.title || w.description)) || '').trim();
+        if (!text) return;
+        const issuedAt = isText ? '' : (w.issued_at || '');
+        const time = Date.parse(issuedAt) || 0;
+        const key = (!isText && w.link) || text;
+        const seen = newest.get(key);
+        if (!seen || time > seen.time) newest.set(key, { text, issuedAt, time });
+      });
+      return [...newest.values()]
+        .filter(w => !/\bcancel|\bgraziers?\b|\bfrost\b/i.test(w.text))
+        .sort((a, b) => b.time - a.time);
+    }
+
+    // Icon and colour for a BOM warning, by the words in its name.
+    const BEACH_WARNING_STYLES = [
+      [/thunderstorm/i, 'fa-cloud-bolt', '#c084fc'],
+      [/surf|coastal|marine|tsunami/i, 'fa-water', '#38bdf8'],
+      [/wind|cyclone/i, 'fa-wind', '#7dd3fc'],
+      [/heat/i, 'fa-temperature-high', '#fb923c'],
+      [/fire/i, 'fa-fire', '#f87171'],
+      [/flood|rain/i, 'fa-cloud-showers-heavy', '#60a5fa'],
+    ];
+
+    /**
+     * One BOM warning: its name, the area it covers, and when it was issued in
+     * the reader's own time zone. BOM runs name and area together ("Hazardous
+     * Surf Warning for New South Wales", "Heatwave Warning (NSW)"); text in any
+     * other form is shown whole as the name.
+     */
+    function beachWarningHtml(w) {
+      const text = w.text.replace(/\.$/, '');
+      const m = /^(.*?\bwarning(?: summary)?)\s+(?:for\s+(.+)|\((.+)\))$/i.exec(text);
+      const name = m ? m[1] : text;
+      const rawArea = m ? (m[2] || m[3]) : '';
+      const area = rawArea.charAt(0).toUpperCase() + rawArea.slice(1);
+      const [, icon, color] = BEACH_WARNING_STYLES.find(([re]) => re.test(name))
+        || [null, 'fa-triangle-exclamation', '#fca5a5'];
+      const issued = w.time ? new Date(w.time).toLocaleString('en-AU', {
+        weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
+        hour: 'numeric', minute: '2-digit', timeZoneName: 'short'
+      }) : '';
+      const ago = w.time ? formatAgo(w.issuedAt) : '';
+
+      let html = `<div style="padding:5px 8px; margin-top:4px; background:rgba(255,255,255,0.05); border-left:3px solid ${color}; border-radius:4px;">`;
+      html += `<div style="color:#f1f5f9; font-size:12px; font-weight:700;"><i class="fa-solid ${icon}" style="color:${color}; margin-right:5px;"></i>${escapeHtml(name)}</div>`;
+      if (area) html += `<div style="color:#cbd5e1; font-size:11px; margin-top:2px;">${escapeHtml(area)}</div>`;
+      if (issued) {
+        html += `<div style="color:#94a3b8; font-size:10px; margin-top:3px;"><i class="fa-regular fa-clock" style="margin-right:4px;"></i>Issued ${escapeHtml(issued)}${ago ? ` (${escapeHtml(ago)})` : ''}</div>`;
+      }
+      return html + `</div>`;
+    }
+
     function buildBeachTooltipContent(beach, detail, filterBeachwatch = true, filterBeachsafe = true) {
       // Determine which data sources are active AND enabled by filters
       const hasBeachwatch = filterBeachwatch && beach.hasBeachwatch && (beach.quality || beach.pollutionForecast);
@@ -19906,14 +19969,12 @@ function initPagerHoursFromStorage() {
         html += `</div>`;
       }
 
-      // === MARINE WARNINGS (detail only, beachsafe) ===
-      if (filterBeachsafe && detail && detail.todays_marine_warnings && detail.todays_marine_warnings.length > 0) {
+      // === BOM WARNINGS (detail only, beachsafe) ===
+      const bomWarnings = filterBeachsafe && detail ? latestBeachWarnings(detail.todays_marine_warnings) : [];
+      if (bomWarnings.length > 0) {
         html += `<div style="padding:6px 8px; background:rgba(239,68,68,0.1); border-radius:6px; margin-bottom:8px;">`;
-        html += `<div style="color:#fca5a5; font-weight:700; font-size:10px; letter-spacing:0.5px; margin-bottom:4px;">⚠️ MARINE WARNINGS</div>`;
-        detail.todays_marine_warnings.forEach(mw => {
-          const wText = typeof mw === 'string' ? mw : (mw.title || mw.description || JSON.stringify(mw));
-          html += `<div style="color:#fca5a5; font-size:11px;">• ${escapeHtml(wText)}</div>`;
-        });
+        html += `<div style="color:#fca5a5; font-weight:700; font-size:10px; letter-spacing:0.5px; margin-bottom:6px;"><i class="fa-solid fa-triangle-exclamation"></i> BOM WARNINGS</div>`;
+        html += bomWarnings.map(beachWarningHtml).join('');
         html += `</div>`;
       }
 
