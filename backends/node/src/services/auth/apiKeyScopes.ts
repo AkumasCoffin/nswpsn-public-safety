@@ -53,7 +53,7 @@ export const FEEDS = {
   fires: {
     label: 'Fires',
     covers:
-      'Every fire service in one feed (NSW RFS, QLD Fire Department, VIC Emergency, WA DFES, SA CFS and MFS, NT Fire and Rescue) with the QLD Fire Department and WA DFES public warnings, satellite hotspots and fire danger ratings',
+      'Every fire service in one feed (NSW RFS, QLD Fire Department, VIC Emergency, WA DFES, SA CFS and MFS, NT Fire and Rescue, TasALERT) with the QLD Fire Department, WA DFES and TasALERT public warnings, satellite hotspots and fire danger ratings',
     windows: ['live', 'history'],
   },
   warnings: {
@@ -214,6 +214,8 @@ export const HISTORY_SOURCES: Readonly<Record<string, FeedKey>> = {
   sa_mfs: 'fires',
   qld_warning: 'fires',
   wa_warning: 'fires',
+  tas_incident: 'fires',
+  tas_warning: 'fires',
   bom_land: 'warnings',
   bom_marine: 'warnings',
   act_ambulance: 'ambulance',

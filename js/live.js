@@ -11,7 +11,7 @@
   'use strict';
 
   const API = 'https://api.forcequit.xyz';
-  const STATES = ['ALL', 'NSW', 'VIC', 'QLD', 'SA', 'WA', 'ACT', 'NT'];
+  const STATES = ['ALL', 'NSW', 'VIC', 'QLD', 'SA', 'WA', 'TAS', 'ACT', 'NT'];
   // Only for reading the few feeds that still send a Sydney wall-clock time
   // with no zone. Times are SHOWN in the reader's own zone: the page covers
   // five time zones, and "6:12 pm" in Sydney time is wrong on a phone in Perth.
@@ -486,7 +486,7 @@
     set('power', ['outages'], html);
   }
 
-  const ROAD_STATES = ['NSW', 'QLD', 'VIC', 'SA', 'ACT'];
+  const ROAD_STATES = ['NSW', 'QLD', 'VIC', 'SA', 'ACT', 'TAS'];
   const ROAD_COLS = [['incidents', 'Incidents'], ['closures', 'Floods and fire closures'], ['events', 'Major events'], ['roadwork', 'Roadwork']];
   function renderRoads() {
     const keys = ['roadIncidents', 'roadFloods', 'roadFires', 'roadEvents', 'roadwork'];
@@ -862,7 +862,7 @@
         store.outages.data ? esc([plural(o.length, 'outage'), quiet].filter(Boolean).join(' · ')) : ''));
     } else out.push(tile('power', 'Customers without power', 'No feed', `No distributor feed for ${ui.state}`));
 
-    if (covers(['NSW', 'QLD', 'VIC', 'SA', 'ACT'])) {
+    if (covers(ROAD_STATES)) {
       const cl = ROAD_KINDS.closures.every((k) => store[k].data) ? roads('closures').length : null;
       const rw = store.roadwork.data ? roads('roadwork').length : null;
       out.push(tile('roads', 'Road incidents', figure(['roadIncidents'], () => roads('incidents').length),
@@ -884,7 +884,7 @@
     weather: { keys: ['bom'], render: renderWeather, states: ['NSW'] },
     // Which states have a distributor is read from the feed itself (see renderChrome).
     power: { keys: ['outages'], render: renderPower, states: ['NSW'], dynamic: powerStates },
-    roads: { keys: ['roadIncidents', 'roadFloods', 'roadFires', 'roadEvents', 'roadwork'], render: renderRoads, states: ['NSW', 'QLD', 'VIC', 'SA', 'ACT'] },
+    roads: { keys: ['roadIncidents', 'roadFloods', 'roadFires', 'roadEvents', 'roadwork'], render: renderRoads, states: ROAD_STATES },
     radio: { keys: ['summary'], render: renderRadio, states: ['NSW'] },
     aircraft: { keys: ['aircraft'], render: renderAircraft, states: null },
     pager: { keys: ['pager'], render: renderPager, states: ['NSW'] },

@@ -785,6 +785,7 @@ _INTERSTATE_ENDPOINTS = (
     '/api/wa-emergency/',
     '/api/nt-fire/',
     '/api/sa-fire/',
+    '/api/tas-alert/',
     '/api/act-ambulance/',
 )
 _INCIDENT_TYPES = frozenset(
@@ -1697,9 +1698,10 @@ class EmbedBuilder:
         else:
             return self.build_generic_container(data, alert_type)
 
-    # ---- Emergency incidents (one builder, ten sources) --------
+    # ---- Emergency incidents (one builder, every state) --------
     #
-    # RFS, CFA, DEECA, VICSES, EMV, ESTA, QFD, DFES, SA CFS/MFS, NT and ACT
+    # RFS, CFA, DEECA, VICSES, EMV, ESTA, QFD, DFES, SA CFS/MFS, TasALERT,
+    # NT and ACT
     # all render here. That is possible because the BACKEND already normalises
     # them: every one of those feeds arrives as a GeoJSON Feature whose
     # properties are `title, status, location, alertLevel, fireType,
@@ -1757,7 +1759,9 @@ class EmbedBuilder:
             alert_level = m.group(1) if m else ''
 
         # RFS omits alertLevel on older records but its status implies one.
-        if not alert_level and status:
+        # Never for TasALERT, whose levels are on its warnings: this would
+        # turn "Not Under Control" into an Advice nobody issued.
+        if not alert_level and status and alert_type != 'tasalert':
             low = status.lower()
             if 'out of control' in low:
                 alert_level = 'Emergency Warning'
@@ -2184,6 +2188,8 @@ class EmbedBuilder:
         'dfes_warning': 'DFES (WA)',
         'sa_cfs': 'SA CFS',
         'sa_mfs': 'SA MFS',
+        'tasalert': 'TasALERT',
+        'tasalert_warning': 'TasALERT',
         'nt_fire': 'NT Fire & Rescue',
         'nt_bushfires': 'Bushfires NT',
         'act_ambulance': 'ACT Ambulance',

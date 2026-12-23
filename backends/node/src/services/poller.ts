@@ -64,6 +64,9 @@ const SKIP_ARCHIVE = new Set<string>([
   // Australia-wide bbox would have taken that past half a million rows a
   // day. The live layer reads the snapshot, not the archive.
   'firms_hotspots',
+  // Standing areas and places, not incidents.
+  'tas_fire_bans',
+  'tas_safer_places',
 ]);
 
 /** How many polls per source the health counts look back over. */

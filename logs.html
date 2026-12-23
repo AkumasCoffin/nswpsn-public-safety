@@ -39,7 +39,7 @@
 
   <script src="https://unpkg.com/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
   <script src="js/livetraffic-vocab.js?v=3"></script>
-  <script src="js/fire-vocab.js?v=5"></script>
+  <script src="js/fire-vocab.js?v=6"></script>
   <script src="js/fire-trail.js?v=2"></script>
   <script src="js/auth-common.js?v=3"></script>
   <script src="js/api-session.js?v=1"></script>
@@ -1330,7 +1330,7 @@
     // One colour per jurisdiction, so the pill on each incident is
     // recognisable without reading it.
     // Every agency on the Fires layer renders through one branch.
-    const FIRE_LOG_SOURCES = new Set(['rfs', 'nt_fire', 'qld_fire', 'qld_warning', 'vic_emergency', 'wa_incident', 'wa_warning', 'sa_cfs', 'sa_mfs']);
+    const FIRE_LOG_SOURCES = new Set(['rfs', 'nt_fire', 'qld_fire', 'qld_warning', 'vic_emergency', 'wa_incident', 'wa_warning', 'sa_cfs', 'sa_mfs', 'tas_incident', 'tas_warning']);
 
     const STATE_COLORS = {
       NSW: '#38bdf8', VIC: '#818cf8', QLD: '#f59e0b', SA: '#f43f5e',
@@ -1486,7 +1486,7 @@
     // BOM and pager entries, so a shared ?provider=&source= link
     // rendered grey circles for types the UI itself drew correctly.
     const typeIcons = {
-      // Fire agencies — one feed each, except Queensland's and WA's two.
+      // Fire agencies — one feed each, except Queensland's, WA's and Tasmania's two.
       'rfs': { icon: 'fire-flame-curved', color: '#ef4444' },
       'nt_fire': { icon: 'fire-flame-curved', color: '#f97316' },
       'qld_fire': { icon: 'fire-flame-curved', color: '#dc2626' },
@@ -1496,6 +1496,8 @@
       'wa_warning': { icon: 'triangle-exclamation', color: '#f59e0b' },
       'sa_cfs': { icon: 'fire-flame-curved', color: '#ea580c' },
       'sa_mfs': { icon: 'fire-flame-curved', color: '#0ea5e9' },
+      'tas_incident': { icon: 'fire-flame-curved', color: '#14b8a6' },
+      'tas_warning': { icon: 'triangle-exclamation', color: '#f59e0b' },
       // LiveTraffic NSW
       'traffic_incident': { icon: 'car-burst', color: '#ef4444' },
       'traffic_roadwork': { icon: 'person-digging', color: '#f97316' },
@@ -1903,6 +1905,9 @@
           'Under Investigation': { icon: 'magnifying-glass', color: '#8b5cf6', group: 'Status' },
           'Patrol': { icon: 'shield-halved', color: '#22c55e', group: 'Status' },
           'Contained': { icon: 'check-circle', color: '#22c55e', group: 'Status' },
+          'Not Under Control': { icon: 'fire', color: '#ef4444', group: 'Status' },
+          'Being Controlled': { icon: 'spinner', color: '#f97316', group: 'Status' },
+          'Smoke Alert': { icon: 'smog', color: '#94a3b8', group: 'Fire Type' },
           // LiveTraffic - Incident Types
           'Crash': { icon: 'car-burst', color: '#ef4444', group: 'Incident Type' },
           'Breakdown': { icon: 'car', color: '#f97316', group: 'Incident Type' },
@@ -2849,7 +2854,7 @@
       // Resource Allocation Pending -> Units On Route -> On Scene; user
       // incidents get edited. Everything else (traffic, pager, outages) is
       // point-in-time and a history would just repeat one row.
-      const HISTORY_SOURCES = new Set(['rfs', 'user_incident', 'act_ambulance', 'breach', 'nt_fire', 'qld_fire', 'qld_warning', 'vic_emergency', 'wa_incident', 'wa_warning', 'sa_cfs', 'sa_mfs']);
+      const HISTORY_SOURCES = new Set(['rfs', 'user_incident', 'act_ambulance', 'breach', 'nt_fire', 'qld_fire', 'qld_warning', 'vic_emergency', 'wa_incident', 'wa_warning', 'sa_cfs', 'sa_mfs', 'tas_incident', 'tas_warning']);
       if (!HISTORY_SOURCES.has(item.source)) {
         historySection.innerHTML = '';
         return;
@@ -3620,6 +3625,8 @@
         'wa_warning': 'DFES Warnings',
         'sa_cfs': 'SA CFS',
         'sa_mfs': 'SA MFS',
+        'tas_incident': 'TasALERT Incidents',
+        'tas_warning': 'TasALERT Warnings',
         'traffic_incident': 'Traffic Incidents',
         'traffic_roadwork': 'Roadwork',
         'traffic_flood': 'Floods',
@@ -3704,6 +3711,8 @@
         'wa_warning': { primary: '#f59e0b', secondary: '#fbbf24' },
         'sa_cfs': { primary: '#ea580c', secondary: '#fb923c' },
         'sa_mfs': { primary: '#0ea5e9', secondary: '#38bdf8' },
+        'tas_incident': { primary: '#14b8a6', secondary: '#2dd4bf' },
+        'tas_warning': { primary: '#f59e0b', secondary: '#fbbf24' },
         'pager': { primary: '#22c55e', secondary: '#4ade80' },
         'user_incident': { primary: '#a855f7', secondary: '#c084fc' },
         'traffic_incident': { primary: '#f97316', secondary: '#fb923c' },
@@ -4346,6 +4355,7 @@
       'DFES': { label: 'DFES (WA)', color: '#e11d48' },
       'SACFS': { label: 'SA CFS', color: '#ea580c' },
       'SAMFS': { label: 'SA MFS', color: '#0ea5e9' },
+      'TASALERT': { label: 'TasALERT', color: '#14b8a6' },
       // Victoria's feed also relays two national agencies — earthquakes
       // and severe weather — under their own org codes.
       'AU/BOM': { label: 'Bureau of Meteorology', color: '#3b82f6' },
@@ -4397,6 +4407,8 @@
         case 'wa_warning': return AGENCY_BADGES['DFES'];
         case 'sa_cfs': return AGENCY_BADGES['SACFS'];
         case 'sa_mfs': return AGENCY_BADGES['SAMFS'];
+        case 'tas_incident':
+        case 'tas_warning': return AGENCY_BADGES['TASALERT'];
         default: return null;
       }
     }

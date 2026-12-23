@@ -161,7 +161,7 @@ describe('a named key reads only the history of the feeds it holds', () => {
   const FIRES_HISTORY = ['fires:history'];
   /** Every cell of the staff table. */
   const EVERY_CELL = Object.entries(FEEDS).flatMap(([feed, f]) => f.windows.map((w) => `${feed}:${w}`));
-  const FIRE_SOURCES = ['nt_fire', 'qld_fire', 'qld_warning', 'rfs', 'sa_cfs', 'sa_mfs', 'vic_emergency', 'wa_incident', 'wa_warning'];
+  const FIRE_SOURCES = ['nt_fire', 'qld_fire', 'qld_warning', 'rfs', 'sa_cfs', 'sa_mfs', 'tas_incident', 'tas_warning', 'vic_emergency', 'wa_incident', 'wa_warning'];
 
   it('with no source given, only its own feeds\' sources are asked for, and the answer is not cached', async () => {
     const res = await app(['fires:history', 'pager:history']).request('/api/v1/history');
@@ -291,7 +291,7 @@ describe('the old v1 name, kept for this site\'s pages until they move', () => {
 });
 
 describe('?feed=: the feeds of the key table instead of archived sources', () => {
-  const FIRE_SOURCES = ['nt_fire', 'qld_fire', 'qld_warning', 'rfs', 'sa_cfs', 'sa_mfs', 'vic_emergency', 'wa_incident', 'wa_warning'];
+  const FIRE_SOURCES = ['nt_fire', 'qld_fire', 'qld_warning', 'rfs', 'sa_cfs', 'sa_mfs', 'tas_incident', 'tas_warning', 'vic_emergency', 'wa_incident', 'wa_warning'];
 
   it("asks for every archived source of the feeds named, in any case, and echoes the feed", async () => {
     const res = await app().request('/api/v1/history?feed=FIRES');

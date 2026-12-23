@@ -25,6 +25,7 @@ import registerQldFire from './qldFire.js';
 import registerVicEmergency from './vicEmergency.js';
 import registerWaEmergency from './waEmergency.js';
 import registerSaFire from './saFire.js';
+import registerTasAlert from './tasAlert.js';
 import registerDorsal from './dorsal.js';
 import registerBreaches from './breaches.js';
 
@@ -51,6 +52,7 @@ export function registerAllSources(): void {
   registerVicEmergency();
   registerWaEmergency();
   registerSaFire();
+  registerTasAlert();
   registerDorsal();
   registerBreaches();
 }

@@ -110,18 +110,20 @@ _Generated from `shared/alert-catalog.json` by `gen_readme_alert_types.py` — d
 | DFES (WA) | `dfes_warning` | DFES (WA) | DFES Warnings |
 | SA Fire Services | `sa_cfs` | SA CFS | SA CFS |
 | SA Fire Services | `sa_mfs` | SA MFS | SA MFS |
+| TasALERT (TAS) | `tasalert` | TasALERT (TAS) | TasALERT Incidents |
+| TasALERT (TAS) | `tasalert_warning` | TasALERT (TAS) | TasALERT Warnings |
 | NT Emergency | `nt_fire` | NT Fire & Rescue | NT Fire & Rescue |
 | NT Emergency | `nt_bushfires` | Bushfires NT | Bushfires NT |
 | ACT Ambulance | `act_ambulance` | ACT Ambulance Service | ACT Ambulance |
 | Bureau of Meteorology | `bom_land` | Bureau of Meteorology | BOM Land Warnings |
 | Bureau of Meteorology | `bom_marine` | Bureau of Meteorology | BOM Marine Warnings |
-| Roads (NSW, QLD, VIC, SA, ACT) | `traffic_incident` | NSW, QLD, VIC, SA and ACT road agencies | Traffic Incidents |
-| Roads (NSW, QLD, VIC, SA, ACT) | `traffic_roadwork` | NSW, QLD, VIC, SA and ACT road agencies | Traffic Roadwork |
-| Roads (NSW, QLD, VIC, SA, ACT) | `traffic_flood` | NSW, QLD, VIC, SA and ACT road agencies | Flood Hazards |
-| Roads (NSW, QLD, VIC, SA, ACT) | `traffic_fire` | Transport for NSW | Traffic Fires |
-| Roads (NSW, QLD, VIC, SA, ACT) | `traffic_majorevent` | NSW, QLD, VIC, SA and ACT road agencies | Major Events |
-| Roads (NSW, QLD, VIC, SA, ACT) | `traffic_alpine` | Transport for NSW | Alpine Conditions |
-| Roads (NSW, QLD, VIC, SA, ACT) | `traffic_lga` | Transport for NSW | Council Roads |
+| Roads (NSW, QLD, VIC, SA, ACT, TAS) | `traffic_incident` | NSW, QLD, VIC, SA and ACT road agencies | Traffic Incidents |
+| Roads (NSW, QLD, VIC, SA, ACT, TAS) | `traffic_roadwork` | NSW, QLD, VIC, SA and ACT road agencies | Traffic Roadwork |
+| Roads (NSW, QLD, VIC, SA, ACT, TAS) | `traffic_flood` | NSW, QLD, VIC, SA and ACT road agencies | Flood Hazards |
+| Roads (NSW, QLD, VIC, SA, ACT, TAS) | `traffic_fire` | Transport for NSW | Traffic Fires |
+| Roads (NSW, QLD, VIC, SA, ACT, TAS) | `traffic_majorevent` | NSW, QLD, VIC, SA and ACT road agencies | Major Events |
+| Roads (NSW, QLD, VIC, SA, ACT, TAS) | `traffic_alpine` | Transport for NSW | Alpine Conditions |
+| Roads (NSW, QLD, VIC, SA, ACT, TAS) | `traffic_lga` | Transport for NSW | Council Roads |
 | Power outages | `endeavour_current` | Endeavour Energy | Endeavour Current Outages |
 | Power outages | `endeavour_planned` | Endeavour Energy | Endeavour Planned Outages |
 | Power outages | `ausgrid` | Ausgrid | Ausgrid Outages |

@@ -38,14 +38,14 @@ describe('filterCache', () => {
 
   it('returns the full provider list when LiveStore is empty', () => {
     const facets = getFilterFacetsLive();
-    // 24 providers: the seven fire agencies (rfs, nt_fire, qfd, vic,
-    // dfes, sacfs, samfs) plus bom, livetraffic, the ten electricity
+    // 25 providers: the eight fire agencies (rfs, nt_fire, qfd, vic,
+    // dfes, sacfs, samfs, tasalert) plus bom, livetraffic, the ten electricity
     // distributors (endeavour, ausgrid, essential, then ausnet, citipower,
     // powercor, jemena, sapn, westernpower, horizon), pager, user,
     // actas, dorsal, ironsights. Radio Scanner is not one: its
     // transcripts only feed the hourly summaries, which /logs shows in
     // their own panel, and nothing is archived under it.
-    expect(facets.providers).toHaveLength(24);
+    expect(facets.providers).toHaveLength(25);
     expect(facets.providers.map((p) => p.key)).not.toContain('rdio');
     // Pin the newest one by key as well as by count — a provider missing
     // from PROVIDER_ORDER is silently dropped from the list rather than

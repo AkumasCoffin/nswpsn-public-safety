@@ -109,6 +109,8 @@ does exactly what a click does, panel included.
 | `adsb` | Aircraft |
 | `transport` | Transport |
 | `actambulance` | ACT Ambo |
+| `firebans` | Fire bans |
+| `saferplaces` | Safer places |
 
 To add a layer, add its entry to `DEEP_LINK_LAYERS` in `map.html` and a row
 here. The Discord bot builds these links in `build_map_url`
@@ -302,14 +304,15 @@ an empty table, ticking which replaces it.
 
 ```
 map.html  ──►  /api/rfs/incidents        (RFS fires)
-          ──►  /api/{qld-fire/incidents,nt-fire,sa-fire,vic-emergency,wa-emergency/incidents}
+          ──►  /api/{qld-fire/incidents,nt-fire,sa-fire,vic-emergency,wa-emergency/incidents,tas-alert/incidents}
                                          (the other states' fire services — site routes;
                                           API keys read them merged, at /api/v1/fires)
-          ──►  /api/{qld-fire,wa-emergency}/warnings  (site routes; keys read them in /api/v1/fires)
+          ──►  /api/{qld-fire,wa-emergency,tas-alert}/warnings  (site routes; keys read them in /api/v1/fires)
+          ──►  /api/tas-alert/{fire-bans,safer-places}  (site routes; Tasmania only)
           ──►  /api/v1/act-ambulance/incidents
           ──►  /api/v1/traffic/*         (seven hazard kinds; incidents, roadwork,
                                           flood and major events for NSW, QLD,
-                                          VIC, SA and ACT)
+                                          VIC, SA, ACT and TAS)
           ──►  /api/traffic/cameras      (cameras: site routes, never on /api/v1/)
           ──►  /api/endeavour/{current,maintenance,future}, /api/essential/outages
                                          (site routes; keys read them merged, at /api/v1/outages)

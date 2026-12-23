@@ -163,6 +163,7 @@ describe('severity scales', () => {
       'rfs', 'cfa', 'deeca', 'vicses', 'emv', 'esta',
       'qfd', 'qfd_warning', 'dfes', 'dfes_warning',
       'sa_cfs', 'sa_mfs', 'nt_fire', 'nt_bushfires',
+      'tasalert', 'tasalert_warning',
     ];
     for (const key of fireAgencies) {
       expect(alertTypeDef(key)?.severityScale, key).toBe('fire');

@@ -41,7 +41,7 @@ const PATHS = [
   '/api/traffic/all-feeds',
 ];
 
-const INTERSTATE = ['roads_qld', 'roads_sa', 'roads_vic', 'roads_act'];
+const INTERSTATE = ['roads_qld', 'roads_sa', 'roads_vic', 'roads_act', 'roads_tas'];
 
 async function app() {
   const { trafficRouter } = await import('../../../src/api/traffic.js');
@@ -195,10 +195,10 @@ describe("the other states' records", () => {
     expect(v1res.status).toBe(400);
     const v1body = JSON.parse(v1res.text) as { error: { code: string; message: string } };
     expect(v1body.error.code).toBe('validation_failed');
-    expect(v1body.error.message).toBe('state: unknown state: WA (one of NSW, QLD, VIC, SA, ACT)');
+    expect(v1body.error.message).toBe('state: unknown state: WA (one of NSW, QLD, VIC, SA, ACT, TAS)');
     const old = await get(a, '/api/traffic/roadwork?state=WA');
     expect(old.status).toBe(400);
-    expect(JSON.parse(old.text)).toEqual({ error: 'state: unknown state: WA (one of NSW, QLD, VIC, SA, ACT)' });
+    expect(JSON.parse(old.text)).toEqual({ error: 'state: unknown state: WA (one of NSW, QLD, VIC, SA, ACT, TAS)' });
   });
 
   it('/traffic/works is gone, on both paths', async () => {

@@ -20,6 +20,8 @@
  *   VIC  Transport Victoria's planned and unplanned road disruption APIs when
  *        VIC_TRANSPORT_API_KEY is set; until then, or while Transport Victoria
  *        refuses every request, the Live Traffic aggregate's VIC records.
+ *   TAS  The road closures on TasALERT's map, as lines. It lists closures
+ *        only: Tasmania's roadworks and crashes are not in it.
  *
  * Each record takes the Live Traffic record shape (sources/traffic.ts), with
  * its `state`, its publisher in `source` and the attribution it asks for in
@@ -76,12 +78,14 @@ export const INTERSTATE_STORES: Readonly<Record<Exclude<RoadState, 'NSW'>, strin
   SA: 'roads_sa',
   VIC: 'roads_vic',
   ACT: 'roads_act',
+  TAS: 'roads_tas',
 };
 
 const QLD_CREDIT = 'QLDTraffic (Queensland Department of Transport and Main Roads)';
 const SA_CREDIT = '© Copyright Government of South Australia (Department for Infrastructure and Transport)';
 const ACT_CREDIT = 'ACT Government (Roads ACT)';
 const VIC_CREDIT = 'Department of Transport and Planning, Victoria';
+const TAS_CREDIT = 'TasALERT (Tasmanian Government)';
 
 // ---------------------------------------------------------------------------
 // The record shape
@@ -822,6 +826,73 @@ export function actRecords(features: readonly Obj[], unplanned: boolean, now = D
 }
 
 // ---------------------------------------------------------------------------
+// TAS — TasALERT
+// ---------------------------------------------------------------------------
+
+export const TAS_CLOSURES_URL = 'https://alert.tas.gov.au/proxy/road-closures';
+
+/** TasALERT's access levels, as its map key words them. */
+const TAS_ACCESS: Readonly<Record<string, { title: string; sub: string; incidentType: string }>> = {
+  '0': { title: 'Road closed', sub: 'No access', incidentType: 'ROAD CLOSURE' },
+  '3': { title: 'Road closed: local and authorised access only', sub: 'Local access only', incidentType: 'ROAD CLOSURE' },
+  '4': { title: 'Four-wheel drive only', sub: 'Four-wheel drive only', incidentType: '' },
+};
+
+/**
+ * TasALERT's road closures. The feed gives no id, so one is made from the
+ * road and the stretch it names: a closure keeps it while its reason, access
+ * or review time changes. `RoadName` is sometimes just "Road", and then the
+ * stretch says which road it is.
+ */
+export function tasRecords(data: unknown): TrafficFeature[] {
+  const feats = obj(data)['features'];
+  if (!Array.isArray(feats)) throw new Error('roads_tas: feed returned no features array');
+  const out: TrafficFeature[] = [];
+  const seen = new Set<string>();
+  for (const f of feats) {
+    const p = obj(obj(f)['properties']);
+    const parts = geoParts(obj(f)['geometry']);
+    const pin = pinOf(parts);
+    if (!pin) continue;
+    const name = htmlToProse(p['RoadName']);
+    const where = htmlToProse(p['AffectedLocation']);
+    const road = /^(road|street|unnamed)?$/i.test(name) ? '' : name;
+    const key = `${name}|${where}`.toLowerCase();
+    const id = `tas:closure:${shortHash(where || road ? key : `${key}|${pin.join(',')}`)}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const status = htmlToProse(p['Status']);
+    const access = TAS_ACCESS[str(p['AccessLevel'])];
+    const opening = htmlToProse(p['ExpectedOpening']);
+    out.push(
+      roadRecord({
+        id,
+        lon: pin[0],
+        lat: pin[1],
+        lines: parts.lines,
+        type: 'Incident',
+        mainCategory: 'Road closure',
+        subCategory: access?.sub ?? status,
+        incidentType: access?.incidentType ?? '',
+        incidentKind: 'Unplanned',
+        title: access?.title ?? (status ? `Road access: ${status}` : 'Road closure'),
+        roads: road || where,
+        otherAdvice: [road && where !== road ? where : '', htmlToProse(p['Reason'])]
+          .map((t) => t.replace(/[.\s]+$/, ''))
+          .filter(Boolean)
+          .join('. '),
+        adviceB: opening ? `Expected opening: ${opening}` : '',
+        lastUpdated: isoTime(p['DateReviewed']),
+        state: 'TAS',
+        source: 'tasalert',
+        credit: TAS_CREDIT,
+      }),
+    );
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
 // VIC — Transport Victoria
 // ---------------------------------------------------------------------------
 
@@ -1260,6 +1331,10 @@ export function fetchActRoads(): Promise<TrafficSnapshot> {
   ]);
 }
 
+export function fetchTasRoads(): Promise<TrafficSnapshot> {
+  return collectParts('TAS', [['closures', async () => tasRecords(await fetchJson<unknown>(TAS_CLOSURES_URL, { timeoutMs: 30_000 }))]]);
+}
+
 /** Whether VIC is being read from the aggregate because the official API refused — logged when it changes. */
 let _vicOnAggregate = false;
 
@@ -1312,6 +1387,7 @@ export default function register(): void {
     [INTERSTATE_STORES.SA, 300_000, fetchSaRoads],
     [INTERSTATE_STORES.ACT, 300_000, fetchActRoads],
     [INTERSTATE_STORES.VIC, 120_000, fetchVicRoads],
+    [INTERSTATE_STORES.TAS, 300_000, fetchTasRoads],
   ];
   for (const [name, intervalMs, fetch] of sources) {
     registerSource<TrafficSnapshot>({ name, family: 'traffic', intervalMs, fetch, archiveItems: archiveByType });

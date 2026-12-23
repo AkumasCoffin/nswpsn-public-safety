@@ -31,6 +31,7 @@ import {
   saJobRecords,
   saOutbackRecords,
   saWorksRecords,
+  tasRecords,
   vicRecords,
   vicPlannedRecords,
   vicWorkingNow,
@@ -357,6 +358,59 @@ describe('SA', () => {
 });
 
 // --- ACT ---------------------------------------------------------------------
+
+describe('tasRecords', () => {
+  const closure = (over: Record<string, unknown> = {}) => ({
+    type: 'Feature',
+    geometry: { type: 'LineString', coordinates: [[147.91, -39.93], [147.95, -39.92], [148.01, -39.9]] },
+    properties: {
+      AccessLevel: 0, AffectedLocation: 'Five Mile Jim Road, between Palana Road and Wingaroo Road. ', DateReviewed: 1797981970000,
+      ExpectedOpening: 'TFS review late 22-12', Reason: 'Fire has broken containment lines in area. \n', RoadName: 'Five Mile Jim Road', Status: 'No Access',
+      ...over,
+    },
+  });
+  const read = (...features: unknown[]) => tasRecords({ features });
+
+  it('a closure is an incident with its stretch as a line', () => {
+    const [r] = read(closure());
+    expect(r!.properties).toMatchObject({
+      type: 'Incident', mainCategory: 'Road closure', subCategory: 'No access', incidentType: 'ROAD CLOSURE', title: 'Road closed',
+      roads: 'Five Mile Jim Road', adviceB: 'Expected opening: TFS review late 22-12',
+      otherAdvice: 'Five Mile Jim Road, between Palana Road and Wingaroo Road. Fire has broken containment lines in area',
+      lastUpdated: new Date(1797981970000).toISOString(), state: 'TAS', source: 'tasalert', credit: 'TasALERT (Tasmanian Government)',
+    });
+    expect(r!.geometry.coordinates).toEqual([147.95, -39.92]);
+    expect(decodePolyline(r!.properties.encodedPolyline)).toHaveLength(3);
+  });
+
+  it('says who may still use it, and a level it does not know in the feed\'s words', () => {
+    expect(
+      read(
+        closure({ AccessLevel: 3, Status: 'Authorised Access (incl. Local Access)' }),
+        closure({ AccessLevel: 4, Status: '4WD Only', AffectedLocation: 'B' }),
+        closure({ AccessLevel: 9, Status: 'Convoy only', AffectedLocation: 'C' }),
+      ).map((r) => r.properties.title),
+    ).toEqual(['Road closed: local and authorised access only', 'Four-wheel drive only', 'Road access: Convoy only']);
+  });
+
+  it('names a road the feed calls just "Road" by its stretch', () => {
+    const [r] = read(closure({ RoadName: 'Road', AffectedLocation: 'Palana Road between Fairhaven Road and West End Road. ' }));
+    expect(r!.properties.roads).toBe('Palana Road between Fairhaven Road and West End Road.');
+    expect(r!.properties.otherAdvice).toBe('Fire has broken containment lines in area');
+  });
+
+  it('keeps an id while the reason, access or review time changes; different stretches have different ones', () => {
+    const id = (over: Record<string, unknown>) => read(closure(over))[0]!.properties.id;
+    expect(id({ AccessLevel: 3, Reason: 'Smoke', DateReviewed: 1798000000000 })).toBe(id({}));
+    expect(id({ AffectedLocation: 'West end' })).not.toBe(id({}));
+    expect(read(closure(), closure())).toHaveLength(1);
+  });
+
+  it('a reshaped payload is a fault; no closures is an answer', () => {
+    expect(() => tasRecords({ error: 'x' })).toThrow(/no features array/);
+    expect(tasRecords({ features: [] })).toEqual([]);
+  });
+});
 
 describe('actRecords', () => {
   const plan = (type: string, over: Record<string, unknown> = {}) => ({

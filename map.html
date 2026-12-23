@@ -32,7 +32,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" integrity="sha384-wgw+aLYNQ7dlhK47ZPK7FRACiq7ROZwgFNg0m04avm4CaXS+Z9Y7nMu8yNjBKYC+" crossorigin="anonymous"/>
   <script src="https://unpkg.com/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
   <script src="js/livetraffic-vocab.js?v=3"></script>
-  <script src="js/fire-vocab.js?v=5"></script>
+  <script src="js/fire-vocab.js?v=6"></script>
   <script src="js/fire-trail.js?v=2"></script>
   <script src="js/fleet-vocab.js?v=1"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js" integrity="sha384-948ahk4ZmxYVYOc+rxN1H2gM1EJ2Duhp7uHtZ4WSLkV4Vtx5MUqnV+l7u9B+jFv+" crossorigin="anonymous"></script>
@@ -1337,6 +1337,8 @@
     .btn-toggle.active#btn-cameras { border: 1px solid #8b5cf6; color: #c4b5fd; }
     .btn-toggle.active#btn-beachwatch { border: 1px solid #06b6d4; color: #67e8f9; }
     .btn-toggle.active#btn-sharksmart { border: 1px solid #2dd4bf; color: #5eead4; }
+    .btn-toggle.active#btn-firebans { border: 1px solid #60a5fa; color: #bfdbfe; }
+    .btn-toggle.active#btn-saferplaces { border: 1px solid #4ade80; color: #bbf7d0; }
     .btn-toggle.active#btn-firms { border: 1px solid #f97316; color: #fdba74; }
 
     /* Floating per-layer filter sidebar (desktop only). Each enabled
@@ -3015,7 +3017,7 @@
            layer identity, the small caption keeps it unambiguous. -->
       <div class="layer-toggles" id="layer-toggles">
         <button id="btn-user" class="btn-toggle active" onclick="toggleMapLayer('user')" title="User incidents"><i class="fa-solid fa-user" style="color:#a855f7;"></i><span>User</span></button>
-        <button id="btn-rfs" class="btn-toggle active" onclick="toggleMapLayer('rfs')" title="Fire incidents — NSW RFS and NT Fire &amp; Rescue"><i class="fa-solid fa-fire" style="color:#ef4444;"></i><span>Fires</span></button>
+        <button id="btn-rfs" class="btn-toggle active" onclick="toggleMapLayer('rfs')" title="Fire incidents and warnings, every state"><i class="fa-solid fa-fire" style="color:#ef4444;"></i><span>Fires</span></button>
         <button id="btn-pager" class="btn-toggle active" onclick="togglePagerPanel()" title="Pager hits"><i class="fa-solid fa-pager" style="color:#22c55e;"></i><span>Pager</span></button>
         <button id="btn-outages" class="btn-toggle" onclick="toggleOutagesPanel()" title="Power outages"><i class="fa-solid fa-bolt" style="color:#f97316;"></i><span>Outages</span></button>
         <button id="btn-hazards" class="btn-toggle" onclick="toggleHazardsPanel()" title="Traffic hazards"><i class="fa-solid fa-triangle-exclamation" style="color:#ef4444;"></i><span>Hazards</span></button>
@@ -3031,6 +3033,8 @@
         <button id="btn-adsb" class="btn-toggle" onclick="toggleMapLayer('adsb')" title="Live aircraft"><i class="fa-solid fa-plane" style="color:#c084fc;"></i><span>Aircraft</span></button>
         <button id="btn-transport" class="btn-toggle" onclick="toggleMapLayer('transport')" title="Live public transport"><i class="fa-solid fa-bus" style="color:#f18500;"></i><span>Transport</span></button>
         <button id="btn-actambulance" class="btn-toggle" onclick="toggleMapLayer('actambulance')" title="ACT Ambulance responses"><i class="fa-solid fa-truck-medical" style="color:#ec4899;"></i><span>ACT Ambo</span></button>
+        <button id="btn-firebans" class="btn-toggle" onclick="toggleMapLayer('firebans')" title="Fire bans and permit areas (Tasmania)"><i class="fa-solid fa-ban" style="color:#60a5fa;"></i><span>Fire bans</span></button>
+        <button id="btn-saferplaces" class="btn-toggle" onclick="toggleMapLayer('saferplaces')" title="Nearby safer places: places of last resort in a bushfire (Tasmania)"><i class="fa-solid fa-person-shelter" style="color:#4ade80;"></i><span>Safer places</span></button>
       </div>
       <!-- Mobile settings backdrop -->
       <div class="settings-backdrop" id="settings-backdrop"></div>
@@ -3844,6 +3848,8 @@
       adsb:         () => { if (!_layerOn(adsbLayer)) toggleMapLayer('adsb'); },
       transport:    () => { if (!_layerOn(transportLayer)) toggleMapLayer('transport'); },
       actambulance: () => { if (!_layerOn(actAmbulanceLayer)) toggleMapLayer('actambulance'); },
+      firebans:     () => { if (!_layerOn(fireBansLayer)) toggleMapLayer('firebans'); },
+      saferplaces:  () => { if (!_layerOn(saferPlacesLayer)) toggleMapLayer('saferplaces'); },
       // Buttons that open a filter panel with the layer
       pager:        () => { if (!_layerOn(pagerLayer)) togglePagerPanel(); },
       outages:      () => { if (!_panelOpen('outages-panel')) toggleOutagesPanel(); },
@@ -3967,6 +3973,10 @@
       wa_emergency_warnings: { data: null, timestamp: 0 },
       sa_cfs_incidents: { data: null, timestamp: 0 },
       sa_mfs_incidents: { data: null, timestamp: 0 },
+      tas_alert_incidents: { data: null, timestamp: 0 },
+      tas_alert_warnings: { data: null, timestamp: 0 },
+      fire_bans: { data: null, timestamp: 0 },
+      safer_places: { data: null, timestamp: 0 },
       // Traffic data
       traffic_incidents: { data: null, timestamp: 0 },
       traffic_cameras: { data: null, timestamp: 0 },
@@ -4137,6 +4147,9 @@
       return rings.length ? rings : null;
     }
 
+    // How serious a warning level is, for picking the highest of several.
+    const _levelRank = (level) => ({ emergency: 3, watchact: 2, advice: 1 }[FV.levelBucket(level)] || 0);
+
     // Roadwork — filtered by classified type. The raw feeds carry
     // inconsistent type labels (mainCategory / subCategoryB) so we
     // normalise each marker into one of a handful of buckets and store
@@ -4205,6 +4218,9 @@
     // localStorage persistence, so the default state IS whether it is added
     // here, and this one starts off (the site's default view is NSW).
     const actAmbulanceLayer = L.layerGroup();
+    // Standing areas and places rather than events, so both start off too.
+    const fireBansLayer = L.layerGroup();
+    const saferPlacesLayer = L.layerGroup();
     // Live Traffic feeds added alongside the original five. Council roads
     // and Works are large (≈500 and ≈2,000 pins), so they start off and
     // cluster once enabled. Alpine, fire and major events have no layer of
@@ -5114,7 +5130,9 @@
         ais: aisLayer,
         adsb: adsbLayer,
         transport: transportLayer,
-        actambulance: actAmbulanceLayer
+        actambulance: actAmbulanceLayer,
+        firebans: fireBansLayer,
+        saferplaces: saferPlacesLayer
       };
       const btnMap = {
         user: 'btn-user',
@@ -5130,7 +5148,9 @@
         ais: 'btn-ais',
         adsb: 'btn-adsb',
         transport: 'btn-transport',
-        actambulance: 'btn-actambulance'
+        actambulance: 'btn-actambulance',
+        firebans: 'btn-firebans',
+        saferplaces: 'btn-saferplaces'
       };
 
       const layer = layerMap[target];
@@ -5187,6 +5207,8 @@
         if (target === 'firms' && firmsLayer.getLayers().length === 0) loadFirmsHotspots();
         if (target === 'nswpsn' && nswpsnLayer.getLayers().length === 0) loadNswpsnData();
         if (target === 'actambulance' && actAmbulanceLayer.getLayers().length === 0) loadActAmbulanceData();
+        if (target === 'firebans' && fireBansLayer.getLayers().length === 0) loadFireBans();
+        if (target === 'saferplaces' && saferPlacesLayer.getLayers().length === 0) loadSaferPlaces();
         if (target === 'ais' && _aisVessels.length === 0) loadAisData();
         if (target === 'adsb') {
           if (_adsbAircraft.length === 0) loadAdsbData();
@@ -5272,7 +5294,7 @@
       // Council / Works / ACT Ambulance define FILTER_REGISTRY entries but
       // nothing ever registered a button for them, so their panels could
       // never be opened — the whole filter UI for those layers was dead.
-      for (const [key, lyr] of [['actambulance', actAmbulanceLayer]]) {
+      for (const [key, lyr] of [['actambulance', actAmbulanceLayer], ['firebans', fireBansLayer], ['saferplaces', saferPlacesLayer]]) {
         if (target !== key) continue;
         if (map.hasLayer(lyr)) addFilterButton(key);
         else removeFilterButton(key);
@@ -6278,6 +6300,92 @@ function initPagerHoursFromStorage() {
         (saMfsRes.features || []).forEach(pushSa);
       } catch (e) { console.error("SA Fire API Error", e); }
 
+      // Tasmania: TasALERT's incidents and warnings. Joined like WA's, but
+      // one fire here can have several warnings, at different levels for
+      // different places. The pin wears the highest of them; every warning
+      // keeps its own area, in its own level's colour, and is listed in the
+      // tooltip and the details panel. A warning with no incident on this
+      // layer keeps its own pin.
+      try {
+        const [tasIncRes, tasWarnRes] = await Promise.all([
+          fetchFireFeed('tas_alert_incidents', '/api/tas-alert/incidents'),
+          fetchFireFeed('tas_alert_warnings', '/api/tas-alert/warnings'),
+        ]);
+        const onFires = (f) => (f.properties || {}).layer === 'fire';
+        const tasWarnings = (tasWarnRes.features || []).filter(onFires);
+        const tasWarnByIncident = new Map();
+        for (const { properties: w } of tasWarnings) {
+          if (!w.incidentRef) continue;
+          if (!tasWarnByIncident.has(w.incidentRef)) tasWarnByIncident.set(w.incidentRef, []);
+          tasWarnByIncident.get(w.incidentRef).push(w);
+        }
+        const tasShown = new Set();
+
+        const pushTas = (feature, idx) => {
+          const props = feature.properties || {};
+          const [lng, lat] = (feature.geometry || {}).coordinates || [];
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+          const isWarning = props.source === 'tas_warning';
+          const warnings = (isWarning ? [props] : tasWarnByIncident.get(props.eventRef) || [])
+            .slice()
+            .sort((a, b) => _levelRank(b.alertLevel) - _levelRank(a.alertLevel));
+          if (!isWarning) tasShown.add(props.eventRef);
+          const alertLevel = warnings.length ? warnings[0].alertLevel || '' : '';
+
+          const details = {
+            'ALERT LEVEL': alertLevel,
+            'LOCATION': props.location || '',
+            'COUNCIL AREA': '',
+            'STATUS': props.status || '',
+            'TYPE': props.fireType || '',
+            'SIZE': props.size || '',
+            'RESPONSIBLE AGENCY': props.responsibleAgency || 'TasALERT',
+            'UPDATED': props.updated || '',
+            'UPDATED_ISO': props.updatedISO || '',
+            'CURRENT SITUATION': props.text || '',
+            'RISKS': '',
+            'WHAT TO DO': '',
+            'ADVICE TO THE PUBLIC': warnings.length ? warnings[0].action || '' : '',
+            title: props.title,
+            link: props.link || 'https://alert.tas.gov.au/'
+          };
+
+          rfsItems.push({
+            id: generateRfsId(props.guid || `tas-${idx}`),
+            sourceId: props.guid || '',
+            source: props.source || 'tas_incident',
+            title: props.title || 'TasALERT incident',
+            rawDetails: details,
+            link: details.link,
+            typeDisplay: details.TYPE || 'Fire',
+            typesList: [details.TYPE || 'Fire'],
+            agenciesList: ['TasALERT'],
+            agencyKey: 'tasalert',
+            lat: lat,
+            lng: lng,
+            alertLevel: alertLevel.toLowerCase(),
+            // The burnt area. The warnings' own areas are drawn apart from it.
+            polygonCoords: isWarning ? null : polygonRingsFor(props),
+            warnings: warnings.map((w) => ({
+              level: w.alertLevel || '',
+              type: w.fireType || '',
+              area: w.location || '',
+              action: w.action || '',
+              centre: w.evacuationCentre || w.saferPlace || '',
+              link: w.link || '',
+              rings: polygonRingsFor(w),
+            })),
+            updatedISO: props.updatedISO || null
+          });
+        };
+
+        (tasIncRes.features || []).filter(onFires).forEach(pushTas);
+        tasWarnings
+          .filter((f) => !tasShown.has(f.properties.incidentRef))
+          .forEach(pushTas);
+      } catch (e) { console.error("TasALERT API Error", e); }
+
       // A newer loadAllData started while we fetched user/RFS data — bail before
       // resetting the shared array so we don't stomp the newer run's build.
       if (mySeq !== _loadAllSeq) return;
@@ -7127,6 +7235,19 @@ function initPagerHoursFromStorage() {
                 ${rfsInnerHtml}
               </div>
             `;
+          }
+
+          // Areas of the warnings attached to it (TasALERT), each in its own
+          // level's colour; added first, so the fire ground sits on top.
+          for (const w of item.warnings || []) {
+            if (!w.rings) continue;
+            const colour = FV.isLevel(w.level) ? FV.levelColor(w.level) : '#94a3b8';
+            L.polygon(w.rings.map((ring) => [ring]), {
+              color: colour, weight: 2, fillColor: colour, fillOpacity: 0.14
+            })
+              .bindTooltip(buildWarningAreaTooltip(w), { sticky: true, opacity: 0.95 })
+              .on('click', function () { handleMarkerTap(this, () => showRfsDetails(item)); })
+              .addTo(rfsPolygonLayer);
           }
 
           // Optional fire-ground polygon overlay for RFS incidents (if provided by the feed)
@@ -8153,6 +8274,21 @@ function initPagerHoursFromStorage() {
       };
     }
 
+    /** One attached warning, in a line or two: level, place, what to do. */
+    function warningLineHtml(w, full) {
+      const colour = FV.isLevel(w.level) ? FV.levelColor(w.level) : '#94a3b8';
+      let h = `<div style="border-left:3px solid ${colour}; padding-left:8px; margin-bottom:6px;">`;
+      h += `<div style="color:${colour}; font-size:11px; font-weight:700;">${escapeHtml(w.level || w.type || 'Warning')}</div>`;
+      if (w.area) h += `<div style="color:#e2e8f0; font-size:12px;">${escapeHtml(w.area)}</div>`;
+      if (w.action) h += `<div style="color:#94a3b8; font-size:11px;">${escapeHtml(w.action)}</div>`;
+      if (full && w.centre) h += `<div style="color:#94a3b8; font-size:11px;">Evacuation centre or safer place: ${escapeHtml(w.centre)}</div>`;
+      if (full && /^https:\/\//.test(w.link)) h += `<a href="${escapeHtml(w.link)}" target="_blank" rel="noopener" style="color:#60a5fa; font-size:11px;">Read the warning</a>`;
+      return h + '</div>';
+    }
+
+    const buildWarningAreaTooltip = (w) =>
+      `<div style="max-width:280px; font-family:'Inter', system-ui, sans-serif; line-height:1.4;">${warningLineHtml(w, false)}</div>`;
+
     function buildRfsTooltip(item) {
       const data = item.rawDetails || {};
       
@@ -8250,6 +8386,17 @@ function initPagerHoursFromStorage() {
         html += '</div>';
       }
       
+      // The warnings attached to it, worst first (TasALERT). The top few:
+      // the details panel lists them all.
+      const warnings = item.warnings || [];
+      if (warnings.length) {
+        html += '<div style="margin-bottom:10px;">';
+        html += '<div style="color:#f59e0b; font-weight:600; font-size:10px; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:5px;"><i class="fa-solid fa-triangle-exclamation" style="margin-right:4px;"></i>' + (warnings.length === 1 ? 'Warning' : warnings.length + ' warnings') + '</div>';
+        html += warnings.slice(0, 2).map((w) => warningLineHtml(w, false)).join('');
+        if (warnings.length > 2) html += '<div style="color:#64748b; font-size:11px;">and ' + (warnings.length - 2) + ' more</div>';
+        html += '</div>';
+      }
+
       // How much is turned out to it, where the agency counts.
       //
       // Victoria publishes a `resources` count and Queensland publishes
@@ -8491,6 +8638,10 @@ function initPagerHoursFromStorage() {
           <strong>Size:</strong> ${escapeHtml(data['SIZE'] || '-')}<br>
           <strong>Agency:</strong> ${escapeHtml(data['RESPONSIBLE AGENCY'] || 'RFS')}
         </div>
+        ${(item.warnings || []).length ? `<div style="margin-bottom:1rem;">
+          <div style="color:#f59e0b; font-weight:600; font-size:0.75rem; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:0.5rem;">Warnings (${item.warnings.length})</div>
+          ${item.warnings.map((w) => warningLineHtml(w, true)).join('')}
+        </div>` : ''}
         <div id="info-fire-changes"></div>
         <div style="font-size:0.8rem; color:#94a3b8; margin-bottom:1rem;">
           <strong style="color:#a78bfa;">Last Updated:</strong> ${escapeHtml(item.updatedISO ? new Date(item.updatedISO).toLocaleString() : (data['UPDATED'] || 'Recently'))}
@@ -10153,9 +10304,9 @@ function initPagerHoursFromStorage() {
           const j = (path) => apiFetch(`${PROXY_BASE}${path}`)
             .then((r) => r.json())
             .catch(() => ({ features: [] }));
-          // Incidents and major events carry QLD, SA, VIC and ACT records
+          // Incidents and major events carry QLD, SA, VIC, ACT and TAS records
           // as well as NSW's, each from its own state's feed.
-          const [inc, alp, fir, maj, lgaHz, ntHz, qldHz, vicHz, waHz, waHzW, saHzC, saHzM] = await Promise.all([
+          const [inc, alp, fir, maj, lgaHz, ntHz, qldHz, vicHz, waHz, waHzW, saHzC, saHzM, tasHz, tasHzW] = await Promise.all([
             j('/api/v1/traffic/incidents'),
             j('/api/v1/traffic/alpine'),
             j('/api/v1/traffic/fire'),
@@ -10168,6 +10319,8 @@ function initPagerHoursFromStorage() {
             j('/api/wa-emergency/warnings'),
             j('/api/sa-fire/cfs'),
             j('/api/sa-fire/mfs'),
+            j('/api/tas-alert/incidents'),
+            j('/api/tas-alert/warnings'),
           ]);
           // NT Fire & Rescue turns out to road crashes as well as fires.
           // The crashes belong with the other road incidents, not on the
@@ -10269,6 +10422,27 @@ function initPagerHoursFromStorage() {
                 lastUpdated: f.properties.updatedISO || '',
               },
             }));
+          // Tasmania's: hazmat, storms and community notices.
+          const tasHazards = [...(tasHz.features || []), ...(tasHzW.features || [])]
+            .filter((f) => (f.properties || {}).layer === 'hazard')
+            .map((f) => ({
+              type: 'Feature',
+              geometry: f.geometry,
+              properties: {
+                id: f.properties.guid,
+                displayName: f.properties.title,
+                title: f.properties.title,
+                mainCategory: 'Hazard',
+                subcategory: f.properties.fireType || 'Incident',
+                roads: f.properties.location || '',
+                region: 'Tasmania',
+                orgName: 'TasALERT',
+                responderAgency: 'TasALERT',
+                alertLevel: f.properties.alertLevel || '',
+                created: f.properties.updatedISO || '',
+                lastUpdated: f.properties.updatedISO || '',
+              },
+            }));
           const ntCrashes = (ntHz.features || [])
             .filter((f) => (f.properties || {}).layer === 'hazard')
             .map((f) => ({
@@ -10316,6 +10490,7 @@ function initPagerHoursFromStorage() {
               ...tagged(vicHazards, 'VIC', 'emergency'),
               ...tagged(waHazards, 'WA', 'emergency'),
               ...tagged(saHazards, 'SA', 'emergency'),
+              ...tagged(tasHazards, 'TAS', 'emergency'),
             ],
           };
           layerCache.hazards_merged = { data: trafficData, timestamp: now };
@@ -10410,7 +10585,7 @@ function initPagerHoursFromStorage() {
           '#3b82f6',
           '#3b82f6',
           '#fff',
-          'LIVE TRAFFIC'
+          props.state === 'TAS' ? 'TasALERT' : 'LIVE TRAFFIC'
         );
 
         let body = '';
@@ -10489,6 +10664,18 @@ function initPagerHoursFromStorage() {
                 // vs 'specialEvent'), which split one category across two
                 // pills. Split camelCase first, then fold case.
                 mainCategory: _canonCat(props.mainCategory), latlng: L.latLng(lat, lon) });
+              // Tasmania's road closures: the closed stretch as well.
+              if (props.publisher === 'tasalert') {
+                for (const { coords } of props.encodedPolylines || []) {
+                  const latLngs = decodeGooglePolyline(coords);
+                  if (latLngs.length < 2) continue;
+                  const line = L.polyline(latLngs, { color: '#a855f7', weight: 5, opacity: 0.85, lineCap: 'round', lineJoin: 'round' });
+                  line.bindTooltip(buildHazardTooltip(props, lat, lon), { sticky: true, opacity: 0.95 });
+                  _hazardMarkers.push({ marker: line, line: true, extra: true, type: category,
+                    state: props.state || '', publisher: props.publisher,
+                    mainCategory: _canonCat(props.mainCategory), mbounds: line.getBounds() });
+                }
+              }
               totalCount++;
             }
           });
@@ -10920,6 +11107,82 @@ function initPagerHoursFromStorage() {
       }
     }
 
+    // --- Fire bans and permit areas, and safer places (TasALERT) --------
+    // Red for a Total Fire Ban, blue for "a permit is needed", as
+    // TasALERT's own map has them.
+    const FIRE_BAN_COLOURS = { tfb: '#ef4444', permits_required: '#60a5fa' };
+    const fireBanColour = (kind) => FIRE_BAN_COLOURS[kind] || '#f59e0b';
+
+    /** A cached layer payload, refetched once stale; the old one if that fails. */
+    async function _cachedLayerData(key, path, ttl) {
+      const slot = layerCache[key];
+      if (slot.data && Date.now() - slot.timestamp < ttl) return slot.data;
+      try {
+        const res = await apiFetch(`${PROXY_BASE}${path}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (!data || !Array.isArray(data.features)) throw new Error('no features array');
+        layerCache[key] = { data, timestamp: Date.now() };
+        return data;
+      } catch (e) {
+        console.error(`${path} failed`, e);
+        return slot.data;
+      }
+    }
+
+    async function loadFireBans() {
+      const data = await _cachedLayerData('fire_bans', '/api/tas-alert/fire-bans', LAYER_CACHE_TTL);
+      if (!data) return;
+      fireBansLayer.clearLayers();
+      for (const f of data.features) {
+        const p = f.properties || {};
+        const colour = fireBanColour(p.kind);
+        const day = (iso) => {
+          const d = new Date(iso);
+          return iso && !isNaN(d.getTime()) ? d.toLocaleString() : '';
+        };
+        const tip = '<div style="min-width:180px; max-width:280px;">'
+          + _ttHeader('fa-solid fa-ban', p.label || 'Fire restriction', colour, colour + '33', colour, p.state || '')
+          + _ttSection('Council area', colour, '96,165,250', `<div style="color:#e2e8f0; font-size:12px;">${escapeHtml(p.title || '')}</div>`)
+          + _ttSection('In force', '#94a3b8', '148,163,184',
+            `<div style="color:#94a3b8; font-size:11px;">From ${escapeHtml(day(p.start) || 'an unstated date')}<br>${day(p.end) ? 'Until ' + escapeHtml(day(p.end)) : 'Until further notice'}</div>`)
+          + '</div>';
+        L.geoJSON(f, {
+          style: { color: colour, weight: 1, fillColor: colour, fillOpacity: p.kind === 'tfb' ? 0.22 : 0.1 },
+        }).eachLayer((l) => {
+          l.bindTooltip(tip, { sticky: true, opacity: 0.95 }).addTo(fireBansLayer);
+          // Under every warning area and fire ground.
+          if (map.hasLayer(l) && l.bringToBack) l.bringToBack();
+        });
+      }
+      refreshActiveFilterPanel();
+    }
+
+    async function loadSaferPlaces() {
+      const data = await _cachedLayerData('safer_places', '/api/tas-alert/safer-places', 3600000);
+      if (!data) return;
+      saferPlacesLayer.clearLayers();
+      for (const f of data.features) {
+        const [lon, lat] = (f.geometry || {}).coordinates || [];
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+        const p = f.properties || {};
+        const icon = L.divIcon({
+          className: 'custom-pin',
+          html: '<div style="background:linear-gradient(135deg, #4ade80, #15803d); width:18px; height:18px; border-radius:4px; border:2px solid #fff; display:flex; align-items:center; justify-content:center; font-size:9px; color:#fff;"><i class="fa-solid fa-person-shelter"></i></div>',
+          iconSize: [22, 22],
+          iconAnchor: [11, 11]
+        });
+        L.marker([lat, lon], { icon })
+          .bindTooltip('<div style="min-width:180px; max-width:280px;">'
+            + _ttHeader('fa-solid fa-person-shelter', p.title || 'Nearby safer place', '#4ade80', '#4ade8033', '#4ade80', p.state || '')
+            + (p.address ? `<div style="color:#e2e8f0; font-size:12px; margin-bottom:6px;">${escapeHtml(p.address)}</div>` : '')
+            + '<div style="color:#94a3b8; font-size:11px;">Nearby safer place: a last resort if you cannot leave early or reach somewhere safer. It may not protect you from fire.</div></div>',
+            { direction: 'top', offset: [0, -10], opacity: 0.95 })
+          .addTo(saferPlacesLayer);
+      }
+      refreshActiveFilterPanel();
+    }
+
     // Pending -> en route -> on scene, matching the ESA status vocabulary.
     function actAmbulanceStatusColour(status) {
       const s = (status || '').toLowerCase();
@@ -10972,11 +11235,13 @@ function initPagerHoursFromStorage() {
           const jf = (path) => apiFetch(`${PROXY_BASE}${path}`)
             .then((r) => r.json())
             .catch(() => ({ features: [] }));
-          const [fl, vicFl, waFl, waFlW] = await Promise.all([
+          const [fl, vicFl, waFl, waFlW, tasFl, tasFlW] = await Promise.all([
             jf('/api/v1/traffic/flood'),
             jf('/api/vic-emergency/events'),
             jf('/api/wa-emergency/incidents'),
             jf('/api/wa-emergency/warnings'),
+            jf('/api/tas-alert/incidents'),
+            jf('/api/tas-alert/warnings'),
           ]);
           // Victoria's water: the EMV warning layer is mostly riverine
           // flood advices issued for the SES, and routing is by event, so
@@ -11030,12 +11295,37 @@ function initPagerHoursFromStorage() {
                 polygons: f.properties.polygons || [],
               },
             }));
+          // Tasmania's, routed by event the same way.
+          const tasFloods = [...(tasFl.features || []), ...(tasFlW.features || [])]
+            .filter((f) => (f.properties || {}).layer === 'flood')
+            .map((f) => ({
+              type: 'Feature',
+              geometry: f.geometry,
+              properties: {
+                id: f.properties.guid,
+                displayName: f.properties.title,
+                title: f.properties.title,
+                mainCategory: 'Flooding',
+                subcategory: f.properties.fireType || 'Flood',
+                roads: f.properties.location || '',
+                region: 'Tasmania',
+                state: 'TAS',
+                orgName: 'TasALERT',
+                responderAgency: 'TasALERT',
+                alertLevel: f.properties.alertLevel || '',
+                adviceText: f.properties.text || '',
+                created: f.properties.updatedISO || '',
+                lastUpdated: f.properties.updatedISO || '',
+                polygons: f.properties.polygons || [],
+              },
+            }));
           data = {
             type: 'FeatureCollection',
             features: [
               ...(fl.features || []),
               ...vicFloods,
               ...waFloods,
+              ...tasFloods,
             ],
           };
           layerCache.floods_merged = { data, timestamp: Date.now() };
@@ -11491,6 +11781,7 @@ function initPagerHoursFromStorage() {
       traffic_sa: 'Traffic SA',
       roads_act: 'Roads ACT',
       transport_vic: 'Transport Victoria',
+      tasalert: 'TasALERT',
       council: 'NSW councils',
       emergency: 'Emergency services',
     };
@@ -11516,6 +11807,7 @@ function initPagerHoursFromStorage() {
         // Per-type counts — only what's actually visible on the map.
         const typeCounts = { accident: 0, hazard: 0, closures: 0 };
         for (const m of _hazardMarkers) {
+          if (m.extra) continue;
           // Respect the Category, State and Publisher rows too — otherwise
           // excluding one removed pins while these bucket counts stayed put.
           if (m.mainCategory && _hazardExcludedCategories.has(m.mainCategory)) continue;
@@ -11531,6 +11823,7 @@ function initPagerHoursFromStorage() {
         // counted from what's loaded so the list can't drift from the data.
         const catCounts = {};
         for (const m of _hazardMarkers) {
+          if (m.extra) continue;
           if (!m.mainCategory) continue;
           catCounts[m.mainCategory] = (catCounts[m.mainCategory] || 0) + 1;
         }
@@ -11544,6 +11837,7 @@ function initPagerHoursFromStorage() {
         const stateCounts = {};
         const publisherCounts = {};
         for (const m of _hazardMarkers) {
+          if (m.extra) continue;
           if (m.state) stateCounts[m.state] = (stateCounts[m.state] || 0) + 1;
           if (m.publisher) publisherCounts[m.publisher] = (publisherCounts[m.publisher] || 0) + 1;
         }
@@ -11577,7 +11871,7 @@ function initPagerHoursFromStorage() {
         }
         return `
           ${LiveTrafficVocab.panelHeader('incident')}
-          <div class="ff-section-label">Group <span style="opacity:.6;font-weight:400;">(${_hazardMarkers.length.toLocaleString()} total)</span></div>
+          <div class="ff-section-label">Group <span style="opacity:.6;font-weight:400;">(${_hazardMarkers.filter((m) => !m.extra).length.toLocaleString()} total)</span></div>
           <div class="floating-filter-pills">${typePills}</div>
           ${stateBlock}
           ${publisherBlock}
@@ -12091,7 +12385,7 @@ function initPagerHoursFromStorage() {
     // hardcoded list would rot.
     // The Fires layer carries more than one agency now, so anything that
     // used to ask "is this RFS?" asks "is this a fire incident?" instead.
-    const FIRE_SOURCES = new Set(['rfs', 'nt_fire', 'qld_fire', 'qld_warning', 'vic_emergency', 'wa_incident', 'wa_warning', 'sa_cfs', 'sa_mfs']);
+    const FIRE_SOURCES = new Set(['rfs', 'nt_fire', 'qld_fire', 'qld_warning', 'vic_emergency', 'wa_incident', 'wa_warning', 'sa_cfs', 'sa_mfs', 'tas_incident', 'tas_warning']);
     function isFireIncident(item) { return !!item && FIRE_SOURCES.has(item.source); }
 
     const RFS_ALERT_BUCKETS = [
@@ -12423,6 +12717,45 @@ function initPagerHoursFromStorage() {
           <h4><i class="fa-solid fa-truck-medical" style="color:#ec4899;"></i> ACT Ambulance</h4>
           <div class="ff-section-label">Status</div>
           <div class="floating-filter-pills">${pills || '<span style="color:#94a3b8;font-size:11px;">No active responses</span>'}</div>
+        `;
+      },
+    };
+
+    FILTER_REGISTRY.firebans = {
+      icon: 'fa-ban',
+      label: 'Fire bans',
+      color: '#60a5fa',
+      render() {
+        const counts = new Map();
+        for (const f of (layerCache.fire_bans.data || {}).features || []) {
+          const p = f.properties || {};
+          const c = counts.get(p.kind) || { label: p.label || p.kind, n: 0 };
+          c.n++;
+          counts.set(p.kind, c);
+        }
+        const pills = [...counts].map(([kind, { label, n }]) => {
+          const c = fireBanColour(kind);
+          return `<span class="floating-filter-pill" style="border-color:${c}80;color:${c};cursor:default;">${escapeHtml(label)} (${n})</span>`;
+        }).join('');
+        return `
+          <h4><i class="fa-solid fa-ban" style="color:#60a5fa;"></i> Fire bans and permits</h4>
+          <div class="ff-section-label">Council areas</div>
+          <div class="floating-filter-pills">${pills || '<span style="color:#94a3b8;font-size:11px;">None in force</span>'}</div>
+          <div style="color:#94a3b8;font-size:11px;margin-top:8px;">Tasmania only so far, from TasALERT.</div>
+        `;
+      },
+    };
+
+    FILTER_REGISTRY.saferplaces = {
+      icon: 'fa-person-shelter',
+      label: 'Safer places',
+      color: '#4ade80',
+      render() {
+        const n = ((layerCache.safer_places.data || {}).features || []).length;
+        return `
+          <h4><i class="fa-solid fa-person-shelter" style="color:#4ade80;"></i> Nearby safer places</h4>
+          <div style="color:#cbd5e1;font-size:12px;">${n.toLocaleString()} places</div>
+          <div style="color:#94a3b8;font-size:11px;margin-top:8px;">Places of last resort if you cannot leave early. Tasmania only so far, from TasALERT.</div>
         `;
       },
     };
@@ -20822,6 +21155,8 @@ function initPagerHoursFromStorage() {
       // the layer self-heals if markers were ever lost.
       if (map.hasLayer(aisLayer)) redrawTasks.push(loadAisData());
       if (map.hasLayer(actAmbulanceLayer)) redrawTasks.push(loadActAmbulanceData());
+      // Safer places is a standing list: loaded when switched on, never redrawn.
+      if (map.hasLayer(fireBansLayer)) redrawTasks.push(loadFireBans());
 
       // Also refresh RFS data (always loaded)
       redrawTasks.push(loadAllData());
@@ -21500,6 +21835,8 @@ function initPagerHoursFromStorage() {
           ais: typeof aisLayer !== 'undefined' ? aisLayer : null,
           nswpsn: typeof nswpsnLayer !== 'undefined' ? nswpsnLayer : null,
           actambulance: typeof actAmbulanceLayer !== 'undefined' ? actAmbulanceLayer : null,
+          firebans: typeof fireBansLayer !== 'undefined' ? fireBansLayer : null,
+          saferplaces: typeof saferPlacesLayer !== 'undefined' ? saferPlacesLayer : null,
         };
         for (const [key, layer] of Object.entries(_layerByKey)) {
           if (layer && map.hasLayer(layer)) addFilterButton(key);
@@ -21535,6 +21872,6 @@ function initPagerHoursFromStorage() {
   <!-- Editor mode: dormant for the public; activates only after the
        signed-in user passes the server-side /api/check-editor role check. -->
   <script src="js/map-weather-module.js?v=15"></script>
-  <script src="js/map-editor-module.js?v=47"></script>
+  <script src="js/map-editor-module.js?v=48"></script>
 </body>
 </html>

@@ -758,7 +758,8 @@
                         "QLD",
                         "VIC",
                         "SA",
-                        "ACT"
+                        "ACT",
+                        "TAS"
                       ],
                       "description": "The state or territory the record is in"
                     },
@@ -769,9 +770,10 @@
                         "qldtraffic",
                         "traffic_sa",
                         "roads_act",
-                        "transport_vic"
+                        "transport_vic",
+                        "tasalert"
                       ],
-                      "description": "Who publishes it: livetraffic (Live Traffic NSW, Transport for NSW), qldtraffic (QLDTraffic, Queensland Department of Transport and Main Roads), traffic_sa (South Australia's Department for Infrastructure and Transport), roads_act (Roads ACT), transport_vic (Victoria's Department of Transport and Planning)"
+                      "description": "Who publishes it: livetraffic (Live Traffic NSW, Transport for NSW), qldtraffic (QLDTraffic, Queensland Department of Transport and Main Roads), traffic_sa (South Australia's Department for Infrastructure and Transport), roads_act (Roads ACT), transport_vic (Victoria's Department of Transport and Planning), tasalert (TasALERT, Tasmanian Government: closures only)"
                     },
                     "credit": {
                       "type": "string",
@@ -4155,7 +4157,7 @@
           },
           "source": {
             "type": "string",
-            "description": "The archived source: one of rfs, nt_fire, qld_fire, vic_emergency, wa_incident, sa_cfs, sa_mfs, qld_warning, wa_warning, bom_land, bom_marine, act_ambulance, traffic_incident, traffic_roadwork, traffic_flood, traffic_fire, traffic_majorevent, traffic_alpine, traffic_lga, traffic_works, endeavour_current, endeavour_planned, endeavour_maintenance, ausgrid, essential_current, essential_planned, essential_future, ausnet, citipower, powercor, jemena, sapn, westernpower, horizon, dorsal, pager"
+            "description": "The archived source: one of rfs, nt_fire, qld_fire, vic_emergency, wa_incident, sa_cfs, sa_mfs, qld_warning, wa_warning, tas_incident, tas_warning, bom_land, bom_marine, act_ambulance, traffic_incident, traffic_roadwork, traffic_flood, traffic_fire, traffic_majorevent, traffic_alpine, traffic_lga, traffic_works, endeavour_current, endeavour_planned, endeavour_maintenance, ausgrid, essential_current, essential_planned, essential_future, ausnet, citipower, powercor, jemena, sapn, westernpower, horizon, dorsal, pager"
           },
           "source_id": {
             "description": "The source's own id for the incident",
@@ -4779,7 +4781,9 @@
                         "wa_incident",
                         "wa_warning",
                         "sa_cfs",
-                        "sa_mfs"
+                        "sa_mfs",
+                        "tas_incident",
+                        "tas_warning"
                       ],
                       "description": "Which feed the record came from; also the name stored history uses"
                     },
@@ -4789,11 +4793,11 @@
                         "incident",
                         "warning"
                       ],
-                      "description": "incident: something a service is attending. warning: a public warning QFD or DFES has issued for an area (source qld_warning or wa_warning), often for an incident also listed here"
+                      "description": "incident: something a service is attending. warning: a public warning QFD, DFES or TasALERT has issued for an area (source qld_warning, wa_warning or tas_warning), often for an incident also listed here"
                     },
                     "agency": {
                       "type": "string",
-                      "description": "The publishing service, e.g. RFS, QFD, CFA, SES, DFES, SACFS, SAMFS, NTFRS"
+                      "description": "The publishing service, e.g. RFS, QFD, CFA, SES, DFES, SACFS, SAMFS, NTFRS, TasALERT"
                     },
                     "state": {
                       "type": "string",
@@ -4803,7 +4807,8 @@
                         "VIC",
                         "NT",
                         "WA",
-                        "SA"
+                        "SA",
+                        "TAS"
                       ]
                     },
                     "layer": {
@@ -4920,7 +4925,9 @@
                     "wa_incident",
                     "wa_warning",
                     "sa_cfs",
-                    "sa_mfs"
+                    "sa_mfs",
+                    "tas_incident",
+                    "tas_warning"
                   ]
                 },
                 "name": {
@@ -4934,7 +4941,8 @@
                     "VIC",
                     "NT",
                     "WA",
-                    "SA"
+                    "SA",
+                    "TAS"
                   ]
                 },
                 "kind": {
@@ -4968,7 +4976,7 @@
               ],
               "additionalProperties": false
             },
-            "description": "One entry per feed asked for — each service, and the QFD and DFES warnings — in this order"
+            "description": "One entry per feed asked for — each service, and the QFD, DFES and TasALERT warnings — in this order"
           }
         },
         "required": [
@@ -6782,7 +6790,7 @@
           "Road hazards"
         ],
         "summary": "Road incidents",
-        "description": "Crashes, breakdowns, hazards, closures and changed traffic conditions, in NSW from Live Traffic NSW (Transport for NSW), and in Queensland, Victoria, South Australia and the ACT from each one's own feed (QLDTraffic; Transport Victoria; the SA Department for Infrastructure and Transport, outback road conditions included; Roads ACT), NSW's first. Every record says its state and carries its publisher's credit; ?state= keeps the states asked for. One record shape across them all. Records a feed marks ended are left out. NSW's are refreshed every minute, the other states' every two to five minutes.",
+        "description": "Crashes, breakdowns, hazards, closures and changed traffic conditions, in NSW from Live Traffic NSW (Transport for NSW), and in Queensland, Victoria, South Australia, the ACT and Tasmania from each one's own feed (QLDTraffic; Transport Victoria; the SA Department for Infrastructure and Transport, outback road conditions included; Roads ACT; TasALERT, closures only), NSW's first. Every record says its state and carries its publisher's credit; ?state= keeps the states asked for. One record shape across them all. Records a feed marks ended are left out. NSW's are refreshed every minute, the other states' every two to five minutes.",
         "responses": {
           "200": {
             "description": "A GeoJSON FeatureCollection of records",
@@ -6852,7 +6860,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Comma-separated; any of NSW, QLD, VIC, SA, ACT, in any case. Leave out for every state the feed has."
+            "description": "Comma-separated; any of NSW, QLD, VIC, SA, ACT, TAS, in any case. Leave out for every state the feed has."
           }
         ],
         "security": [
@@ -6942,7 +6950,7 @@
           "Road hazards"
         ],
         "summary": "Roadwork",
-        "description": "Roadwork, and other works on and beside the road, in NSW from Live Traffic NSW (Transport for NSW), and in Queensland, Victoria, South Australia and the ACT from each one's own feed (QLDTraffic; Transport Victoria; the SA Department for Infrastructure and Transport, outback road conditions included; Roads ACT), NSW's first. Every record says its state and carries its publisher's credit; ?state= keeps the states asked for. One record shape across them all. Records a feed marks ended are left out. NSW's are refreshed every five minutes, the other states' every two to five minutes.",
+        "description": "Roadwork, and other works on and beside the road, in NSW from Live Traffic NSW (Transport for NSW), and in Queensland, Victoria, South Australia, the ACT and Tasmania from each one's own feed (QLDTraffic; Transport Victoria; the SA Department for Infrastructure and Transport, outback road conditions included; Roads ACT; TasALERT, closures only), NSW's first. Every record says its state and carries its publisher's credit; ?state= keeps the states asked for. One record shape across them all. Records a feed marks ended are left out. NSW's are refreshed every five minutes, the other states' every two to five minutes.",
         "responses": {
           "200": {
             "description": "A GeoJSON FeatureCollection of records",
@@ -7012,7 +7020,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Comma-separated; any of NSW, QLD, VIC, SA, ACT, in any case. Leave out for every state the feed has."
+            "description": "Comma-separated; any of NSW, QLD, VIC, SA, ACT, TAS, in any case. Leave out for every state the feed has."
           }
         ],
         "security": [
@@ -7102,7 +7110,7 @@
           "Road hazards"
         ],
         "summary": "Roads affected by flooding",
-        "description": "Road closures and hazards caused by flooding, in NSW from Live Traffic NSW (Transport for NSW), and in Queensland, Victoria, South Australia and the ACT from each one's own feed (QLDTraffic; Transport Victoria; the SA Department for Infrastructure and Transport, outback road conditions included; Roads ACT), NSW's first. Every record says its state and carries its publisher's credit; ?state= keeps the states asked for. One record shape across them all. Records a feed marks ended are left out. NSW's are refreshed every five minutes, the other states' every two to five minutes.",
+        "description": "Road closures and hazards caused by flooding, in NSW from Live Traffic NSW (Transport for NSW), and in Queensland, Victoria, South Australia, the ACT and Tasmania from each one's own feed (QLDTraffic; Transport Victoria; the SA Department for Infrastructure and Transport, outback road conditions included; Roads ACT; TasALERT, closures only), NSW's first. Every record says its state and carries its publisher's credit; ?state= keeps the states asked for. One record shape across them all. Records a feed marks ended are left out. NSW's are refreshed every five minutes, the other states' every two to five minutes.",
         "responses": {
           "200": {
             "description": "A GeoJSON FeatureCollection of records",
@@ -7172,7 +7180,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Comma-separated; any of NSW, QLD, VIC, SA, ACT, in any case. Leave out for every state the feed has."
+            "description": "Comma-separated; any of NSW, QLD, VIC, SA, ACT, TAS, in any case. Leave out for every state the feed has."
           }
         ],
         "security": [
@@ -7332,7 +7340,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Comma-separated; any of NSW, QLD, VIC, SA, ACT, in any case. Leave out for every state the feed has."
+            "description": "Comma-separated; any of NSW, QLD, VIC, SA, ACT, TAS, in any case. Leave out for every state the feed has."
           }
         ],
         "security": [
@@ -7422,7 +7430,7 @@
           "Road hazards"
         ],
         "summary": "Major events on the roads",
-        "description": "Special events that close or change roads, in NSW from Live Traffic NSW (Transport for NSW), and in Queensland, Victoria, South Australia and the ACT from each one's own feed (QLDTraffic; Transport Victoria; the SA Department for Infrastructure and Transport, outback road conditions included; Roads ACT), NSW's first. Every record says its state and carries its publisher's credit; ?state= keeps the states asked for. One record shape across them all. Records a feed marks ended are left out. NSW's are refreshed every five minutes, the other states' every two to five minutes.",
+        "description": "Special events that close or change roads, in NSW from Live Traffic NSW (Transport for NSW), and in Queensland, Victoria, South Australia, the ACT and Tasmania from each one's own feed (QLDTraffic; Transport Victoria; the SA Department for Infrastructure and Transport, outback road conditions included; Roads ACT; TasALERT, closures only), NSW's first. Every record says its state and carries its publisher's credit; ?state= keeps the states asked for. One record shape across them all. Records a feed marks ended are left out. NSW's are refreshed every five minutes, the other states' every two to five minutes.",
         "responses": {
           "200": {
             "description": "A GeoJSON FeatureCollection of records",
@@ -7492,7 +7500,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Comma-separated; any of NSW, QLD, VIC, SA, ACT, in any case. Leave out for every state the feed has."
+            "description": "Comma-separated; any of NSW, QLD, VIC, SA, ACT, TAS, in any case. Leave out for every state the feed has."
           }
         ],
         "security": [
@@ -7652,7 +7660,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Comma-separated; any of NSW, QLD, VIC, SA, ACT, in any case. Leave out for every state the feed has."
+            "description": "Comma-separated; any of NSW, QLD, VIC, SA, ACT, TAS, in any case. Leave out for every state the feed has."
           }
         ],
         "security": [
@@ -7812,7 +7820,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Comma-separated; any of NSW, QLD, VIC, SA, ACT, in any case. Leave out for every state the feed has."
+            "description": "Comma-separated; any of NSW, QLD, VIC, SA, ACT, TAS, in any case. Leave out for every state the feed has."
           }
         ],
         "security": [
@@ -9896,7 +9904,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Only these archived sources, comma-separated: rfs, nt_fire, qld_fire, vic_emergency, wa_incident, sa_cfs, sa_mfs, qld_warning, wa_warning, bom_land, bom_marine, act_ambulance, traffic_incident, traffic_roadwork, traffic_flood, traffic_fire, traffic_majorevent, traffic_alpine, traffic_lga, traffic_works, endeavour_current, endeavour_planned, endeavour_maintenance, ausgrid, essential_current, essential_planned, essential_future, ausnet, citipower, powercor, jemena, sapn, westernpower, horizon, dorsal, pager. A key reads only the sources its scopes cover; naming another is refused (403), and leaving this out means all of them (or all of feed's)"
+            "description": "Only these archived sources, comma-separated: rfs, nt_fire, qld_fire, vic_emergency, wa_incident, sa_cfs, sa_mfs, qld_warning, wa_warning, tas_incident, tas_warning, bom_land, bom_marine, act_ambulance, traffic_incident, traffic_roadwork, traffic_flood, traffic_fire, traffic_majorevent, traffic_alpine, traffic_lga, traffic_works, endeavour_current, endeavour_planned, endeavour_maintenance, ausgrid, essential_current, essential_planned, essential_future, ausnet, citipower, powercor, jemena, sapn, westernpower, horizon, dorsal, pager. A key reads only the sources its scopes cover; naming another is refused (403), and leaving this out means all of them (or all of feed's)"
           },
           {
             "in": "query",
@@ -10343,7 +10351,7 @@
           "Fires"
         ],
         "summary": "Every fire service, one feed",
-        "description": "Current incidents from NSW RFS, the QLD Fire Department, VIC Emergency, WA DFES, SA CFS and MFS and NT Fire and Rescue, and the public warnings the QLD Fire Department and WA DFES issue, in one shape: the common fields every service has, plus `details` for each agency's own. `kind` says whether a record is an incident or a warning, and kind=incident leaves the warnings out. The services also publish floods and other hazards they attend; each record says which in `layer`, and layer=fire keeps only fires. Closed records are left out unless all=1. `sources` says per feed how many records it gave and when this server last read it. Records from NT Fire and Rescue are theirs: credit NTFRS if you republish them.",
+        "description": "Current incidents from NSW RFS, the QLD Fire Department, VIC Emergency, WA DFES, SA CFS and MFS, NT Fire and Rescue and TasALERT (Tasmania), and the public warnings the QLD Fire Department, WA DFES and TasALERT issue, in one shape: the common fields every service has, plus `details` for each agency's own. `kind` says whether a record is an incident or a warning, and kind=incident leaves the warnings out. The services also publish floods and other hazards they attend; each record says which in `layer`, and layer=fire keeps only fires. Closed records are left out unless all=1. `sources` says per feed how many records it gave and when this server last read it. Records from NT Fire and Rescue are theirs: credit NTFRS if you republish them.",
         "responses": {
           "200": {
             "description": "A GeoJSON FeatureCollection of incidents and warnings",
@@ -10413,7 +10421,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Comma-separated; any of rfs, qld_fire, qld_warning, vic_emergency, nt_fire, wa_incident, wa_warning, sa_cfs, sa_mfs. Leave out for all."
+            "description": "Comma-separated; any of rfs, qld_fire, qld_warning, vic_emergency, nt_fire, wa_incident, wa_warning, sa_cfs, sa_mfs, tas_incident, tas_warning. Leave out for all."
           },
           {
             "in": "query",
@@ -10421,7 +10429,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Comma-separated; any of NSW, QLD, VIC, NT, WA, SA. Leave out for all."
+            "description": "Comma-separated; any of NSW, QLD, VIC, NT, WA, SA, TAS. Leave out for all."
           },
           {
             "in": "query",

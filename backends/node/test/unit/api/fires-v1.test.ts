@@ -33,7 +33,7 @@ import { _clearApiKeyCache, lookupPrefix } from '../../../src/services/auth/apiK
 const NOW = Date.UTC(2026, 10, 1, 6, 30, 0); // 2026-11-01T06:30:00Z
 const READ_AT = new Date(NOW).toISOString();
 
-const STORES = ['rfs_incidents', 'qld_fire', 'qld_warning', 'vic_emergency', 'nt_fire', 'wa_incident', 'wa_warning', 'sa_cfs', 'sa_mfs'];
+const STORES = ['rfs_incidents', 'qld_fire', 'qld_warning', 'vic_emergency', 'nt_fire', 'wa_incident', 'wa_warning', 'sa_cfs', 'sa_mfs', 'tas_incident', 'tas_warning'];
 const SERVICES = [
   { source: 'rfs', name: 'NSW Rural Fire Service', state: 'NSW', kind: 'incident' },
   { source: 'qld_fire', name: 'QLD Fire Department', state: 'QLD', kind: 'incident' },
@@ -44,6 +44,8 @@ const SERVICES = [
   { source: 'wa_warning', name: 'WA DFES warnings', state: 'WA', kind: 'warning' },
   { source: 'sa_cfs', name: 'SA Country Fire Service', state: 'SA', kind: 'incident' },
   { source: 'sa_mfs', name: 'SA Metropolitan Fire Service', state: 'SA', kind: 'incident' },
+  { source: 'tas_incident', name: 'TasALERT', state: 'TAS', kind: 'incident' },
+  { source: 'tas_warning', name: 'TasALERT warnings', state: 'TAS', kind: 'warning' },
 ];
 
 const point = (lon: number, lat: number) => ({ type: 'Point', coordinates: [lon, lat] });
@@ -335,6 +337,8 @@ beforeEach(() => {
   liveStore.set('wa_incident', fc([WA]));
   liveStore.set('wa_warning', fc([WA_WARNING]));
   liveStore.set('sa_cfs', fc([SA_CFS]));
+  liveStore.set('tas_incident', fc([]));
+  liveStore.set('tas_warning', fc([]));
   // The MFS has not been read since this server started.
   liveStore.delete('sa_mfs');
 });
@@ -433,7 +437,7 @@ describe('GET /api/v1/fires', () => {
 
     const warnings = await read('/api/v1/fires?kind=WARNING');
     expect(ids(warnings)).toEqual(['waw:1']);
-    expect(warnings.sources.map((s) => `${s.source}:${s.count}`)).toEqual(['qld_warning:0', 'wa_warning:1']);
+    expect(warnings.sources.map((s) => `${s.source}:${s.count}`)).toEqual(['qld_warning:0', 'wa_warning:1', 'tas_warning:0']);
 
     expect(ids(await read('/api/v1/fires?kind=incident,warning'))).toEqual(ids(await read('/api/v1/fires')));
     expect(ids(await read('/api/v1/fires?kind=warning&state=qld'))).toEqual([]);
@@ -552,7 +556,7 @@ describe('GET /api/v1/fires', () => {
     expect(body.sources).toEqual(
       SERVICES.map((s) => ({
         ...s,
-        count: { rfs: 2, qld_fire: 1, qld_warning: 0, vic_emergency: 1, nt_fire: 1, wa_incident: 0, wa_warning: 1, sa_cfs: 1, sa_mfs: 0 }[s.source],
+        count: { rfs: 2, qld_fire: 1, qld_warning: 0, vic_emergency: 1, nt_fire: 1, wa_incident: 0, wa_warning: 1, sa_cfs: 1, sa_mfs: 0, tas_incident: 0, tas_warning: 0 }[s.source],
         updated_at: s.source === 'sa_mfs' ? null : READ_AT,
       })),
     );
@@ -575,7 +579,7 @@ describe('GET /api/v1/fires', () => {
     expect(error.details.issues[2]!.message).toContain('smoke');
     expect(error.details.issues[3]!.message).toBe('unknown kind: alert (one of incident, warning)');
     expect(error.message).toBe(
-      'source: unknown source: nope (one of rfs, qld_fire, qld_warning, vic_emergency, nt_fire, wa_incident, wa_warning, sa_cfs, sa_mfs)',
+      'source: unknown source: nope (one of rfs, qld_fire, qld_warning, vic_emergency, nt_fire, wa_incident, wa_warning, sa_cfs, sa_mfs, tas_incident, tas_warning)',
     );
     // The old path: the first issue, plainly.
     const old = await app().request('/api/fires?layer=smoke');

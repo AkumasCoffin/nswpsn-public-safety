@@ -556,13 +556,14 @@ const ROAD_FEEDS: ReadonlyArray<readonly [string, StateMetric]> = [
 /**
  * Which road metrics each other state's feed can give (the record types
  * sources/interstateRoads.ts makes for it): SA's has no floods or events,
- * the ACT's no floods. NSW has a feed of its own for each.
+ * the ACT's no floods, and Tasmania's is closures only. NSW has a feed of its own for each.
  */
 const INTERSTATE_ROAD_METRICS: Readonly<Record<keyof typeof INTERSTATE_STORES, readonly StateMetric[]>> = {
   QLD: ['roads', 'roadwork', 'road_floods', 'major_events'],
   VIC: ['roads', 'roadwork', 'road_floods', 'major_events'],
   SA: ['roads', 'roadwork'],
   ACT: ['roads', 'roadwork', 'major_events'],
+  TAS: ['roads'],
 };
 
 export function summariseByState(): Record<string, StateStats> {

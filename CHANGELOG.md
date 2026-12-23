@@ -21,6 +21,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased] — Fleet accounts
 
+### Added (Tasmania)
+- **fires:** TasALERT's incidents and public warnings (`tas_incident`,
+  `tas_warning`), on the map, logs, live page, `/api/v1/fires` and Discord
+  (`tasalert`, `tasalert_warning`). One fire can have several warnings: its pin
+  wears the highest level, each warning's area is drawn in its own level's
+  colour, and the tooltip and details panel list them. Burnt areas are drawn,
+  simplified.
+- **roads:** TasALERT's road closures (`roads_tas`), on the incidents feed with
+  the other states'. Tasmania's roadworks and crashes are not in that feed.
+- **map:** two layers, off by default: fire bans and permit areas, and nearby
+  safer places. Tasmania only so far.
+
+### Fixed (fire status colours)
+- **fires:** "Not Under Control" is red; it matched "under control" and would
+  have been green. "Patrol" is green.
+
 ### Fixed (fire warnings)
 - **fires:** SA CFS warning levels are read from the message's `category`. The
   call to action beside it ("Prepare to Leave", "Take Shelter Now") was being

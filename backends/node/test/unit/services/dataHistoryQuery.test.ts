@@ -91,6 +91,8 @@ describe('sourceFamilies', () => {
       'wa_warning',
       'sa_cfs',
       'sa_mfs',
+      'tas_incident',
+      'tas_warning',
     ]) {
       expect(sourceFamilies([s])).toEqual(['archive_rfs']);
     }

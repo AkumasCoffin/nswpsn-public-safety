@@ -1,10 +1,10 @@
 /**
  * GET /api/v1/fires — every fire service's incidents and warnings in one feed.
  *
- * NSW RFS, the QLD Fire Department, VIC Emergency, WA DFES, SA CFS and MFS
- * and NT Fire and Rescue, read from the same LiveStore snapshots the
+ * NSW RFS, the QLD Fire Department, VIC Emergency, WA DFES, SA CFS and MFS,
+ * NT Fire and Rescue and TasALERT, read from the same LiveStore snapshots the
  * per-agency routes serve (sources/*.ts), in one shape — and the public
- * warnings QFD and DFES publish beside their incidents, each record saying
+ * warnings QFD, DFES and TasALERT publish beside their incidents, each record saying
  * which it is in `kind`. The per-agency routes (/api/rfs/incidents,
  * /api/qld-fire/warnings, …) stay /api/ routes for this site's map and the
  * Discord bot, which draw each agency its own way; an API key reads this one
@@ -39,6 +39,7 @@ import { qldIncidentsSnapshot, qldWarningsSnapshot } from '../sources/qldFire.js
 import { vicSnapshot } from '../sources/vicEmergency.js';
 import { waIncidentsSnapshot, waWarningsSnapshot } from '../sources/waEmergency.js';
 import { saCfsSnapshot, saMfsSnapshot } from '../sources/saFire.js';
+import { tasIncidentsSnapshot, tasWarningsSnapshot } from '../sources/tasAlert.js';
 import { scoped } from '../services/auth/apiKeyScopes.js';
 import { geo } from './v1/respond.js';
 import {
@@ -68,7 +69,7 @@ interface AnyCollection {
   features: readonly AnyFeature[];
 }
 
-const STATES = ['NSW', 'QLD', 'VIC', 'NT', 'WA', 'SA'] as const;
+const STATES = ['NSW', 'QLD', 'VIC', 'NT', 'WA', 'SA', 'TAS'] as const;
 type State = (typeof STATES)[number];
 const LAYERS = ['fire', 'flood', 'hazard'] as const;
 const KINDS = ['incident', 'warning'] as const;
@@ -97,6 +98,8 @@ const SERVICES: readonly Service[] = [
   { source: 'wa_warning', name: 'WA DFES warnings', state: 'WA', agency: 'DFES', store: 'wa_warning', kind: 'warning', snapshot: waWarningsSnapshot },
   { source: 'sa_cfs', name: 'SA Country Fire Service', state: 'SA', agency: 'SACFS', store: 'sa_cfs', kind: 'incident', snapshot: saCfsSnapshot },
   { source: 'sa_mfs', name: 'SA Metropolitan Fire Service', state: 'SA', agency: 'SAMFS', store: 'sa_mfs', kind: 'incident', snapshot: saMfsSnapshot },
+  { source: 'tas_incident', name: 'TasALERT', state: 'TAS', agency: 'TasALERT', store: 'tas_incident', kind: 'incident', snapshot: tasIncidentsSnapshot },
+  { source: 'tas_warning', name: 'TasALERT warnings', state: 'TAS', agency: 'TasALERT', store: 'tas_warning', kind: 'warning', snapshot: tasWarningsSnapshot },
 ];
 
 const SOURCES = SERVICES.map((s) => s.source) as [string, ...string[]];
@@ -195,8 +198,8 @@ const FireProperties = z.object({
   source: z.enum(SOURCES).describe('Which feed the record came from; also the name stored history uses'),
   kind: z
     .enum(KINDS)
-    .describe('incident: something a service is attending. warning: a public warning QFD or DFES has issued for an area (source qld_warning or wa_warning), often for an incident also listed here'),
-  agency: z.string().describe('The publishing service, e.g. RFS, QFD, CFA, SES, DFES, SACFS, SAMFS, NTFRS'),
+    .describe('incident: something a service is attending. warning: a public warning QFD, DFES or TasALERT has issued for an area (source qld_warning, wa_warning or tas_warning), often for an incident also listed here'),
+  agency: z.string().describe('The publishing service, e.g. RFS, QFD, CFA, SES, DFES, SACFS, SAMFS, NTFRS, TasALERT'),
   state: z.enum(STATES),
   layer: z.enum(LAYERS).describe('fire, or flood or hazard for the other incidents these services publish (hazard too for any kind of record not yet known)'),
   title: z.string(),
@@ -235,7 +238,7 @@ const Fires = featureCollection(
     ]),
     FireProperties,
   ),
-  { sources: z.array(ServiceStatus).describe('One entry per feed asked for — each service, and the QFD and DFES warnings — in this order') },
+  { sources: z.array(ServiceStatus).describe('One entry per feed asked for — each service, and the QFD, DFES and TasALERT warnings — in this order') },
 ).meta({ id: 'Fires' });
 
 /** A comma list of allowed values, case-insensitive; empty means all. */
@@ -319,8 +322,8 @@ firesRouter.get(
     tags: ['Fires'],
     summary: 'Every fire service, one feed',
     description:
-      'Current incidents from NSW RFS, the QLD Fire Department, VIC Emergency, WA DFES, SA CFS and MFS and NT Fire and Rescue, ' +
-      'and the public warnings the QLD Fire Department and WA DFES issue, ' +
+      'Current incidents from NSW RFS, the QLD Fire Department, VIC Emergency, WA DFES, SA CFS and MFS, NT Fire and Rescue and TasALERT (Tasmania), ' +
+      'and the public warnings the QLD Fire Department, WA DFES and TasALERT issue, ' +
       "in one shape: the common fields every service has, plus `details` for each agency's own. `kind` says whether a " +
       'record is an incident or a warning, and kind=incident leaves the warnings out. The services also publish ' +
       'floods and other hazards they attend; each record says which in `layer`, and layer=fire keeps only fires. Closed ' +

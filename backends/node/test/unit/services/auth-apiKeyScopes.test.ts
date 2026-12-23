@@ -363,6 +363,7 @@ describe('the feeds stay aligned with the alert catalog', () => {
     qfd: ['fires', 'warnings'],
     dfes: ['fires', 'warnings'],
     safire: ['fires'],
+    tasalert: ['fires'],
     ntfrs: ['fires'],
     actas: ['ambulance'],
     bom: ['warnings'],
@@ -443,7 +444,7 @@ describe('stored history: a route spanning feeds, narrowed per key', () => {
   it('historySourcesFor: the archived sources of every feed whose history the key holds', () => {
     // The QFD and DFES warnings are part of the fires feed; warnings is the BOM's.
     expect(historySourcesFor(['fires:history']).sort()).toEqual(
-      ['nt_fire', 'qld_fire', 'qld_warning', 'rfs', 'sa_cfs', 'sa_mfs', 'vic_emergency', 'wa_incident', 'wa_warning'],
+      ['nt_fire', 'qld_fire', 'qld_warning', 'rfs', 'sa_cfs', 'sa_mfs', 'tas_incident', 'tas_warning', 'vic_emergency', 'wa_incident', 'wa_warning'],
     );
     expect(historySourcesFor(['warnings:history', 'pager:history']).sort()).toEqual(
       ['bom_land', 'bom_marine', 'pager'],

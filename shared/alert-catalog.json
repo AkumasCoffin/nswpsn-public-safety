@@ -85,10 +85,11 @@
     { "key": "qfd",         "label": "QLD Fire Department",    "icon": "fire",          "color": "#dc2626" },
     { "key": "dfes",        "label": "DFES (WA)",              "icon": "fire",          "color": "#e11d48" },
     { "key": "safire",      "label": "SA Fire Services",       "icon": "fire",          "color": "#ea580c" },
+    { "key": "tasalert",    "label": "TasALERT (TAS)",         "icon": "fire",          "color": "#14b8a6" },
     { "key": "ntfrs",       "label": "NT Emergency",           "icon": "fire",          "color": "#f97316" },
     { "key": "actas",       "label": "ACT Ambulance",          "icon": "truck-medical", "color": "#38bdf8" },
     { "key": "bom",         "label": "Bureau of Meteorology",  "icon": "cloud",         "color": "#3b82f6" },
-    { "key": "livetraffic", "label": "Roads (NSW, QLD, VIC, SA, ACT)", "icon": "road",   "color": "#f97316" },
+    { "key": "livetraffic", "label": "Roads (NSW, QLD, VIC, SA, ACT, TAS)", "icon": "road",   "color": "#f97316" },
     { "key": "power",       "label": "Power outages",          "icon": "bolt",          "color": "#fbbf24" },
     { "key": "user",        "label": "User Submissions",       "icon": "user",          "color": "#a855f7" },
     { "key": "rdio",        "label": "Radio Scanner",          "icon": "radio",         "color": "#10b981" },
@@ -199,6 +200,21 @@
       "feedShape": "geo_fire",
       "archiveSource": "sa_mfs", "endpoint": "/api/sa-fire/mfs", "itemsPath": "features",
       "color": "#0ea5e9", "icon": "🚒", "severityScale": "fire", "subtypeAware": false
+    },
+
+    {
+      "key": "tasalert", "provider": "tasalert", "label": "Incidents", "botLabel": "TasALERT Incidents",
+      "agency": "TasALERT", "agencyLabel": "TasALERT (TAS)", "state": "TAS",
+      "feedShape": "geo_fire",
+      "archiveSource": "tas_incident", "endpoint": "/api/tas-alert/incidents", "itemsPath": "features",
+      "color": "#14b8a6", "icon": "🔥", "severityScale": "fire", "subtypeAware": false
+    },
+    {
+      "key": "tasalert_warning", "provider": "tasalert", "label": "Warnings", "botLabel": "TasALERT Warnings",
+      "agency": "TasALERT", "agencyLabel": "TasALERT (TAS)", "state": "TAS",
+      "feedShape": "geo_fire_warning",
+      "archiveSource": "tas_warning", "endpoint": "/api/tas-alert/warnings", "itemsPath": "features",
+      "color": "#14b8a6", "icon": "⚠️", "severityScale": "fire", "subtypeAware": false
     },
 
     {

@@ -59,6 +59,8 @@ const SOURCE_TO_FAMILY: Record<string, ArchiveTable> = {
   wa_warning: 'archive_rfs',
   sa_cfs: 'archive_rfs',
   sa_mfs: 'archive_rfs',
+  tas_incident: 'archive_rfs',
+  tas_warning: 'archive_rfs',
   // ACT Ambulance Service (ESA feed)
   act_ambulance: 'archive_misc',
   // Power

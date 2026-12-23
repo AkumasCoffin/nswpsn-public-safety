@@ -23,8 +23,8 @@
  * variants hit upstream every time (Python caches them at HTTP TTL
  * level); the parsed variants serve out of LiveStore.
  *
- * Incidents, roadwork, flood and major events carry QLD, SA, VIC and ACT
- * records too, each from that state's own feed (sources/interstateRoads.ts),
+ * Incidents, roadwork, flood and major events carry QLD, SA, VIC, ACT and
+ * TAS records too, each from that state's own feed (sources/interstateRoads.ts),
  * after NSW's; every record says its `state`, and `?state=` keeps the ones
  * asked for. Those records used to have a feed of their own, /traffic/works,
  * read from Live Traffic's aggregate; it is gone.
@@ -192,11 +192,11 @@ const TrafficHazards = featureCollection(
       orgContact: z.string().describe("The council's phone number — NSW Council feed only"),
       orgEmail: z.string().describe('NSW Council feed only'),
       orgWebsite: z.string().describe('The NSW Council feed, and QLD records a council supplied'),
-      state: z.enum(['NSW', 'QLD', 'VIC', 'SA', 'ACT']).describe('The state or territory the record is in'),
+      state: z.enum(['NSW', 'QLD', 'VIC', 'SA', 'ACT', 'TAS']).describe('The state or territory the record is in'),
       source: z
-        .enum(['livetraffic', 'qldtraffic', 'traffic_sa', 'roads_act', 'transport_vic'])
+        .enum(['livetraffic', 'qldtraffic', 'traffic_sa', 'roads_act', 'transport_vic', 'tasalert'])
         .describe(
-          "Who publishes it: livetraffic (Live Traffic NSW, Transport for NSW), qldtraffic (QLDTraffic, Queensland Department of Transport and Main Roads), traffic_sa (South Australia's Department for Infrastructure and Transport), roads_act (Roads ACT), transport_vic (Victoria's Department of Transport and Planning)",
+          "Who publishes it: livetraffic (Live Traffic NSW, Transport for NSW), qldtraffic (QLDTraffic, Queensland Department of Transport and Main Roads), traffic_sa (South Australia's Department for Infrastructure and Transport), roads_act (Roads ACT), transport_vic (Victoria's Department of Transport and Planning), tasalert (TasALERT, Tasmanian Government: closures only)",
         ),
       credit: z
         .string()
@@ -376,7 +376,7 @@ export function roadFeed(path: string): { store: string; records: TrafficFeature
   return h ? { store: h.storeKey, records: hazardRecords(h) } : null;
 }
 
-const ROAD_STATES = ['NSW', 'QLD', 'VIC', 'SA', 'ACT'] as const;
+const ROAD_STATES = ['NSW', 'QLD', 'VIC', 'SA', 'ACT', 'TAS'] as const;
 
 const RoadQuery = z.object({
   state: z
@@ -395,7 +395,7 @@ const RoadQuery = z.object({
 });
 
 const OTHER_STATES =
-  "in NSW from Live Traffic NSW (Transport for NSW), and in Queensland, Victoria, South Australia and the ACT from each one's own feed (QLDTraffic; Transport Victoria; the SA Department for Infrastructure and Transport, outback road conditions included; Roads ACT), NSW's first. Every record says its state and carries its publisher's credit";
+  "in NSW from Live Traffic NSW (Transport for NSW), and in Queensland, Victoria, South Australia, the ACT and Tasmania from each one's own feed (QLDTraffic; Transport Victoria; the SA Department for Infrastructure and Transport, outback road conditions included; Roads ACT; TasALERT, closures only), NSW's first. Every record says its state and carries its publisher's credit";
 
 for (const h of HAZARDS) {
   trafficRouter.get(

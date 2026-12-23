@@ -99,6 +99,8 @@ const ALERT_TYPE_PROVIDER: Record<string, [string, string]> = {
   // RFS and Fire & Rescue NSW are.
   sa_cfs: ['sacfs', 'Incidents'],
   sa_mfs: ['samfs', 'Incidents'],
+  tas_incident: ['tasalert', 'Incidents'],
+  tas_warning: ['tasalert', 'Warnings'],
   bom_land: ['bom', 'Land Warnings'],
   bom_marine: ['bom', 'Marine Warnings'],
   traffic_incident: ['livetraffic', 'Incidents'],
@@ -150,6 +152,8 @@ const PROVIDER_DISPLAY: Record<string, { name: string; icon: string; color: stri
   dfes: { name: 'DFES', icon: 'fire', color: '#e11d48' },
   sacfs: { name: 'SA CFS', icon: 'fire', color: '#ea580c' },
   samfs: { name: 'SA MFS', icon: 'fire', color: '#0ea5e9' },
+  // The state's warning service, so floods and storms as well as fires.
+  tasalert: { name: 'TasALERT', icon: 'triangle-exclamation', color: '#14b8a6' },
   bom: { name: 'Bureau of Meteorology', icon: 'cloud', color: '#3b82f6' },
   livetraffic: { name: 'LiveTraffic NSW', icon: 'road', color: '#f97316' },
   endeavour: { name: 'Endeavour Energy', icon: 'bolt', color: '#fbbf24' },
@@ -180,6 +184,7 @@ const PROVIDER_ORDER = [
   'dfes',
   'sacfs',
   'samfs',
+  'tasalert',
   'bom',
   'livetraffic',
   'endeavour',
@@ -207,6 +212,7 @@ const PROVIDER_TYPE_ORDER: Record<string, string[]> = {
   dfes: ['wa_incident', 'wa_warning'],
   sacfs: ['sa_cfs'],
   samfs: ['sa_mfs'],
+  tasalert: ['tas_incident', 'tas_warning'],
   bom: ['bom_land', 'bom_marine'],
   livetraffic: [
     'traffic_incident',

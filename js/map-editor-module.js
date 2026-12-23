@@ -1036,6 +1036,8 @@
         ESTA: 'Triple Zero Victoria (000 dispatch)',
         SES: 'State Emergency Service',
         DFES: 'Dept of Fire & Emergency Services (WA)',
+        TASALERT: 'TasALERT (Tasmania)',
+        TasALERT: 'TasALERT (Tasmania)',
       };
       const _fireAgencyRaw = data.agency || 'RFS';
       const _fireAgency = FIRE_AGENCY_NAMES[_fireAgencyRaw] || _fireAgencyRaw;

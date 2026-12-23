@@ -1,7 +1,7 @@
 /**
  * Shared fire-agency vocabulary.
  *
- * Six feeds describe the same handful of real things in their own words.
+ * Several feeds describe the same handful of real things in their own words.
  * A vegetation fire is "Bush Fire" to the RFS, "Bushfire" to the NT and
  * WA, and "FIRE VEGETATION" to Queensland. A fire nobody has contained
  * yet is "Not yet controlled", "Going", "Active" or "Responding"
@@ -75,18 +75,18 @@
     { id: 'alarm', label: 'Fire Alarm', icon: 'fa-bell', fire: true,
       match: /^(automatic fire alarm|fire alarm( \(afa\))?|afa|active alarm|alarm bells ringing|alarm sounding|private alarm)$/ },
     { id: 'other_fire', label: 'Other Fire', icon: 'fa-fire', fire: true,
-      match: /^(fire|fire other|other fire|non structure fire|rubbish fire|rubbish bin|haystack fire|smoke complaint\/illegal burn|fire had occurred|bbq fire|dump fire|fence fire|tree fire|incinerator fire|storage yard fire|investigate smoke)$/ },
+      match: /^(fire|fire other|other fire|industrial fire|smoke alert|non structure fire|rubbish fire|rubbish bin|haystack fire|smoke complaint\/illegal burn|fire had occurred|bbq fire|dump fire|fence fire|tree fire|incinerator fire|storage yard fire|investigate smoke)$/ },
     // Not fires. They ride in on a fire agency's feed. The long tails
     // are the SA CFS type list (cfs-2022-warnings.js on their site),
     // folded so each of its 80-odd job types lands in a pill.
     { id: 'rescue', label: 'Rescue & Crash', icon: 'fa-helmet-safety', fire: false,
-      match: /^(mva\/transport|road crash|vehicle accident|rescue road crash|rescue technical|search\/rescue|rescue flood|medical|rescue|rescue non vehicle|(animal|confined space|high angle\/vertical|industrial|marine|trench|water) rescue|search|aircraft incident|building impact|building collapsed|vehicle recovery|medical assist)$/ },
+      match: /^(mva\/transport|road crash|(motor )?vehicle accident|aircraft crash|rescue road crash|rescue technical|search\/rescue|rescue flood|medical|rescue|rescue non vehicle|(animal|confined space|high angle\/vertical|industrial|marine|trench|water) rescue|search|aircraft incident|building impact|building collapsed|vehicle recovery|medical assist)$/ },
     { id: 'hazmat', label: 'Hazmat', icon: 'fa-flask', fire: false,
       match: /^(hazmat|hazmat all|hazmat incident|hazardous materials|chemical|fuel or oil spill|marine spill|grape spill|gas leak|lpg|lpg cylinder|vehicle leaking fuel|fumigation)$/ },
     { id: 'storm', label: 'Storm & Flood', icon: 'fa-water', fire: false,
       match: /^(flood\/storm\/tree down|riverine flood|flood|storm|tree down|flooding\/salvage|storm damage|severe weather|wind storm|water removal|lightning)$/ },
     { id: 'other', label: 'Other Incident', icon: 'fa-circle-info', fire: false,
-      match: /^(other|incident|planned event|assist other agency|assist agency|weather|earthquake|power \/ gas.*|assist (other|other agencies|police|resident|saas|sapol)|mutual aid|cover assignment|change of quarters|stop call|reconnaissance|provide (equipment|shelter)|catering|cleanup|helicopter landing|air support|electrical|power line down|lighting|fire works|bomb scare|explosion|marine vessel|water leak)$/ },
+      match: /^(other|incident|planned event|assist other agency|assist agency|weather|other non-urgent alert|earthquake|power \/ gas.*|assist (other|other agencies|police|resident|saas|sapol)|mutual aid|cover assignment|change of quarters|stop call|reconnaissance|provide (equipment|shelter)|catering|cleanup|helicopter landing|air support|electrical|power line down|lighting|fire works|bomb scare|explosion|marine vessel|water leak)$/ },
   ];
 
   const TYPE_BY_ID = {};
@@ -158,13 +158,13 @@
   // ------------------------------------------------------------------
   // STATUS — how far from controlled. Drives the colour.
   //
-  // ORDER IS LOAD-BEARING. "Not Yet Under Control" contains "under
-  // control" and "Out of control" contains "out", so the worst cases
+  // ORDER IS LOAD-BEARING. "Not Yet Under Control" and Tasmania's "Not
+  // Under Control" contain "under control" and "Out of control" contains "out", so the worst cases
   // have to be tested before the calmer ones they read like.
   // ------------------------------------------------------------------
   const STATUSES = [
     { id: 'uncontained', label: 'Out of control', ring: '#f87171', a: '#ff6b6b', b: '#b91c1c',
-      match: /out of control|not yet (under )?control|^going$|^active$|responding|spreading|^warning$/ },
+      match: /out of control|not (yet )?(under )?control|^going$|^advised$|^mobilised$|^active$|responding|spreading|^warning$/ },
     // "On scene" sits here, not in the red above: crews have arrived and
     // are working it. Red is for a fire nothing is holding yet — which
     // is what "Responding" still means, because en route is not there.
@@ -175,12 +175,12 @@
     // with a published warning level is drawn as a TRIANGLE and never
     // consults this colour at all, so the two never appear on one pin.
     { id: 'containing', label: 'Being contained', ring: '#fde047', a: '#facc15', b: '#a16207',
-      match: /being controlled|contained|in progress|under investigation|on scene/ },
+      match: /being controlled|contained|in progress|under investigation|^investigating$|on scene/ },
     // `^controlled$` is South Australia's word, and it matched nothing:
     // not `under control` (which wants the "under"), not `contained` in
     // the row above. It was drawing live SA fires in finished grey.
     { id: 'controlled', label: 'Under control', ring: '#86efac', a: '#4ade80', b: '#15803d',
-      match: /under control|^controlled$|patrolled|monitoring|^safe$|^out$|extinguish/ },
+      match: /under control|^controlled$|^patrol$|patrolled|monitoring|^safe$|^out$|extinguish/ },
     { id: 'closed', label: 'Closed', ring: '#cbd5e1', a: '#94a3b8', b: '#475569',
       match: /closed|complete|finalis|inactive/ },
   ];
@@ -314,6 +314,8 @@
     SACFS: { label: 'SA CFS', color: '#ea580c' },
     samfs: { label: 'SA MFS', color: '#0ea5e9' },
     SAMFS: { label: 'SA MFS', color: '#0ea5e9' },
+    TasALERT: { label: 'TasALERT', color: '#14b8a6' },
+    tasalert: { label: 'TasALERT', color: '#14b8a6' },
     CFA: { label: 'CFA (Vic)', color: '#6366f1' },
     DEECA: { label: 'DEECA (Vic)', color: '#84cc16' },
     EMV: { label: 'EMV (Vic)', color: '#818cf8' },

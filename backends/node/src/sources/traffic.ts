@@ -161,10 +161,10 @@ export interface RoadSite {
 }
 
 /** The states road records come from. */
-export type RoadState = 'NSW' | 'QLD' | 'VIC' | 'SA' | 'ACT';
+export type RoadState = 'NSW' | 'QLD' | 'VIC' | 'SA' | 'ACT' | 'TAS';
 
 /** Publishers of road records, in the `source` field. */
-export type RoadSource = 'livetraffic' | 'qldtraffic' | 'traffic_sa' | 'roads_act' | 'transport_vic';
+export type RoadSource = 'livetraffic' | 'qldtraffic' | 'traffic_sa' | 'roads_act' | 'transport_vic' | 'tasalert';
 
 export const LIVE_TRAFFIC_CREDIT = 'Live Traffic NSW (Transport for NSW)';
 

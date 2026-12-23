@@ -174,16 +174,19 @@ authoritative live count.
 | `sa_cfs`, `sa_mfs` | rfs | 2m |
 | `vic_emergency` | rfs | 2m |
 | `wa_incident`, `wa_warning` | rfs | 2m |
+| `tas_incident`, `tas_warning` (one shared download) | rfs | 2m |
 | `essential_current`, `essential_future` | power | 3m |
 | `aviation_cameras` | misc | 5m |
 | `endeavour_planned`, `endeavour_maintenance` | power | 5m |
 | `nt_fire` | rfs | 5m |
 | `traffic_roadwork`, `traffic_flood`, `traffic_fire`, `traffic_majorevent`, `traffic_alpine`, `traffic_lga` | traffic | 5m |
 | `roads_qld`, `roads_vic` | traffic | 2m |
-| `roads_sa`, `roads_act` | traffic | 5m |
+| `roads_sa`, `roads_act`, `roads_tas` | traffic | 5m |
 | `weather_radar` | misc | 5m |
 | `dorsal_reports` | misc | 5m |
 | `beachwatch`, `beachsafe` | misc | 10m |
+| `tas_fire_bans` (not archived) | misc | 15m |
+| `tas_safer_places` (not archived) | misc | 6h |
 | `firms_hotspots` | misc | 15m |
 | `weather_current` | misc | 30m |
 | `data_breaches` | misc | 30m |
@@ -237,7 +240,8 @@ QLDTraffic's `events_v2.geojson` (leaving out what Transport for NSW supplies
 to it), SA from the Department for Infrastructure and Transport's open-data
 roadworks and incidents plus Traffic SA's closures and detours and the
 outback road report, ACT from Roads ACT's traffic-management plans and
-unplanned closures, VIC from Transport Victoria's planned and unplanned
+unplanned closures, TAS from TasALERT's road closures (nothing else on its
+roads is published there), VIC from Transport Victoria's planned and unplanned
 disruption APIs when `VIC_TRANSPORT_API_KEY` is set (else from the Live
 Traffic aggregate's `vicRoadInfo` group, through `fetchTrafficWorks`). Each
 record takes the Live Traffic shape with `state`, `source` and `credit`, and
@@ -377,7 +381,7 @@ Roughly grouped:
 | Group | Modules |
 |---|---|
 | Core | `health`, `config`, `status`, `heartbeat`, `system`, `stats`, `session` (mints browser session tokens) |
-| Sources | `rfs`, `bom`, `traffic`, `beach`, `weather`, `pager`, `firms`, `adsb`, `act-ambulance`, `qld-fire`, `qld-cameras`, `nt-fire`, `vic-emergency`, `wa-emergency`, `sa-fire`, `aviation`, `news`, `centralwatch`, `marinetraffic`, `transport`, `boundaries`, `agency`, `dorsal` (shark reports), `breaches` (IronSights data breach tracker) |
+| Sources | `rfs`, `bom`, `traffic`, `beach`, `weather`, `pager`, `firms`, `adsb`, `act-ambulance`, `qld-fire`, `qld-cameras`, `nt-fire`, `vic-emergency`, `wa-emergency`, `sa-fire`, `tas-alert`, `aviation`, `news`, `centralwatch`, `marinetraffic`, `transport`, `boundaries`, `agency`, `dorsal` (shark reports), `breaches` (IronSights data breach tracker) |
 | Merged feeds (v1 only) | `fires` (every fire service in one shape), `outages` (every distributor in one shape) |
 | Power | `endeavour`, `ausgrid`, `essential` |
 | API keys | `apiKeys` (request, review, claim, revoke named keys) |
@@ -572,7 +576,7 @@ Weather, Beaches & sharks, Pager messages, Radio summaries — each with a label
 a line saying what it covers, and the windows it has (`live` — what the map
 shows now, polled and cached; `history` — stored records over time). A feed
 groups the sources a person would ask for together: Fires is every fire service
-and the QFD and DFES public warnings (read merged at `/api/v1/fires`,
+and the QFD, DFES and TasALERT public warnings (read merged at `/api/v1/fires`,
 `api/fires.ts`, each record's `kind` saying which), satellite hotspots and fire
 danger ratings; Power outages is every distributor read, in NSW, VIC, SA and
 WA (read merged at `/api/v1/outages`, `api/outages.ts`, each record saying
@@ -619,7 +623,8 @@ feeds (`/api/news/…`) and IronSights' breach tracker (`/api/breaches`), which 
 per-agency fire incident and warning routes (`/api/rfs/incidents`,
 `/api/qld-fire/{incidents,warnings}`, `/api/vic-emergency/events`,
 `/api/nt-fire/incidents`, `/api/wa-emergency/{incidents,warnings}`,
-`/api/sa-fire/{cfs,mfs}`) are undeclared too and off `/api/v1/`: the map and
+`/api/sa-fire/{cfs,mfs}`,
+`/api/tas-alert/{incidents,warnings,fire-bans,safer-places}`) are undeclared too and off `/api/v1/`: the map and
 the bot read them in each agency's own shape, keys read the merged feed. So are
 each distributor's outage routes (`/api/endeavour/…`, `/api/essential/…`,
 `/api/ausgrid/…`), which the map, the live page and the bot read; keys read

@@ -4995,7 +4995,7 @@ _HELP_CATEGORIES: Dict[str, Dict[str, Any]] = {
         "lines": [
             "Real-time alerts for emergencies, traffic, weather warnings, "
             "pager messages and The Wire — sourced from NSW RFS, CFA, DEECA, "
-            "QFD, DFES, SA CFS/MFS, NT Fire & Rescue, NASA FIRMS, BOM, TfNSW, "
+            "QFD, DFES, SA CFS/MFS, TasALERT, NT Fire & Rescue, NASA FIRMS, BOM, TfNSW, "
             "Ausgrid, Endeavour, Essential Energy, AusNet, CitiPower, Powercor, "
             "Jemena, SA Power Networks, Western Power, our radio scanner and "
             "AusAware's own reporting.",

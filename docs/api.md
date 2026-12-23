@@ -56,7 +56,7 @@ this server stored over time. Each ticked cell is one scope, written
 
 | Feed | Scope(s) | Covers |
 |---|---|---|
-| Fires | `fires:live` · `fires:history` | Every fire service in one feed — NSW RFS, QLD Fire Department, VIC Emergency, WA DFES, SA CFS and MFS, NT Fire and Rescue — with the QLD Fire Department and WA DFES public warnings, plus satellite hotspots and fire danger ratings |
+| Fires | `fires:live` · `fires:history` | Every fire service in one feed — NSW RFS, QLD Fire Department, VIC Emergency, WA DFES, SA CFS and MFS, NT Fire and Rescue, TasALERT — with the QLD Fire Department, WA DFES and TasALERT public warnings, plus satellite hotspots and fire danger ratings |
 | Weather warnings | `warnings:live` · `warnings:history` | Bureau of Meteorology land and marine warnings |
 | ACT Ambulance | `ambulance:live` · `ambulance:history` | ACT Ambulance Service incidents |
 | Power outages | `outages:live` · `outages:history` | Electricity distributors in one feed — NSW (Endeavour Energy, Essential Energy, Ausgrid), VIC (AusNet, CitiPower, Powercor, Jemena), SA (SA Power Networks) and WA (Western Power, Horizon Power) ([below](#outages)) |
@@ -101,7 +101,7 @@ request cannot ask for `read`.
 
 | Tag | Endpoint | Scope |
 |---|---|---|
-| Fires | `GET /api/v1/fires` — every fire service and the QFD and DFES warnings, one feed ([below](#fires)) | `fires:live` |
+| Fires | `GET /api/v1/fires` — every fire service and the QFD, DFES and TasALERT warnings, one feed ([below](#fires)) | `fires:live` |
 | Fires | `GET /api/v1/firms/hotspots` — satellite hotspots | `fires:live` |
 | Fires | `GET /api/v1/rfs/fdr` — fire danger ratings and total fire bans by district | `fires:live` |
 | Weather warnings | `GET /api/v1/bom/warnings` | `warnings:live` |
@@ -129,7 +129,8 @@ handler with the same scope, until that path is retired. Not on `/api/v1/`, and
 not readable by a key in the feed form: the per-agency fire incident and
 warning feeds (`/api/rfs/incidents`, `/api/qld-fire/incidents` and `/warnings`,
 `/api/vic-emergency/events`, `/api/nt-fire/incidents`,
-`/api/wa-emergency/incidents` and `/warnings`, `/api/sa-fire/cfs` and `/mfs`),
+`/api/wa-emergency/incidents` and `/warnings`, `/api/sa-fire/cfs` and `/mfs`,
+`/api/tas-alert/…`, its fire bans and safer places included),
 and each distributor's outage routes (`/api/endeavour/…`, `/api/essential/…`,
 `/api/ausgrid/…`), which this site's map and live page and the Discord bot
 read — keys read them merged, at `/api/v1/fires` and `/api/v1/outages` —
@@ -155,6 +156,7 @@ history (source `breach`) is in no history scope either.
 | VIC | Transport Victoria's planned and unplanned road disruptions | CC BY 4.0 |
 | SA | The Department for Infrastructure and Transport: roadworks, incidents, the closures and detours on Traffic SA's map, and the outback road report | CC BY 4.0 |
 | ACT | Roads ACT: approved traffic-management plans and unplanned closures | |
+| TAS | TasALERT: road closures only, not roadworks or crashes | |
 
 Every record says its `state`, its publisher (`source`) and the attribution
 that publisher asks for (`credit`) — show the credit with the record.
@@ -183,16 +185,16 @@ moves its end, which SA does as the works go on.
 
 `GET /api/v1/fires` is every fire service's incidents in one GeoJSON
 FeatureCollection — NSW RFS, the QLD Fire Department, VIC Emergency, WA DFES,
-SA CFS and MFS and NT Fire and Rescue — together with the public warnings the
-QLD Fire Department and WA DFES issue, each record in the same shape:
+SA CFS and MFS, NT Fire and Rescue and TasALERT — together with the public
+warnings the QLD Fire Department, WA DFES and TasALERT issue, each record in the same shape:
 
 | Property | |
 |---|---|
 | `id` | Stable across polls, built from the agency's own id |
-| `source` | `rfs`, `qld_fire`, `qld_warning`, `vic_emergency`, `nt_fire`, `wa_incident`, `wa_warning`, `sa_cfs` or `sa_mfs` — the same names stored history uses |
-| `kind` | `incident` — something a service is attending — or `warning`, a public warning QFD or DFES has issued for an area (`qld_warning`, `wa_warning`), often for an incident also in the feed |
-| `agency` | The publishing service: `RFS`, `QFD`, `CFA`, `SES`, `DFES`, `SACFS`, `SAMFS`, `NTFRS`, … |
-| `state` | `NSW`, `QLD`, `VIC`, `NT`, `WA` or `SA` |
+| `source` | `rfs`, `qld_fire`, `qld_warning`, `vic_emergency`, `nt_fire`, `wa_incident`, `wa_warning`, `sa_cfs`, `sa_mfs`, `tas_incident` or `tas_warning` — the same names stored history uses |
+| `kind` | `incident` — something a service is attending — or `warning`, a public warning QFD, DFES or TasALERT has issued for an area (`qld_warning`, `wa_warning`, `tas_warning`), often for an incident also in the feed. A Tasmanian incident can have several, at different levels: a warning's `details.incidentRef` is its incident's `details.eventRef` |
+| `agency` | The publishing service: `RFS`, `QFD`, `CFA`, `SES`, `DFES`, `SACFS`, `SAMFS`, `NTFRS`, `TasALERT`, … |
+| `state` | `NSW`, `QLD`, `VIC`, `NT`, `WA`, `SA` or `TAS` |
 | `layer` | `fire`, or `flood` / `hazard` for the other incidents these services publish (and `hazard` for any kind of record not known yet) |
 | `title`, `status`, `location` | As the agency words them |
 | `category` | What it is as the agency classes it — "Grass Fire", "Building Fire", …; for a warning, the hazard ("Bushfire") |
@@ -200,7 +202,7 @@ QLD Fire Department and WA DFES issue, each record in the same shape:
 | `responsible_agency` | As the agency gives it |
 | `updated_at` | Last update, ISO 8601 UTC; `null` when the agency gives no time with a zone — then `details.updated` has its own wording |
 | `is_active` | `false` once closed (only with `all=1`) |
-| `polygons` | Fire grounds or warning areas, outer rings of `[longitude, latitude]`; empty when none |
+| `polygons` | Fire grounds, burnt areas or warning areas, outer rings of `[longitude, latitude]`; empty when none |
 | `details` | The agency's own extra fields under their own names (RFS `size`, `councilArea`; QFD `vehiclesOnScene`; VIC `capEvent`, `text`; WA `region`; SA `district`; …) |
 
 The services publish more than fires — VIC Emergency carries floods and other
@@ -209,7 +211,7 @@ tagged by `layer`. Filters, each a comma list: `source=`, `state=` (any case),
 `layer=` (`layer=fire` for fires only) and `kind=` (`kind=incident` leaves the
 warnings out); an unknown value is a `400 validation_failed` naming it. Closed
 records are left out unless `all=1`. The collection also carries `sources`,
-one entry per feed asked for — each service, and the QFD and DFES warnings —
+one entry per feed asked for — each service, and the QFD, DFES and TasALERT warnings —
 with its `kind`, how many records it gave (after the filters) and when this
 server last read it (`updated_at`, `null` if it has not yet) — so a service
 that is down shows as missing, not as having no fires. Records from NT Fire and
@@ -287,7 +289,7 @@ key reads an archived source when it holds that feed's history:
 
 | Feed | Archived `source` |
 |---|---|
-| `fires:history` | `rfs`, `qld_fire`, `qld_warning`, `vic_emergency`, `nt_fire`, `wa_incident`, `wa_warning`, `sa_cfs`, `sa_mfs` |
+| `fires:history` | `rfs`, `qld_fire`, `qld_warning`, `vic_emergency`, `nt_fire`, `wa_incident`, `wa_warning`, `sa_cfs`, `sa_mfs`, `tas_incident`, `tas_warning` |
 | `warnings:history` | `bom_land`, `bom_marine` |
 | `ambulance:history` | `act_ambulance` |
 | `roads:history` | `traffic_incident`, `traffic_roadwork`, `traffic_flood`, `traffic_fire`, `traffic_majorevent`, `traffic_alpine`, `traffic_lga` (every state's, each under its kind), and `traffic_works` (older records only) |
@@ -295,8 +297,8 @@ key reads an archived source when it holds that feed's history:
 | `beaches:history` | `dorsal` |
 | `pager:history` | `pager` |
 
-So `fires:history` reads the stored history of every fire service and the QFD
-and DFES warnings, but not the BOM's (`bom_land`). Without `?source=`, a key's answer holds only the sources it
+So `fires:history` reads the stored history of every fire service and the QFD,
+DFES and TasALERT warnings, but not the BOM's (`bom_land`). Without `?source=`, a key's answer holds only the sources it
 covers; naming one it does not is a `403 api_key_scope_forbidden` that says
 which. `?feed=fires,roads` names feeds of this table instead — every archived
 source of each; with `?source=` too, the sources named must be in those feeds

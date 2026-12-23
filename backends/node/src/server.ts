@@ -58,6 +58,7 @@ import { boundariesRouter } from './api/boundaries.js';
 import { qldFireRouter } from './api/qld-fire.js';
 import { vicEmergencyRouter } from './api/vic-emergency.js';
 import { waEmergencyRouter } from './api/wa-emergency.js';
+import { tasAlertRouter } from './api/tas-alert.js';
 import { saFireRouter } from './api/sa-fire.js';
 import { firesRouter } from './api/fires.js';
 import { agencyRouter } from './api/agency.js';
@@ -477,6 +478,7 @@ export function createApp() {
   app.route('/', qldFireRouter);
   app.route('/', vicEmergencyRouter);
   app.route('/', waEmergencyRouter);
+  app.route('/', tasAlertRouter);
   app.route('/', saFireRouter);
   // Every fire service in one feed (api/fires.ts), with the QFD and DFES
   // warnings. The per-agency incident and warning routes above are this

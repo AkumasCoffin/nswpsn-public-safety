@@ -55,6 +55,7 @@ const SOURCE_THRESHOLDS: Record<string, ThresholdEntry> = {
   roads_sa:          { soft: 1800, hard: 3600, label: 'SA roadworks, closures and outback roads' },
   roads_vic:         { soft: 900,  hard: 2700, label: 'VIC road disruptions' },
   roads_act:         { soft: 1800, hard: 3600, label: 'Roads ACT closures' },
+  roads_tas:         { soft: 1800, hard: 3600, label: 'TasALERT road closures' },
   power_endeavour:   { soft: 1200, hard: 3600, label: 'Endeavour outages' },
   power_ausgrid:     { soft: 1800, hard: 5400, label: 'Ausgrid outages' },
   // The other states' distributors, under their registry names. Some are
@@ -96,6 +97,8 @@ const SOURCE_THRESHOLDS: Record<string, ThresholdEntry> = {
   sa_cfs:                { soft: 600,  hard: 1800, label: 'SA CFS incidents' },
   sa_mfs:                { soft: 600,  hard: 1800, label: 'SA MFS incidents' },
   nt_fire:               { soft: 600,  hard: 1800, label: 'NT fire incidents' },
+  tas_incident:          { soft: 600,  hard: 1800, label: 'TasALERT incidents' },
+  tas_warning:           { soft: 600,  hard: 1800, label: 'TasALERT warnings' },
   user_incidents:        { soft: 300,  hard: 900,  label: 'User incidents' },
   adsb_aircraft:         { soft: 300,  hard: 900,  label: 'ADS-B aircraft' },
   weather_grid:          { soft: 300,  hard: 900,  label: 'Weather grid' },
@@ -122,6 +125,8 @@ const NON_INCIDENT_SOURCES = new Set<string>([
   'ausgrid_stats',
   'beachsafe',
   'beachwatch',
+  'tas_fire_bans',
+  'tas_safer_places',
 ]);
 
 const DEFAULT_SOFT_S = 300;
