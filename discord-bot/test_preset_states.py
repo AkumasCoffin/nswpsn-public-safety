@@ -61,6 +61,9 @@ check(not P(['NSW'], 'traffic_roadwork', road('QLD')), 'a state not in the list 
 check(not P(['NSW'], 'qfd', {'properties': {'title': 'Grass fire'}}), "the type's home state is used when the record has none")
 check(P(['QLD'], 'qfd', {'properties': {'title': 'Grass fire'}}), '...and passes when it is in the list')
 check(P(['NSW'], 'bom_land', {'title': 'Severe weather'}), 'an alert whose state is unknown passes')
+shared = {'title': 'Sheep graziers', 'state': 'NSW', 'states': ['NSW', 'ACT']}
+check(P(['ACT'], 'bom_land', shared) and P(['NSW'], 'bom_land', shared), 'a BOM warning for two states passes for either')
+check(not P(['QLD'], 'bom_land', shared), '...and not for a third')
 check(P(['NSW'], 'pager', {'capcode': '123'}), '...pager included')
 check(P(['nsw'], 'traffic_roadwork', road('NSW')), 'the list is read in any case')
 check(P(['nope'], 'traffic_roadwork', road('QLD')), 'a list of nothing known is no filter')
@@ -153,6 +156,30 @@ out, _ = asyncio.run(states_cycle(feed, {'VIC': 13}))
 check(len(out) == 13, 'all of a small state new, under the floor of 50: alerted')
 out, _ = asyncio.run(states_cycle({'NSW': 100}, {'NSW': 60}))
 check(len(out) == 60, 'a feed of one state keeps the feed-wide test only: 60 of 100 alerted')
+
+# --- BOM: a state's feed read for the first time ---------------------------
+def bom(warnings, read=None):
+    """An API answer: warnings as (title, states); `read` the land feeds read, None for an old API."""
+    body = {'warnings': [{'title': t, 'issued': 'x', 'category': 'land', 'state': s[0], 'states': s} for t, s in warnings]}
+    if read is not None:
+        body['feeds'] = [{'state': s, 'category': 'land', 'updatedAt': '2026-12-23T12:00:00Z' if s in read else None}
+                         for s in ('NSW', 'ACT', 'QLD')]
+    return {'data': body}
+
+
+async def bom_cycles(*answers):
+    p = alert_poller.AlertPoller('http://x', 'k', FakeDB())
+    loop = asyncio.get_running_loop()
+    return [[a['data']['title'] for a in await p._new_alerts_for(loop, 'bom_land', ans)] for ans in answers]
+
+
+N, Q = ('nsw', ['NSW']), ('qld', ['QLD'])
+out = asyncio.run(bom_cycles(bom([N]), bom([N, Q], ['NSW', 'QLD']), bom([N, Q, ('qld2', ['QLD'])], ['NSW', 'QLD'])))
+check(out == [[], [], ['qld2']], 'an API gaining the other states: their current warnings are a baseline, the next one posts')
+out = asyncio.run(bom_cycles(bom([N], ['NSW']), bom([N, Q, ('nsw2', ['NSW'])], ['NSW', 'QLD'])))
+check(out == [[], ['nsw2']], "a feed first read late is a baseline, and another state's news still posts")
+out = asyncio.run(bom_cycles(bom([N], ['NSW']), bom([N, ('both', ['NSW', 'ACT'])], ['NSW', 'ACT'])))
+check(out == [[], ['both']], 'new in a followed state too: posts')
 
 print('\nFAILED:' if FAILS else '\nALL PASSED', *FAILS, sep='\n  ')
 sys.exit(1 if FAILS else 0)

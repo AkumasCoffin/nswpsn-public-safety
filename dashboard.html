@@ -3539,9 +3539,12 @@ const _SUBTYPE_FIELDS_DEFAULT = ['categories'];
 // Given the catalogue + a canonical alert_type, return a deduped sorted
 // array of subtype values from the relevant field(s).
 function subtypeOptionsFor(catalogue, alertType) {
-  if (!catalogue || !Array.isArray(catalogue.providers)) return [];
+  // Subtypes the alert catalog lists outright are offered even when none has
+  // been seen lately (a cyclone warning, say).
+  const listed = (_CATALOG_TYPE_DEFS[alertType] || {}).subtypes || [];
+  if (!catalogue || !Array.isArray(catalogue.providers)) return [...listed];
   const fields = _SUBTYPE_FIELDS_BY_TYPE[alertType] || _SUBTYPE_FIELDS_DEFAULT;
-  const seen = new Map();   // value -> count (for sort)
+  const seen = new Map(listed.map(v => [v, 0]));   // value -> count (for sort)
   for (const p of catalogue.providers) {
     for (const t of (p.types || [])) {
       if (t.alert_type !== alertType) continue;
@@ -4375,8 +4378,8 @@ function renderFiltersCard(preset) {
     el('label', { class: 'field-label' }, ['States ', stateSummary]),
     stateBox,
     el('div', { style: 'font-size: var(--fs-1);color:var(--text-soft);margin-top:0.35rem' },
-      'Only alerts from the ticked states. Road alerts carry their state; each fire, '
-      + 'ambulance and power source belongs to one. Alerts with no state (BOM, satellite '
+      'Only alerts from the ticked states. Road alerts and BOM warnings carry their state; '
+      + 'each fire, ambulance and power source belongs to one. Alerts with no state (satellite '
       + 'hotspots, pager) still come through — use the map below to narrow those.'),
   ]));
 

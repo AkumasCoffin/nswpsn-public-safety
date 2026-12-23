@@ -196,7 +196,7 @@ def icon(key: str) -> str:
 
 def home_state(key: str) -> Optional[str]:
     """The one state every record of this type is in, or None for a type whose
-    records span states (BOM, FIRMS, shark reports, pager, The Wire)."""
+    records span states (BOM warnings, FIRMS, shark reports, pager, The Wire)."""
     t = type_def(key)
     return t.get('state') if t else None
 
@@ -230,6 +230,20 @@ def alert_state(key: str, item: Any) -> Optional[str]:
     return home_state(key)
 
 
+def alert_states(key: str, item: Any) -> List[str]:
+    """Every state an alert is in, empty when that cannot be known.
+
+    A BOM warning can be for NSW and the ACT at once and lists both in
+    `states`; anything else is in the one state alert_state finds.
+    """
+    if isinstance(item, dict) and isinstance(item.get('states'), (list, tuple)):
+        codes = [c for c in map(state_code, item['states']) if c]
+        if codes:
+            return codes
+    st = alert_state(key, item)
+    return [st] if st else []
+
+
 def passes_states(states: Any, key: str, item: Any) -> bool:
     """The States filter: True when the alert is in one of `states`.
 
@@ -242,8 +256,8 @@ def passes_states(states: Any, key: str, item: Any) -> bool:
     wanted = {state_code(s) for s in states} - {None}
     if not wanted:
         return True
-    st = alert_state(key, item)
-    return st is None or st in wanted
+    found = alert_states(key, item)
+    return not found or any(st in wanted for st in found)
 
 
 def general_picker_types() -> Dict[str, str]:

@@ -2053,6 +2053,9 @@ class EmbedBuilder:
         if severity_badge:
             meta_bits.append(severity_badge)
         meta_bits.append(category.title())
+        states = data.get('states') or ([data['state']] if data.get('state') else [])
+        if states:
+            meta_bits.append(', '.join(str(s) for s in states))
         if meta_bits:
             container.add_item(discord.ui.TextDisplay(
                 content=self._clip_text(' · '.join(meta_bits))

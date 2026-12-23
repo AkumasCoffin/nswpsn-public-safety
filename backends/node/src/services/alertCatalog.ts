@@ -49,6 +49,12 @@ export interface AlertType {
   severityScale: string | null;
   subtypeAware: boolean;
   /**
+   * Every subtype a type can have, where the list is ours and fixed. The
+   * dashboard offers these as well as the ones seen lately, so a cyclone
+   * filter can be set before the first cyclone.
+   */
+  subtypes?: string[];
+  /**
    * The one state every record of this type is in, for a preset's States
    * filter. Absent on types whose records span states; there the record's
    * own `state` decides, and an alert whose state is unknown passes.

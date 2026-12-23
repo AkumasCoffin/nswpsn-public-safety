@@ -33,6 +33,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **map:** two layers, off by default: fire bans and permit areas, and nearby
   safer places. Tasmania only so far.
 
+### Changed (weather warnings)
+- **bom:** warnings for every state and territory, from the Bureau's 15 separate
+  land and marine feeds instead of the combined NSW one. The state and
+  land/marine come from the feed, not from words in the title. Filter by state
+  and warning type on the live page, in the logs and in Discord presets.
+- **api:** `/api/v1/bom/warnings` adds `state` and `states` to each warning, and
+  `feeds` with when each was last read.
+
 ### Fixed (beach warnings)
 - **map:** the beach popup shows each BOM warning's name, area and issue time
   instead of raw data. Only the newest issue of each bulletin is listed, and

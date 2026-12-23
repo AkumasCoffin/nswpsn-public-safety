@@ -248,7 +248,8 @@
       "feedShape": "bom",
       "archiveSource": "bom_land", "endpoint": "/api/v1/bom/warnings", "itemsPath": "data.warnings",
       "discriminator": { "field": "category", "notEquals": "marine" },
-      "color": "#1e90ff", "icon": "⛈️", "severityScale": "bom", "subtypeAware": true
+      "color": "#1e90ff", "icon": "⛈️", "severityScale": "bom", "subtypeAware": true,
+      "subtypes": ["Thunderstorm", "Flood", "Heatwave", "Sheep Graziers", "Fire Weather", "Damaging Winds", "Cyclone", "Tsunami", "Blizzard", "Frost", "Heat", "Dust", "Bushfire", "Avalanche", "Severe Weather", "Warning"]
     },
     {
       "key": "bom_marine", "provider": "bom", "label": "Marine Warnings", "botLabel": "BOM Marine Warnings",
@@ -256,7 +257,8 @@
       "feedShape": "bom",
       "archiveSource": "bom_marine", "endpoint": "/api/v1/bom/warnings", "itemsPath": "data.warnings",
       "discriminator": { "field": "category", "equals": "marine" },
-      "color": "#4169e1", "icon": "🌊", "severityScale": "bom", "subtypeAware": true
+      "color": "#4169e1", "icon": "🌊", "severityScale": "bom", "subtypeAware": true,
+      "subtypes": ["Wind", "Surf", "Coastal Hazard", "Gale", "Storm", "Cyclone", "Tsunami", "Warning"]
     },
 
     {

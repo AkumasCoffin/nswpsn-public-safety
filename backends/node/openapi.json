@@ -429,6 +429,37 @@
                     "marine"
                   ]
                 },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "NSW",
+                    "VIC",
+                    "QLD",
+                    "SA",
+                    "WA",
+                    "TAS",
+                    "NT",
+                    "ACT"
+                  ],
+                  "description": "The state it was issued for"
+                },
+                "states": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "NSW",
+                      "VIC",
+                      "QLD",
+                      "SA",
+                      "WA",
+                      "TAS",
+                      "NT",
+                      "ACT"
+                    ]
+                  },
+                  "description": "Every state it was issued for: more than one only when NSW and the ACT share it"
+                },
                 "warningType": {
                   "type": "string",
                   "description": "The kind of warning, from the title: Flood, Severe Weather, Wind, …"
@@ -470,6 +501,8 @@
                 "title",
                 "type",
                 "category",
+                "state",
+                "states",
                 "warningType",
                 "severity",
                 "description",
@@ -506,12 +539,55 @@
               "marine"
             ],
             "additionalProperties": false
+          },
+          "feeds": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "NSW",
+                    "VIC",
+                    "QLD",
+                    "SA",
+                    "WA",
+                    "TAS",
+                    "NT",
+                    "ACT"
+                  ]
+                },
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "land",
+                    "marine"
+                  ]
+                },
+                "updatedAt": {
+                  "description": "When it was last read, ISO 8601; null if not yet",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "state",
+                "category",
+                "updatedAt"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The Bureau's feeds these came from"
           }
         },
         "required": [
           "warnings",
           "count",
-          "counts"
+          "counts",
+          "feeds"
         ],
         "additionalProperties": false
       },
@@ -6710,8 +6786,8 @@
         "tags": [
           "Weather warnings"
         ],
-        "summary": "Bureau of Meteorology warnings for NSW",
-        "description": "Current Bureau of Meteorology land and marine warnings for NSW.",
+        "summary": "Bureau of Meteorology warnings",
+        "description": "Current Bureau of Meteorology land and marine warnings for every state and territory.",
         "responses": {
           "200": {
             "description": "Current warnings, with counts",

@@ -76,6 +76,10 @@ class AlertPoller:
         # restart takes the levels it finds as its baseline, like the bootstrap.
         self._warning_ranks: Dict[str, Dict[str, tuple]] = {}
 
+        # BOM alert type -> the states whose feed has been read, so a state
+        # seen for the first time is taken as a baseline (see _bom_quiet).
+        self._bom_states: Dict[str, set] = {}
+
         # Shared HTTP session — created lazily on first use so it binds to
         # the running event loop. The subscribed endpoints are fetched each 60s cycle;
         # reusing one session keeps TCP/TLS connections alive instead of
@@ -556,10 +560,31 @@ class AlertPoller:
             return False
         return any(isinstance(s, dict) and not s.get('updated_at') for s in sources)
 
+    def _bom_quiet(self, alert_type: str, data: Any) -> set:
+        """The states whose BOM warnings are being seen for the first time.
+
+        One answer holds every state's feeds, and lists when each was read. A
+        state that was missing (its feed down since the backend started, or an
+        API from before the other states were added) arrives with everything
+        already in force, which is a baseline and not news. Empty for other
+        alert types, and for an answer that lists no feeds.
+        """
+        if not alert_type.startswith('bom_'):
+            return set()
+        body = data.get('data', data) if isinstance(data, dict) else None
+        feeds = body.get('feeds') if isinstance(body, dict) else None
+        category = 'marine' if alert_type == 'bom_marine' else 'land'
+        read = {
+            f.get('state') for f in (feeds or [])
+            if isinstance(f, dict) and f.get('category') == category and f.get('updatedAt')
+        }
+        return read - self._bom_states.get(alert_type, set())
+
     async def _new_alerts_for(self, loop, alert_type: str, data: Any) -> List[Dict[str, Any]]:
         """The alerts in one fetched feed that have not been seen, marked seen."""
         items = self._extract_items(alert_type, data)
         raised, warning_ranks = self._raised_warnings(alert_type, items)
+        bom_quiet = self._bom_quiet(alert_type, data)
 
         # On a source's first SUCCESSFUL fetch after startup, bootstrap
         # it: mark every currently-active item as seen without firing
@@ -582,6 +607,8 @@ class AlertPoller:
             batch = [(alert_type, self._get_alert_id(alert_type, item)) for item in items]
             await loop.run_in_executor(None, self.db.mark_alerts_seen_batch, batch)
             self._bootstrapped.add(alert_type)
+            if bom_quiet:
+                self._bom_states.setdefault(alert_type, set()).update(bom_quiet)
             self._remember_warnings(alert_type, warning_ranks)
             return []
         logger.debug(f"  → {alert_type}: {len(items)} items")
@@ -609,6 +636,19 @@ class AlertPoller:
             # Mark all unseen as seen in one batch commit
             await loop.run_in_executor(None, self.db.mark_alerts_seen_batch, unseen)
         self._remember_warnings(alert_type, warning_ranks)
+        if bom_quiet:
+            # Marked seen above, so only what these states issue next posts.
+            # A warning also in a state already followed is news as usual.
+            self._bom_states.setdefault(alert_type, set()).update(bom_quiet)
+            before = len(unseen)
+            unseen = [
+                u for u in unseen
+                if not set(alert_catalog.alert_states(alert_type, item_by_id[u[1]])) <= bom_quiet
+            ]
+            logger.info(
+                f"{alert_type}: first read of {', '.join(sorted(bom_quiet))}, "
+                f"{before - len(unseen)} warnings already in force marked as seen"
+            )
         if not unseen and not raised:
             logger.debug(f"  → No new {alert_type} alerts")
             return []

@@ -104,7 +104,7 @@ request cannot ask for `read`.
 | Fires | `GET /api/v1/fires` — every fire service and the QFD, DFES and TasALERT warnings, one feed ([below](#fires)) | `fires:live` |
 | Fires | `GET /api/v1/firms/hotspots` — satellite hotspots | `fires:live` |
 | Fires | `GET /api/v1/rfs/fdr` — fire danger ratings and total fire bans by district | `fires:live` |
-| Weather warnings | `GET /api/v1/bom/warnings` | `warnings:live` |
+| Weather warnings (all states; each has `state`, `states` and `warningType`) | `GET /api/v1/bom/warnings` | `warnings:live` |
 | Ambulance | `GET /api/v1/act-ambulance/incidents` | `ambulance:live` |
 | Power outages | `GET /api/v1/outages` — every distributor this server reads, one feed ([below](#outages)) | `outages:live` |
 | Power outages | `GET /api/v1/outages/areas` — each distributor's supply area, as outlines ([below](#outages)) | `outages:live` |

@@ -31,7 +31,7 @@ backends/node/
   src/store/archive.ts  ArchiveWriter — history, batched into PostgreSQL
   src/db/pool.ts        pg pool wrapper
   src/db/migrate.ts     migration runner
-  src/db/migrations/    157 numbered .sql files
+  src/db/migrations/    158 numbered .sql files
   src/lib/              logger, timezone, masks, relay-error formatting
   assets/               node-versions.json (agent manifest), rfs-zones.json
   openapi.json          the API description, generated — `npm run openapi`
@@ -161,7 +161,7 @@ authoritative live count.
 |---|---|---|
 | `adsb_aircraft` | misc | 8s |
 | `act_ambulance` | misc | 60s |
-| `bom_warnings` | misc | 60s |
+| `bom_warnings` (15 BOM feeds: land and marine per state, one for the ACT) | misc | 120s |
 | `endeavour_current` | power | 60s |
 | `pager` | misc | 60s |
 | `qld_cameras`, `qld_flood_cameras` | traffic | 60s |

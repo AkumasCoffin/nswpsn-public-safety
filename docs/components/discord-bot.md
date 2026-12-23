@@ -100,7 +100,9 @@ must not skip the rest and must not stop the loop, because nothing restarts it.
 types share one backend fetch and are split apart at extraction:
 
 - `bom_land` and `bom_marine` both come from `/api/v1/bom/warnings`, split by
-  category;
+  category. Each warning lists its `states` (NSW and the ACT can share one),
+  which the States filter reads. A state's feed read for the first time is
+  marked seen without posting (`_bom_quiet`);
 - `cfa`, `deeca`, `vicses`, `emv` and `esta` all come from
   `/api/vic-emergency/events` — one feed carries every Victorian publisher, split
   on `properties.agency`. All five are alertable types in their own right, as are
@@ -251,8 +253,9 @@ since the road feeds cover other states as well as NSW — or else its type's
 home state, the `state` field of `shared/alert-catalog.json` (every fire
 service, ACT Ambulance and each power distributor belongs to one state).
 `alert_catalog.alert_state` decides; `preset_alert_matches` gates on
-`alert_catalog.passes_states`. An alert whose state cannot be known — BOM
-warnings, satellite hotspots, pager, The Wire without a state — passes, as
+`alert_catalog.passes_states`. A BOM warning can be for NSW and the ACT
+at once: it lists both in `states` and passes for either. An alert whose state
+cannot be known — satellite hotspots, pager, The Wire without a state — passes, as
 every filter lets an alert with missing metadata through. That is also why a
 States filter does not count as a region for the scoped-only types (FIRMS,
 shark reports): a hotspot carries no state, so it would pass every States

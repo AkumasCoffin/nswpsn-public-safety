@@ -110,7 +110,7 @@ source_registry. Feature flags (e.g. `AUSGRID_DISABLED`) can drop entries.
 | Provider | Data | Cadence |
 |---|---|---|
 | NSW Rural Fire Service | Active bush and grass fires | 60s |
-| Bureau of Meteorology | Weather warnings, land and marine | 60s |
+| Bureau of Meteorology | Weather warnings, land and marine, every state | 120s |
 | LiveTraffic NSW | Seven hazard kinds — incidents, roadwork, flood, fire, major events, alpine, council-submitted | 60s–5m |
 | Endeavour Energy | Current, planned and maintenance outages | 60s–5m |
 | Ausgrid | Outages from Ausgrid's outage map, with planned work 30 days ahead | 2m |
@@ -267,7 +267,7 @@ feeder-nodes/radio-node/docs/       SDR-Trunk + rdio config references
 │   │   ├── src/sources/        one module per polled upstream
 │   │   ├── src/services/       pollers, node hub, whisper router, LLM, …
 │   │   ├── src/store/          LiveStore (memory) + ArchiveWriter (Postgres)
-│   │   ├── src/db/migrations/  143 numbered SQL migrations
+│   │   ├── src/db/migrations/  158 numbered SQL migrations
 │   │   ├── assets/             node-versions.json — the agent/component manifest
 │   │   └── scripts/deploy.sh   the deploy. The owner runs this. You do not
 │   ├── env.sample              annotated environment template

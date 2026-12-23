@@ -60,6 +60,9 @@ export interface ArchiveRow {
   source_timestamp_unix?: number | null;
   lat?: number | null;
   lng?: number | null;
+  /** The state, from a source that knows it but has no coordinate (BOM
+   *  warnings). Left out, it is worked out from the row's coordinate. */
+  state?: string | null;
   category?: string | null;
   subcategory?: string | null;
   /** The full upstream payload, JSONB-stored. Whatever the source returns. */
@@ -620,9 +623,10 @@ export class ArchiveWriter {
           status: extractStrField(e.row.data, 'status'),
           severity: extractStrField(e.row.data, 'severity'),
           is_active: extractBoolField(e.row.data, 'is_active'),
-          // Derived from the row's coordinate — nothing upstream says
-          // which jurisdiction a record belongs to. See lib/stateMask.ts.
-          state: stateForRow(e.row.data),
+          // The source's own answer when it has one, else derived from the
+          // row's coordinate: most feeds never say which jurisdiction a
+          // record belongs to. See lib/stateMask.ts.
+          state: e.row.state ?? stateForRow(e.row.data),
         });
       }
     }

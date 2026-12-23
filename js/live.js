@@ -135,7 +135,7 @@
     roadFires: { label: 'Roads closed by fire (NSW)', url: '/api/v1/traffic/fire', every: 180 },
     roadEvents: { label: 'Major road events', url: '/api/v1/traffic/majorevent', every: 300 },
     roadwork: { label: 'Roadwork', url: '/api/v1/traffic/roadwork', every: 300 },
-    bom: { label: 'Weather warnings (NSW)', url: '/api/v1/bom/warnings', every: 300 },
+    bom: { label: 'Weather warnings (all states)', url: '/api/v1/bom/warnings', every: 300 },
     fdr: { label: 'Fire danger ratings (NSW)', url: '/api/v1/rfs/fdr', every: 900 },
     summary: { label: 'Radio summary', url: '/api/v1/summaries/latest', every: 300 },
     aircraft: { label: 'Aircraft', url: '/api/v1/adsb/aircraft', every: 120 },
@@ -155,7 +155,7 @@
   const ui = {
     state: 'ALL',
     open: {},          // list id -> expanded
-    tab: { fires: 'fires', news: 'all', breaches: '' },
+    tab: { fires: 'fires', weather: 'all', news: 'all', breaches: '' },
     trend: { metric: 'fires', period: '6h' },
     actOn: false,
     sourcesOpen: false,
@@ -404,22 +404,40 @@
     set('danger', ['fdr'], html);
   }
 
+  /** The Bureau's warnings for the chosen state. One can be for two (NSW and the ACT). */
+  const bomWarnings = () => ((store.bom.data && store.bom.data.warnings) || [])
+    .map((w) => ({ ...w, states: Array.isArray(w.states) ? w.states : [w.state || 'NSW'] }))
+    .filter((w) => ui.state === 'ALL' || w.states.includes(ui.state));
+
+  /** The chosen states whose warning feeds the backend has not read for half an hour. */
+  const bomSilent = () => [...new Set(((store.bom.data && store.bom.data.feeds) || [])
+    .filter((f) => inState(f.state) && !(Date.now() - (toMs(f.updatedAt) || 0) < 30 * 60_000)).map((f) => f.state))];
+
   function renderWeather() {
     const pr = problem(['bom'], 'weather warnings');
     if (pr.block) return set('weather', ['bom'], pr.html);
-    const ws = ((store.bom.data && store.bom.data.warnings) || []).map((w) => ({
+    const all = bomWarnings().map((w) => ({
       // The Bureau prefixes titles with its own issue stamp ("13/18:03 EDT "); the time is shown properly below.
       title: plain(w.title).replace(/^\d{1,2}\/\d{1,2}:\d{2}\s+[A-Z]{2,5}\s+/, ''),
       severe: /severe|major|emergency/i.test(String(w.severity || '') + ' ' + String(w.title || '')),
       marine: w.category === 'marine', issued: toMs(w.issued), link: httpUrl(w.link), area: plain(w.area),
+      type: plain(w.warningType) || 'Warning', states: w.states,
     })).sort((a, b) => (b.severe - a.severe) || ((b.issued || 0) - (a.issued || 0)));
+    // A tab for each kind of warning in force, commonest first.
+    const types = new Map();
+    for (const w of all) types.set(w.type, (types.get(w.type) || 0) + 1);
+    if (!types.has(ui.tab.weather)) ui.tab.weather = 'all';
+    const ws = ui.tab.weather === 'all' ? all : all.filter((w) => w.type === ui.tab.weather);
+    const silent = bomSilent();
     const html = pr.html
+      + (silent.length ? `<p class="lv-problem">The Bureau's feed could not be read for ${esc(silent.join(', '))}, so warnings there may be missing. This is not an all-clear.</p>` : '')
+      + (types.size > 1 ? tabs('weather', [['all', 'All', all.length], ...[...types].sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0])).map(([t, n]) => [t, t, n])]) : '')
       + figs([[ws.filter((w) => !w.marine).length, 'land'], [ws.filter((w) => w.marine).length, 'marine']])
       + list('weather', ws, (w) => row({
         cls: w.severe ? 'watch' : '', title: w.title, href: w.link,
-        side: [w.severe ? pill('Severe', 'watch') : '', pill(w.marine ? 'Marine' : 'Land')],
+        side: [w.severe ? pill('Severe', 'watch') : '', pill(w.marine ? 'Marine' : 'Land'), ...w.states.map(statePill)],
         meta: [esc(w.area), timeTag(w.issued, `Issued ${when(w.issued)}`)],
-      }), { first: 6, noun: 'warning', empty: 'No current Bureau warnings for NSW.' });
+      }), { first: 6, noun: 'warning', empty: ui.state === 'ALL' ? 'No current Bureau warnings.' : `No current Bureau warnings for ${ui.state}.` });
     set('weather', ['bom'], html);
   }
 
@@ -848,11 +866,11 @@
     out.push(tile('fires', 'Fires', figure(['fires'], () => burning.length), store.fires.data ? esc(levels.join(' · ') || 'No warnings in force') : '', top === 3 ? 'is-emergency' : top === 2 ? 'is-watch' : ''));
 
     const fireWarn = f.filter((x) => x.kind === 'warning').length;
-    const bom = covers(['NSW']) && store.bom.data ? (store.bom.data.warnings || []).length : null;
+    const bom = store.bom.data ? bomWarnings().length : null;
     // The fire warnings still count when the Bureau's feed is down; the tile says which half is missing.
-    const bomDown = covers(['NSW']) && bom == null && stateOf('bom') !== 'loading';
+    const bomDown = bom == null && stateOf('bom') !== 'loading';
     out.push(tile('weather', 'Warnings', figure(['fires'], () => fireWarn + (bom || 0)),
-      store.fires.data ? esc([`${fireWarn} fire`, bom == null ? '' : `${bom} weather (NSW)`, bomDown ? 'NSW weather warnings unavailable' : ''].filter(Boolean).join(' · ')) : ''));
+      store.fires.data ? esc([`${fireWarn} fire`, bom == null ? '' : `${bom} weather`, bomDown ? 'weather warnings unavailable' : ''].filter(Boolean).join(' · ')) : ''));
 
     if (covers(powerStates())) {
       const o = store.outages.data ? outages().filter((x) => x.active) : [];
@@ -881,7 +899,7 @@
   const SECTIONS = {
     fires: { keys: ['fires'], render: renderFires, states: null },
     danger: { keys: ['fdr'], render: renderDanger, states: ['NSW'] },
-    weather: { keys: ['bom'], render: renderWeather, states: ['NSW'] },
+    weather: { keys: ['bom'], render: renderWeather, states: null },
     // Which states have a distributor is read from the feed itself (see renderChrome).
     power: { keys: ['outages'], render: renderPower, states: ['NSW'], dynamic: powerStates },
     roads: { keys: ['roadIncidents', 'roadFloods', 'roadFires', 'roadEvents', 'roadwork'], render: renderRoads, states: ROAD_STATES },
@@ -895,7 +913,7 @@
     news: { keys: ['news'], render: renderNews, states: null },
     trends: { keys: ['history'], render: renderTrends, states: null },
   };
-  const TITLES = { danger: 'fire danger ratings', weather: 'weather warnings', power: 'power outages', roads: 'roads', radio: 'the radio summary', pager: 'pager messages', transport: 'transport alerts', act: 'ACT ambulance responses', beaches: 'beaches' };
+  const TITLES = { danger: 'fire danger ratings', power: 'power outages', roads: 'roads', radio: 'the radio summary', pager: 'pager messages', transport: 'transport alerts', act: 'ACT ambulance responses', beaches: 'beaches' };
 
   function renderChrome() {
     const all = Object.keys(SOURCES).filter((k) => !(SOURCES[k].optIn && !ui.actOn));
