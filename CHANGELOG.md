@@ -21,6 +21,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased] — Fleet accounts
 
+### Added (Christmas Eve)
+- **site:** a corner popup on the public pages linking to Lights Down Under and its
+  Santa tracker. Shows on 24 December 2026 only, until midnight on the visitor's
+  own clock.
+
 ### Added (Tasmania)
 - **fires:** TasALERT's incidents and public warnings (`tas_incident`,
   `tas_warning`), on the map, logs, live page, `/api/v1/fires` and Discord
