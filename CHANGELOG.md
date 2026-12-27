@@ -33,6 +33,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Fire bans and danger. Both start off and show only while Fires is on.
   `?layer=firebans` and `?layer=saferplaces` still work and turn Fires on;
   `?layer=firedanger` is new and does the same as `firebans`.
+- **map:** The fire area tooltip shows each day's danger rating as a card
+  tinted in the rating's colour, and its outline and glow follow today's rating
+  instead of always being green.
 
 ### Added (fire overlays)
 - **map:** NSW and ACT fire bans (a heavy border, dashed when it
