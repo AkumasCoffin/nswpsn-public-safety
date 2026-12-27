@@ -2555,7 +2555,8 @@
         }
       } catch (err) { /* snap is best-effort */ }
       await createIncidentAtLocation(targetLat, targetLng);
-    } else {
+    } else if (!(e.originalEvent && e.originalEvent._openedDetails)) {
+      // A click that opened a fire's details is not a click on empty map.
       resetEditor();
     }
   }

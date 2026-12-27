@@ -145,7 +145,7 @@ Same commit. Every first-party script tag carries `?v=N`. For the map editor
 the tag is at `map.html:21538`:
 
 ```html
-<script src="js/map-editor-module.js?v=47"></script>
+<script src="js/map-editor-module.js?v=49"></script>
 ```
 
 Increment the number. Miss it and phones pin the old build — `.htaccess` sets

@@ -200,7 +200,7 @@ be served while blocking most other paths.
 `js/map-editor-module.js` is loaded only by `map.html` (`map.html:21538`):
 
 ```html
-<script src="js/map-editor-module.js?v=47"></script>
+<script src="js/map-editor-module.js?v=49"></script>
 ```
 
 while `js/auth-common.js` and `js/agencies.js` are on about 20 pages each

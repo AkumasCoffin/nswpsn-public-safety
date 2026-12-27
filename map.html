@@ -3563,6 +3563,18 @@
     const satBase = L.tileLayer('https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', { maxZoom: 21, subdomains: ['mt0', 'mt1', 'mt2', 'mt3'], maxNativeZoom: 19, attribution: '© Google' });
     const topoBase = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { attribution: 'Map data: &copy; OpenStreetMap | Map style: &copy; OpenTopoMap', maxZoom: 17 });
 
+    // Leaflet puts a focus listener on every layer with a tooltip, which makes
+    // an SVG shape focusable by mouse: clicking one drew the browser's focus
+    // outline around its bounding box and moved the tooltip to its centre.
+    // Shapes have no tab stop, so the listener does nothing for keyboard users.
+    // Before any layer is built, because it is read when a tooltip is bound.
+    const _addTooltipFocusListeners = L.Layer.prototype._addFocusListenersOnLayer;
+    L.Layer.include({
+      _addFocusListenersOnLayer: function (layer) {
+        if (!(layer instanceof L.Path)) _addTooltipFocusListeners.call(this, layer);
+      },
+    });
+
     const map = L.map('map', { zoomControl: false, layers: [darkBase] }).setView([-33.8688, 151.2093], 7);
     // Above the weather field (250/251), below every marker pane. Created
     // before the labels layer is added so Leaflet has somewhere to put it.
@@ -3688,6 +3700,15 @@
       sidebarAction();
     }
 
+    // A shape's click carries on to the map's own click handlers, unlike a
+    // pin's. It has to, or what3words and the editor's click-to-place would
+    // not work over a fire ground; so the click is marked instead, and the
+    // handlers that close the details panel leave a marked one alone.
+    function handleShapeTap(e, shape, sidebarAction) {
+      if (e.originalEvent) e.originalEvent._openedDetails = true;
+      handleMarkerTap(shape, sidebarAction);
+    }
+
     // Pan to a marker, but leave room for its open tooltip. Centring
     // the marker puts a tall tooltip (direction:'top') under the
     // floating layer-toggle bar — the bar sits above the tooltip pane,
@@ -3739,7 +3760,8 @@
 
     // Close sidebars + clear SELECTION state when clicking anywhere on the map
     // Note: Don't remove rfs-pulse or pager-pulse as those indicate recent items, not selection
-    map.on('click', () => {
+    map.on('click', (e) => {
+      if (e.originalEvent && e.originalEvent._openedDetails) return;
       // Close incident sidebar + the right-dock details card
       document.getElementById('incident-sidebar').classList.remove('open');
       const infoPanel = document.getElementById('incident-info-panel');
@@ -7266,7 +7288,7 @@ function initPagerHoursFromStorage() {
               color: colour, weight: 2, fillColor: colour, fillOpacity: 0.14
             })
               .bindTooltip(buildWarningAreaTooltip(w), { sticky: true, opacity: 0.95 })
-              .on('click', function () { handleMarkerTap(this, () => showRfsDetails(item)); })
+              .on('click', function (e) { handleShapeTap(e, this, () => showRfsDetails(item)); })
               .addTo(rfsPolygonLayer);
           }
 
@@ -7314,6 +7336,7 @@ function initPagerHoursFromStorage() {
             });
             if (rfsPolygon) {
               rfsPolygon.bindTooltip(tooltipHtmlRfs, {
+                sticky: true,
                 direction: 'top',
                 opacity: 0.95
               });
@@ -7338,7 +7361,7 @@ function initPagerHoursFromStorage() {
 
           marker.on('click', () => handleMarkerTap(marker, () => showRfsDetails(item)));
           if (rfsPolygon) {
-            rfsPolygon.on('click', () => handleMarkerTap(rfsPolygon, () => showRfsDetails(item)));
+            rfsPolygon.on('click', (e) => handleShapeTap(e, rfsPolygon, () => showRfsDetails(item)));
           }
         }
       });
@@ -17308,7 +17331,15 @@ function initPagerHoursFromStorage() {
 
     function _aeroOptions(kind) {
       const r = aeroRenderer();
-      if (kind === 'airspace') return { renderer: r, style: _aeroAirspaceStyle };
+      if (kind === 'airspace') {
+        return {
+          renderer: r,
+          style: _aeroAirspaceStyle,
+          // The renderer's 8px is for the airfield dots. On a boundary it
+          // picks up lines the cursor is nowhere near.
+          onEachFeature: (f, line) => { line._clickTolerance = () => 3; },
+        };
+      }
       if (kind === 'airports') {
         return {
           renderer: r,
@@ -22132,7 +22163,7 @@ function initPagerHoursFromStorage() {
   <!-- Editor mode: dormant for the public; activates only after the
        signed-in user passes the server-side /api/check-editor role check. -->
   <script src="js/map-weather-module.js?v=15"></script>
-  <script src="js/map-editor-module.js?v=48"></script>
+  <script src="js/map-editor-module.js?v=49"></script>
   <script src="js/ldu-popup.js?v=1" defer></script>
 </body>
 </html>

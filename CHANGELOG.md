@@ -21,6 +21,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased] — Fleet accounts
 
+### Fixed (map shapes)
+- **map:** Clicking a shape no longer draws a box around it. Clicking a fire
+  area now keeps its details open instead of closing them straight away, and
+  its tooltip follows the cursor. Airspace boundaries answer within 3px of the
+  line, down from 8px.
+
 ### Changed (fire overlays)
 - **map:** Fire bans and Safer places are now toggles in the Fires filter
   panel instead of layers of their own. Fire bans shows danger ratings too, as
