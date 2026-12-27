@@ -1779,7 +1779,17 @@
       color: #94a3b8;
       line-height: 1.5;
     }
-    #fire-overlays-panel input { flex-shrink: 0; }
+    /* On/off rows of the Fires overlays: the W3W switch, in each overlay's
+       own colour. The same markup in the desktop panel and the mobile sidebar. */
+    .fire-switch {
+      display: flex; align-items: center; gap: 10px;
+      padding: 5px 0; margin: 0; cursor: pointer; font-size: 12px; color: #e2e8f0;
+    }
+    .fire-switch-icon { width: 16px; text-align: center; color: var(--sw); }
+    .fire-switch-text { flex: 1; min-width: 0; }
+    .fire-switch .w3w-switch { flex: none; }
+    .fire-switch .w3w-switch input:checked + .w3w-switch-slider { background: var(--sw); border-color: var(--sw); box-shadow: none; }
+    .fire-switch .w3w-switch input:focus-visible + .w3w-switch-slider { outline: 2px solid #f8fafc; outline-offset: 2px; }
     /* Hide every inline filter panel on desktop — the floating sidebar
        takes over. Mobile (≤900px) keeps them via the existing inline
        sidebar so the responsive layout stays unchanged. */
@@ -3062,9 +3072,7 @@
            toggles in the floating Fires panel (FILTER_REGISTRY.rfs). -->
       <div class="filter-panel" id="fire-overlays-panel">
         <h4><i class="fa-solid fa-fire" style="color:#ef4444;"></i> Fires: also show</h4>
-        <label><input type="checkbox" id="chk-fire-bans" onchange="setFireOverlay('bans', this.checked)" style="accent-color:#60a5fa;"> Fire bans and permits</label>
-        <label><input type="checkbox" id="chk-fire-ratings" onchange="setFireOverlay('ratings', this.checked)" style="accent-color:#fedd3a;"> Fire danger ratings (NSW and ACT)</label>
-        <label><input type="checkbox" id="chk-fire-safer" onchange="setFireOverlay('safer', this.checked)" style="accent-color:#4ade80;"> Safer places (NSW and TAS)</label>
+        <div id="fire-overlays-switches"></div>
         <div id="fire-overlays-info"></div>
       </div>
       <!-- Weather Panel -->
@@ -11363,9 +11371,10 @@ function initPagerHoursFromStorage() {
       setFireOverlay(key, true);
     }
 
-    function _fireOverlayPills() {
-      return FIRE_OVERLAYS.map((o) => _ffPillColored(fireOverlayOn[o.key], o.colour,
-        `<i class="fa-solid ${o.icon}"></i>`, o.label, `setFireOverlay('${o.key}', ${!fireOverlayOn[o.key]})`)).join('');
+    function _fireOverlaySwitches() {
+      return FIRE_OVERLAYS.map((o) => `<label class="fire-switch" style="--sw:${o.colour}">`
+        + `<i class="fa-solid ${o.icon} fire-switch-icon"></i><span class="fire-switch-text">${o.label}</span>`
+        + `<span class="w3w-switch"><input type="checkbox" role="switch" data-fire-overlay="${o.key}" ${fireOverlayOn[o.key] ? 'checked' : ''} onchange="setFireOverlay('${o.key}', this.checked)"><span class="w3w-switch-slider"></span></span></label>`).join('');
     }
 
     /** What the overlays that are on show: the key to their colours, with counts. */
@@ -11414,9 +11423,13 @@ function initPagerHoursFromStorage() {
       return h;
     }
 
-    /** Keep the desktop panel and the mobile sidebar's checkboxes in step. */
+    /** Keep the desktop panel and the mobile sidebar's switches in step. */
     function _refreshFireOverlayUi() {
-      for (const o of FIRE_OVERLAYS) _ffSetCheckbox(`chk-fire-${o.key}`, fireOverlayOn[o.key]);
+      const switches = document.getElementById('fire-overlays-switches');
+      if (switches && !switches.firstChild) switches.innerHTML = _fireOverlaySwitches();
+      document.querySelectorAll('#fire-overlays-switches input').forEach((el) => {
+        el.checked = fireOverlayOn[el.dataset.fireOverlay];
+      });
       const info = document.getElementById('fire-overlays-info');
       if (info) info.innerHTML = _fireOverlayInfo();
       if (_activeFilterKey === 'rfs') refreshActiveFilterPanel();
@@ -12762,7 +12775,7 @@ function initPagerHoursFromStorage() {
           <div class="ff-section-label">Alert level</div>
           <div class="floating-filter-pills">${alertPills}</div>
           <div class="ff-section-label">Also show</div>
-          <div class="floating-filter-pills">${_fireOverlayPills()}</div>
+          ${_fireOverlaySwitches()}
           ${_fireOverlayInfo()}
           ${sections || '<div class="ff-section-label">Agency</div><span style="font-size:10px;color:#64748b;">No incidents loaded</span>'}
         `;
@@ -22077,6 +22090,7 @@ function initPagerHoursFromStorage() {
       // because it may consult the account, and deliberately non-fatal — a
       // signed-out visitor, blocked storage or an unreachable API all just mean
       // the map opens on defaults.
+      _refreshFireOverlayUi(); // draws the mobile sidebar's switches
       try { await initMapPrefs(); }
       catch (e) { console.warn('map prefs unavailable:', e); }
       // Layers that come up enabled by default still need their filter
