@@ -87,7 +87,7 @@ describes the public surface as audio-free.
 | `icao` | Turns on Aircraft and pins that aircraft (`?icao=7c6b2d`) |
 
 Layer slugs are the `toggleMapLayer` keys, and the button for slug `x` is
-`#btn-x`, except the three overlays of the Fires layer at the end of the
+`#btn-x`, except the overlays of the Fires layer at the end of the
 table. Each goes through the same function its button calls, so a link
 does exactly what a click does, panel included.
 
@@ -110,8 +110,7 @@ does exactly what a click does, panel included.
 | `adsb` | Aircraft |
 | `transport` | Transport |
 | `actambulance` | ACT Ambo |
-| `firebans` | None: turns on Fires with its Fire bans overlay |
-| `firedanger` | None: turns on Fires with its Danger ratings overlay |
+| `firebans`, `firedanger` | None: turns on Fires with its Fire bans and danger overlay |
 | `saferplaces` | None: turns on Fires with its Safer places overlay |
 
 To add a layer, add its entry to `DEEP_LINK_LAYERS` in `map.html` and a row

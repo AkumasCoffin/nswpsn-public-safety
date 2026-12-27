@@ -3068,7 +3068,7 @@
         </label>
         <div id="firms-source-status" style="margin-top:8px;padding-top:6px;border-top:1px dashed rgba(148,163,184,0.18);font-size:10px;color:#94a3b8;line-height:1.5;"></div>
       </div>
-      <!-- Fires overlays, for the mobile sidebar. Desktop has the same three
+      <!-- Fires overlays, for the mobile sidebar. Desktop has the same
            toggles in the floating Fires panel (FILTER_REGISTRY.rfs). -->
       <div class="filter-panel" id="fire-overlays-panel">
         <h4><i class="fa-solid fa-fire" style="color:#ef4444;"></i> Fires: also show</h4>
@@ -3866,8 +3866,8 @@
       transport:    () => { if (!_layerOn(transportLayer)) toggleMapLayer('transport'); },
       actambulance: () => { if (!_layerOn(actAmbulanceLayer)) toggleMapLayer('actambulance'); },
       // Overlays of the Fires layer, so each link turns Fires on with it.
-      firebans:     () => _fireOverlayLink('bans'),
-      firedanger:   () => _fireOverlayLink('ratings'),
+      firebans:     () => _fireOverlayLink('danger'),
+      firedanger:   () => _fireOverlayLink('danger'),
       saferplaces:  () => _fireOverlayLink('safer'),
       // Buttons that open a filter panel with the layer
       pager:        () => { if (!_layerOn(pagerLayer)) togglePagerPanel(); },
@@ -4240,9 +4240,8 @@
     // here, and this one starts off (the site's default view is NSW).
     const actAmbulanceLayer = L.layerGroup();
     // Overlays of the Fires layer, switched on in its filter panel. Standing
-    // areas and places rather than events, so all three start off.
+    // areas and places rather than events, so both start off.
     const fireBansLayer = L.layerGroup();
-    const fireRatingsLayer = L.layerGroup();
     const saferPlacesLayer = L.layerGroup();
     // Live Traffic feeds added alongside the original five. Council roads
     // and Works are large (≈500 and ≈2,000 pins), so they start off and
@@ -11129,14 +11128,15 @@ function initPagerHoursFromStorage() {
     }
 
     // --- Overlays of the Fires layer -----------------------------------
-    // Fire bans and permit areas, fire danger ratings, and safer places.
+    // Fire bans with fire danger ratings (one overlay), and safer places.
     // Switched on in the Fires filter panel and shown only while Fires is on.
     //
-    //   NSW and ACT  the RFS's 21 fire areas (a static outline file) coloured
-    //                from /api/v1/rfs/fdr, the feed /live reads. An area's `id`
+    //   NSW and ACT  the RFS's 21 fire areas (a static outline file) filled by
+    //                rating, with a heavy border where there is a ban, from
+    //                /api/v1/rfs/fdr, the feed /live reads. An area's `id`
     //                is that feed's `region_number`.
     //   TAS          TasALERT's council areas; it publishes no ratings.
-    const fireOverlayOn = { bans: false, ratings: false, safer: false };
+    const fireOverlayOn = { danger: false, safer: false };
 
     // Red for a Total Fire Ban, blue for "a permit is needed", as TasALERT's
     // own map has them. A ban that starts tomorrow is an outline in amber.
@@ -11218,8 +11218,7 @@ function initPagerHoursFromStorage() {
 
     const _nswBanKind = (r) => (r.fire_ban_today ? 'tfb' : r.fire_ban_tomorrow ? 'tfb_tomorrow' : '');
 
-    /** One tooltip for an area whichever overlay it is hovered through: with
-     *  both on, the ban area lies over the rating one. */
+    /** The rating and the ban together, for today and tomorrow. */
     function _nswFireAreaTooltip(r) {
       const colour = r.fire_ban_today ? FIRE_BAN_COLOURS.tfb : fireRating(r.danger_today).colour;
       const day = (label, danger, ban) => {
@@ -11237,34 +11236,35 @@ function initPagerHoursFromStorage() {
         + '</div>';
     }
 
-    /** Areas go under every warning area and fire ground, ratings lowest. */
-    function _restackFireAreas() {
-      for (const layer of [fireBansLayer, fireRatingsLayer]) {
-        if (!map.hasLayer(layer)) continue;
-        layer.eachLayer((l) => { if (l.bringToBack) l.bringToBack(); });
-      }
-    }
-
-    async function loadFireBans() {
+    async function loadFireDanger() {
       const [tas, nsw] = await Promise.all([
         _cachedLayerData('fire_bans', '/api/tas-alert/fire-bans', LAYER_CACHE_TTL),
         _nswFireAreaRecords(),
       ]);
       _tasFireBansTried = true;
       fireBansLayer.clearLayers();
-      const draw = (geometry, kind, tip) => {
-        const colour = fireBanColour(kind);
-        // Over the ratings a ban is a heavy outline: red on top of orange would
-        // read as Catastrophic.
-        const outline = kind.startsWith('tfb') && map.hasLayer(fireRatingsLayer);
-        L.geoJSON(geometry, {
-          style: {
-            color: colour, weight: outline ? 3 : kind === 'tfb_tomorrow' ? 1.5 : 1, fillColor: colour,
-            dashArray: kind === 'tfb_tomorrow' ? '5 4' : null,
-            fillOpacity: outline ? 0 : kind === 'tfb' ? 0.22 : kind === 'tfb_tomorrow' ? 0.05 : 0.1,
-          },
-        }).eachLayer((l) => l.bindTooltip(tip, { sticky: true, opacity: 0.95 }).addTo(fireBansLayer));
+      const draw = (geometry, style, tip) => {
+        L.geoJSON(geometry, { style })
+          .eachLayer((l) => l.bindTooltip(tip, { sticky: true, opacity: 0.95 }).addTo(fireBansLayer));
       };
+      // Neighbours share a border, so the areas with a ban are drawn last and
+      // theirs is the one that shows.
+      const BAN_ORDER = ['', 'tfb_tomorrow', 'tfb'];
+      const areas = nsw
+        .map(({ area, r }) => ({ area, r, kind: _nswBanKind(r) }))
+        .sort((a, b) => BAN_ORDER.indexOf(a.kind) - BAN_ORDER.indexOf(b.kind));
+      for (const { area, r, kind } of areas) {
+        const rating = fireRating(r.danger_today);
+        draw(area, {
+          // The ban is the border, never the fill: red over orange would read
+          // as Catastrophic.
+          color: kind ? fireBanColour(kind) : rating.colour,
+          weight: kind ? 3 : 1,
+          dashArray: kind === 'tfb_tomorrow' ? '5 4' : null,
+          fillColor: rating.colour,
+          fillOpacity: rating === NO_FIRE_RATING ? 0.06 : 0.22,
+        }, _nswFireAreaTooltip(r));
+      }
       for (const f of (tas || {}).features || []) {
         const p = f.properties || {};
         const colour = fireBanColour(p.kind);
@@ -11272,34 +11272,19 @@ function initPagerHoursFromStorage() {
           const d = new Date(iso);
           return iso && !isNaN(d.getTime()) ? d.toLocaleString() : '';
         };
-        draw(f, String(p.kind || ''), '<div style="min-width:180px; max-width:280px;">'
+        draw(f, { color: colour, weight: 1, fillColor: colour, fillOpacity: p.kind === 'tfb' ? 0.22 : 0.1 },
+          '<div style="min-width:180px; max-width:280px;">'
           + _ttHeader('fa-solid fa-ban', p.label || 'Fire restriction', colour, colour + '33', colour, p.state || '')
           + _ttSection('Council area', colour, '96,165,250', `<div style="color:#e2e8f0; font-size:12px;">${escapeHtml(p.title || '')}</div>`)
           + _ttSection('In force', '#94a3b8', '148,163,184',
             `<div style="color:#94a3b8; font-size:11px;">From ${escapeHtml(day(p.start) || 'an unstated date')}<br>${day(p.end) ? 'Until ' + escapeHtml(day(p.end)) : 'Until further notice'}</div>`)
           + '</div>');
       }
-      for (const { area, r } of nsw) {
-        const kind = _nswBanKind(r);
-        if (kind) draw(area, kind, _nswFireAreaTooltip(r));
+      // Under every warning area and fire ground. Last to first, as each call
+      // puts its area below the ones already moved.
+      for (const l of fireBansLayer.getLayers().reverse()) {
+        if (map.hasLayer(l) && l.bringToBack) l.bringToBack();
       }
-      _restackFireAreas();
-      _refreshFireOverlayUi();
-    }
-
-    async function loadFireRatings() {
-      const nsw = await _nswFireAreaRecords();
-      fireRatingsLayer.clearLayers();
-      for (const { area, r } of nsw) {
-        const rating = fireRating(r.danger_today);
-        L.geoJSON(area, {
-          style: {
-            color: rating.colour, weight: 1, fillColor: rating.colour,
-            fillOpacity: rating === NO_FIRE_RATING ? 0.06 : 0.22,
-          },
-        }).eachLayer((l) => l.bindTooltip(_nswFireAreaTooltip(r), { sticky: true, opacity: 0.95 }).addTo(fireRatingsLayer));
-      }
-      _restackFireAreas();
       _refreshFireOverlayUi();
     }
 
@@ -11345,8 +11330,7 @@ function initPagerHoursFromStorage() {
     }
 
     const FIRE_OVERLAYS = [
-      { key: 'bans',    label: 'Fire bans',      icon: 'fa-ban',            colour: '#60a5fa', layer: fireBansLayer,    load: loadFireBans },
-      { key: 'ratings', label: 'Danger ratings', icon: 'fa-gauge-high',     colour: '#fedd3a', layer: fireRatingsLayer, load: loadFireRatings },
+      { key: 'danger',  label: 'Fire bans and danger', icon: 'fa-gauge-high', colour: '#f97316', layer: fireBansLayer, load: loadFireDanger },
       { key: 'safer',   label: 'Safer places',   icon: 'fa-person-shelter', colour: '#4ade80', layer: saferPlacesLayer, load: loadSaferPlaces },
     ];
 
@@ -11357,8 +11341,6 @@ function initPagerHoursFromStorage() {
         if (want === map.hasLayer(o.layer)) continue;
         if (want) { map.addLayer(o.layer); o.load(); }
         else map.removeLayer(o.layer);
-        // How a ban is drawn depends on whether the ratings are under it.
-        if (o.key === 'ratings' && map.hasLayer(fireBansLayer)) loadFireBans();
       }
       _refreshFireOverlayUi();
     }
@@ -11384,7 +11366,7 @@ function initPagerHoursFromStorage() {
       const nsw = _nswFireDanger();
       const nswFault = _nswFireDangerTried && !nsw;
       let h = '';
-      if (fireOverlayOn.bans) {
+      if (fireOverlayOn.danger) {
         const counts = new Map();
         const add = (kind, label) => {
           const c = counts.get(kind) || { label, n: 0 };
@@ -11399,9 +11381,9 @@ function initPagerHoursFromStorage() {
         const chips = [...counts].map(([kind, { label, n }]) => chip(fireBanColour(kind), `${label} (${n})`)).join('');
         h += '<div class="ff-section-label">Bans and permits by area</div>'
           + (chips ? `<div class="floating-filter-pills">${chips}</div>` : nsw && layerCache.fire_bans.data ? note('None in force.') : '')
-          + note('NSW, ACT and Tasmania so far.');
+          + note('NSW, ACT and Tasmania so far. A heavy border marks a NSW or ACT ban.');
       }
-      if (fireOverlayOn.ratings && nsw) {
+      if (fireOverlayOn.danger && nsw) {
         const chips = [...Object.values(FIRE_RATINGS), NO_FIRE_RATING]
           .map((f) => [f, nsw.filter((r) => fireRating(r.danger_today) === f).length])
           .filter(([, n]) => n)
@@ -11409,10 +11391,10 @@ function initPagerHoursFromStorage() {
         h += `<div class="ff-section-label">Fire danger today</div><div class="floating-filter-pills">${chips}</div>`
           + note('NSW and ACT so far, from the RFS.');
       }
-      if ((fireOverlayOn.bans || fireOverlayOn.ratings) && nswFault) {
+      if (fireOverlayOn.danger && nswFault) {
         h += note('<span style="color:#fbbf24;">The RFS bans and ratings are unavailable just now. This is not an all-clear.</span>');
       }
-      if (fireOverlayOn.bans && _tasFireBansTried && !layerCache.fire_bans.data) {
+      if (fireOverlayOn.danger && _tasFireBansTried && !layerCache.fire_bans.data) {
         h += note('<span style="color:#fbbf24;">Tasmania\'s fire bans are unavailable just now. This is not an all-clear.</span>');
       }
       if (fireOverlayOn.safer) {
@@ -21434,8 +21416,7 @@ function initPagerHoursFromStorage() {
       if (map.hasLayer(actAmbulanceLayer)) redrawTasks.push(loadActAmbulanceData());
       // Safer places is a standing list: loaded when switched on, never redrawn
       // (unless a state's list has not loaded yet).
-      if (map.hasLayer(fireBansLayer)) redrawTasks.push(loadFireBans());
-      if (map.hasLayer(fireRatingsLayer)) redrawTasks.push(loadFireRatings());
+      if (map.hasLayer(fireBansLayer)) redrawTasks.push(loadFireDanger());
       if (map.hasLayer(saferPlacesLayer) && !_saferPlacesComplete()) redrawTasks.push(loadSaferPlaces());
 
       // Also refresh RFS data (always loaded)
