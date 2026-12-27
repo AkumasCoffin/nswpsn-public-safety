@@ -306,8 +306,8 @@ Each source implements the registration pattern in
    `firstParty` on purpose.)
 2. **Browser loads JS modules.** `map.html` pulls in `js/map-editor-module.js`
    (bump `?v=N` whenever that module changes), `js/map-weather-module.js`,
-   `js/fire-vocab.js`, `js/fleet-vocab.js`, `js/livetraffic-vocab.js`, plus
-   Leaflet.
+   `js/map-tooltip.js`, `js/ais-vocab.js`, `js/fire-vocab.js`,
+   `js/fleet-vocab.js`, `js/livetraffic-vocab.js`, plus Leaflet.
 3. **Session.** `js/api-session.js` asks `POST /api/session/token` for a
    short-lived **browser session token** (`bt1.…`), keeps it in
    `sessionStorage` and sends it on API calls. It is not a cookie.

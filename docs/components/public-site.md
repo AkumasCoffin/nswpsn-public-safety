@@ -154,6 +154,8 @@ here. The Discord bot builds these links in `build_map_url`
 | `js/analytics.js` | Umami event tracking |
 | `js/scroll-indicator.js`, `js/ui-dialogs.js`, `js/idle-guard.js` | UI helpers |
 | `js/pager-capcode-picker.js` | The pager capcode picker (search, agency tabs, drag select, agency colours) used by `dashboard.html` and the `/logs` filter bar |
+| `js/map-tooltip.js` | The layout, text cleaning and placement of every map tooltip. Each layer's builder in `map.html` calls it; the styles are the `.tt` rules there |
+| `js/ais-vocab.js` | Ship categories, subtype names and flags for the Ships layer |
 | `js/agencies.js`, `js/fire-vocab.js`, `js/fleet-vocab.js`, `js/livetraffic-vocab.js` | Vocabulary and label tables |
 | `config.sample.js` | Config template — copy to `config.js` |
 | `agency-data.json` | Agency directory `agency.html` reads |

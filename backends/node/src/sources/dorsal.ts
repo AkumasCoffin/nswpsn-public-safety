@@ -241,6 +241,17 @@ function asMetres(v: unknown): number | null {
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
+/**
+ * A shark's length in metres, or null for one no shark reaches. The field is
+ * free text upstream: a report of "30x 1.5m - 3m" sharks came through as 30.
+ * Only whale and basking sharks grow past about 7 m.
+ */
+function sharkLength(v: unknown, species: string): number | null {
+  const m = asMetres(v);
+  if (m === null || m === 0) return null;
+  return m <= (/whale|basking/i.test(species) ? 19 : 8) ? m : null;
+}
+
 /** Upstream `coordinate` is a "lat,lon" string. 4000/4000 sampled parsed. */
 function parseCoordinate(v: unknown): [number, number] | null {
   const parts = asString(v).split(',');
@@ -325,7 +336,7 @@ function normalise(raw: DorsalRawReport): DorsalFeature | null {
       category,
       encounter,
       species,
-      shark_length_m: asMetres(raw.sharkLength),
+      shark_length_m: sharkLength(raw.sharkLength, species),
       distance_from_shore_m: asMetres(raw.distanceFromShore),
       location,
       zone: asString(raw.zone).trim(),

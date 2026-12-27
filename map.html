@@ -34,6 +34,8 @@
   <script src="js/livetraffic-vocab.js?v=3"></script>
   <script src="js/fire-vocab.js?v=6"></script>
   <script src="js/fire-trail.js?v=2"></script>
+  <script src="js/map-tooltip.js?v=1"></script>
+  <script src="js/ais-vocab.js?v=1"></script>
   <script src="js/fleet-vocab.js?v=1"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js" integrity="sha384-948ahk4ZmxYVYOc+rxN1H2gM1EJ2Duhp7uHtZ4WSLkV4Vtx5MUqnV+l7u9B+jFv+" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js" integrity="sha384-0wW2WsM7JTc/TTsxe+kNSzU+dvZH64ADzDeTAofsegjyZ0zHFqR13c2PNlRYidAV" crossorigin="anonymous"></script>
@@ -392,26 +394,7 @@
       white-space: pre-wrap; overflow-wrap: anywhere;
     }
     .pgr-foot { margin: 0.6rem 0 0; font-size: 0.7rem; color: var(--text-soft); line-height: 1.45; }
-    .pgr-tip { max-width: 300px; font-family: 'Inter', system-ui, -apple-system, sans-serif; font-size: 12px; line-height: 1.4; color: #e2e8f0; white-space: normal; }
-    .pgr-tip.is-linked { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(148, 163, 184, 0.2); }
-    .pgr-tip-kicker { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #4ade80; margin-bottom: 6px; }
-    .pgr-tip-kicker i { margin-right: 4px; }
-    .pgr-tip .pgr-badges { margin-bottom: 4px; }
-    .pgr-tip-title { font-size: 14px; font-weight: 700; color: #f8fafc; margin-bottom: 4px; overflow-wrap: anywhere; }
-    .pgr-tip-line { display: flex; align-items: baseline; gap: 6px; margin-top: 3px; }
-    .pgr-tip-line > i { flex: 0 0 12px; color: #94a3b8; font-size: 10px; text-align: center; }
-    .pgr-tip-line > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-    .pgr-tip-line > span.pgr-tip-ids { display: flex; flex-wrap: wrap; gap: 2px 0; }
-    .pgr-tip-units { color: #cbd5e1; }
-    .pgr-tip-line > span.pgr-tip-types { display: flex; flex-wrap: wrap; gap: 3px 4px; }
-    .pgr-tip-type { font-weight: 600; color: #fde68a; background: rgba(250, 204, 21, 0.1); border-radius: 5px; padding: 0 5px; }
-    .pgr-tip-foot { margin-top: 6px; padding-top: 5px; border-top: 1px solid rgba(148, 163, 184, 0.15); font-size: 10px; color: #94a3b8; }
-
     .pgr-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; }
-    .pgr-tip-stn-name { display: flex; align-items: baseline; gap: 6px; font-size: 14px; font-weight: 700; color: #f8fafc; }
-    .pgr-tip-stn-name > i { color: #f87171; font-size: 12px; }
-    .pgr-tip-stn-hint { font-size: 10px; color: #94a3b8; margin: 1px 0 6px 18px; }
-    .pgr-tip-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; margin-bottom: 3px; }
     .pgr-tip-incs { list-style: none; margin: 0 0 0 4px; padding: 0 0 0 10px; border-left: 2px solid rgba(148, 163, 184, 0.18); }
     .pgr-tip-incs li { position: relative; display: flex; align-items: baseline; gap: 8px; padding: 1px 0 4px; }
     .pgr-tip-incs li::before {
@@ -2035,30 +2018,6 @@
     .map-dark-mode .leaflet-popup,
     .map-dark-mode .leaflet-tooltip { filter: none !important; }
     
-    /* Dark tooltips for dark mode */
-    .map-dark-mode .leaflet-tooltip { 
-      filter: none !important;
-      background: rgba(15, 23, 42, 0.98) !important;
-      border: 1px solid rgba(148, 163, 184, 0.3) !important;
-      color: #fff !important;
-    }
-    .map-dark-mode .leaflet-tooltip::before {
-      border-top-color: rgba(15, 23, 42, 0.98) !important;
-    }
-    
-    /* Satellite and topo modes also need dark tooltips (imagery backgrounds) */
-    .map-sat-mode .leaflet-tooltip,
-    .map-topo-mode .leaflet-tooltip { 
-      filter: none !important;
-      background: rgba(15, 23, 42, 0.98) !important;
-      border: 1px solid rgba(148, 163, 184, 0.3) !important;
-      color: #fff !important;
-    }
-    .map-sat-mode .leaflet-tooltip::before,
-    .map-topo-mode .leaflet-tooltip::before {
-      border-top-color: rgba(15, 23, 42, 0.98) !important;
-    }
-    
     /* Beach detail popup styling */
     .beach-detail-popup .leaflet-popup-content-wrapper {
       background: rgba(15, 23, 42, 0.97) !important;
@@ -2085,58 +2044,76 @@
     .beach-detail-popup .leaflet-popup-close-button:hover {
       color: #fff !important;
     }
-    /* Pager / Incident Overview Tooltip – balanced width */
-    .leaflet-tooltip {
-      white-space: normal !important;
-    
-      /* BALANCE WIDTH */
-      min-width: 350px;        /* prevents skinny/tall tooltip */
-      max-width: 500px;        /* prevents super wide tooltip */
-    
-      /* STYLE */
-      line-height: 1.35;
-      padding: 10px 12px;
-      background: rgba(255, 255, 255, 0.96);
-      color: rgb(11, 24, 37);
-      border-radius: 10px;
-      border: 1px solid rgba(148, 184, 153, 0.4);
-      box-shadow: 0 0 10px rgb(30, 255, 0);
-    
-      /* OPTIONAL: smoother shape */
-      backdrop-filter: blur(3px);
+    /* ---------- Tooltips ----------
+       Every layer's tooltip is built by js/map-tooltip.js. Leaflet's own box
+       carries only a small label ("Drag to move this pin", an aircraft); a
+       full tooltip (.tt) brings its own frame, as phones show the same HTML
+       in #mobile-tip-card. Placement and the --at / --h variables come from
+       MapTip.install. */
+    #map .leaflet-tooltip {
+      white-space: normal; width: max-content; min-width: 0; max-width: 320px;
+      padding: 6px 11px; text-align: center; font-size: 12px; line-height: 1.45;
+      background: #0f172a; color: #e2e8f0; opacity: 1 !important;
+      border: 1px solid #3b4a61; border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+      overflow-wrap: anywhere;
     }
+    #map .leaflet-tooltip.has-tt {
+      width: 340px; max-width: calc(100vw - 16px); padding: 0; text-align: left; border-radius: 10px;
+    }
+    /* The arrow, at the pin. Below a pin it touches the header, so it takes
+       the header's colour. */
+    #map .leaflet-tooltip::before { display: none; }
+    #map .leaflet-tooltip::after {
+      content: ''; position: absolute; width: 10px; height: 10px; box-sizing: border-box;
+      background: #0f172a; border: solid #3b4a61; border-width: 0 1px 1px 0;
+    }
+    #map .leaflet-tooltip.tt-above::after { left: var(--at); bottom: -6px; transform: translateX(-50%) rotate(45deg); }
+    #map .leaflet-tooltip.tt-below::after { left: var(--at); top: -6px; transform: translateX(-50%) rotate(225deg); }
+    #map .leaflet-tooltip.tt-left::after { top: var(--at); right: -6px; transform: translateY(-50%) rotate(-45deg); }
+    #map .leaflet-tooltip.tt-right::after { top: var(--at); left: -6px; transform: translateY(-50%) rotate(135deg); }
+    #map .leaflet-tooltip.tt-over::after { display: none; }
+    #map .leaflet-tooltip.has-tt.tt-below::after { background: var(--h); border-color: var(--h); }
 
-    /* Make labels inside tooltip cleaner */
-    .leaflet-tooltip strong {
-      color: #fff !important;
+    .tt { font-family: 'Inter', system-ui, -apple-system, sans-serif; font-size: 12.5px; line-height: 1.4; color: #e2e8f0; overflow-wrap: anywhere; }
+    .leaflet-tooltip .tt { border-radius: 9px; overflow: hidden; }
+    .tt-hd { display: flex; align-items: center; gap: 10px; padding: 9px 13px; background: var(--h); color: var(--ink); }
+    .tt-hd > i, .tt-type { flex: 0 0 20px; font-size: 18px; text-align: center; }
+    .tt-type > * { color: inherit !important; }
+    .tt-hd > div { min-width: 0; }
+    .tt-hd b { display: block; font-size: 14.5px; line-height: 1.3; font-weight: 700; }
+    .tt-hd small { display: block; font-size: 12px; font-weight: 500; }
+    .tt-bd { display: flex; flex-direction: column; gap: 8px; padding: 11px 12px; }
+    .tt-bd:empty { display: none; }
+    .tt-lead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+    .tt-lead b { font-size: 14px; font-weight: 700; color: #fff; }
+    .tt-lead em { flex: 0 0 auto; font-style: normal; font-size: 11.5px; color: #94a3b8; white-space: nowrap; }
+    .tt-grid { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 1px; background: #263248; border: 1px solid #263248; border-radius: 7px; overflow: hidden; }
+    .tt-grid > div { background: #152036; padding: 6px 9px; }
+    .tt-grid span { display: block; font-size: 11px; color: #94a3b8; }
+    .tt-grid b { font-size: 12.5px; font-weight: 700; color: #f1f5f9; }
+    .tt-card { border-left: 5px solid var(--k); border-radius: 6px; padding: 7px 10px; background: rgba(148, 163, 184, 0.14); background: color-mix(in srgb, var(--k) 18%, transparent); }
+    .tt-lb { display: block; font-size: 11.5px; font-weight: 600; color: #cbd5e1; }
+    .tt-card > b { display: block; font-size: 13.5px; font-weight: 700; color: #fff; }
+    .tt-card > b > i { margin-right: 6px; }
+    .tt-card p { margin: 0; font-size: 12.5px; color: #dbe4f0; white-space: pre-line; }
+    .tt-rows > div { display: flex; gap: 12px; padding: 1px 0; }
+    .tt-rows span:first-child { flex: 0 0 66px; color: #94a3b8; }
+    .tt-rows span:last-child { min-width: 0; }
+    .tt-note { font-size: 11.5px; color: #94a3b8; }
+    .tt-img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #020617; border-radius: 6px; }
+    .tt-move { font-size: 12.5px; }
+    .tt-move span, .tt-move em, .tt-move i { color: #94a3b8; font-style: normal; font-size: 11.5px; }
+    .tt .ftl { margin-top: 5px; }
+    .tt .ftl-e { padding-bottom: 0.3rem; }
+    .tt .ftl-h { font-size: 11px; text-transform: none; letter-spacing: 0; color: #94a3b8; margin: 0.3rem 0 0; }
+    /* Hovering cannot scroll, so long text is cut there. "Click for the full
+       text" shows only when something was cut and the pin has no panel. */
+    .leaflet-tooltip .tt-clamp, .leaflet-tooltip .tt-rows span:last-child {
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden;
     }
-
-    /* Slight spacing for stacked fields */
-    .leaflet-tooltip div {
-      margin-bottom: 4px;
-      color: #fff;
-    }
-    
-    /* Ensure all tooltip text is white */
-    .leaflet-tooltip, .leaflet-tooltip * {
-      color: inherit;
-    }
-
-    /* Fire area tooltip: the outline and glow are today's rating, as the
-       usual green would read as Moderate. --fire-rating is set on open. */
-    .leaflet-tooltip.fire-area-tip {
-      border-color: var(--fire-rating) !important;
-      box-shadow: 0 0 10px var(--fire-rating);
-    }
-    /* The contents, which phones show in #mobile-tip-card instead. */
-    .fire-area .fa-fire { color: var(--fire-rating); }
-    .fire-area .fire-area-day {
-      border-left: 6px solid;
-      border-radius: 6px;
-      padding: 7px 10px;
-      margin-bottom: 8px;
-    }
-    .fire-area .fire-area-day div { margin-bottom: 0; }
+    .leaflet-tooltip .tt-rows span:last-child { -webkit-line-clamp: 2; }
+    .tt-more { display: none; }
+    .leaflet-tooltip .tt.is-cut .tt-more { display: block; }
 
     /* AIS vessel-list panel — floating right strip with search + scroll
        list. Shown only while the AIS layer is enabled. */
@@ -2385,53 +2362,12 @@
       font-size: 1rem; line-height: 1; cursor: pointer;
     }
 
-    /* AIS vessel hover tooltip — overrides the bright pager-style default
-       above so vessel info reads on a dark slate panel. */
-    .leaflet-tooltip.ais-tooltip {
-      background: rgba(15, 23, 42, 0.96) !important;
-      color: #e2e8f0 !important;
-      border: 1px solid rgba(125, 211, 252, 0.4) !important;
-      border-radius: 8px !important;
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5) !important;
-      padding: 10px 12px !important;
-      min-width: 320px !important;
-      max-width: 600px !important;
-      width: max-content !important;
-      backdrop-filter: blur(6px);
-    }
-    /* Aircraft tooltips are label-shaped: a few short lines, sized to their
-       content. The 320px floor above is for the vessel card and would pad
-       this one out to ten times the width it needs. */
-    .leaflet-tooltip.ais-tooltip.adsb-tooltip {
-      min-width: 0 !important;
-      padding: 5px 9px !important;
-      border-radius: 6px !important;
-    }
-    .leaflet-tooltip.ais-tooltip > div { width: 100%; max-width: 100% !important; }
-    /* Recolor the tooltip arrow per anchor direction. Leaflet draws the
-       arrow as one colored border with the other three transparent —
-       overriding all four at once (the old rule) filled in a solid
-       square under the tooltip instead of a triangle. */
-    .leaflet-tooltip-top.ais-tooltip::before { border-top-color: rgba(15, 23, 42, 0.96) !important; }
-    .leaflet-tooltip-bottom.ais-tooltip::before { border-bottom-color: rgba(15, 23, 42, 0.96) !important; }
-    .leaflet-tooltip-left.ais-tooltip::before { border-left-color: rgba(15, 23, 42, 0.96) !important; }
-    .leaflet-tooltip-right.ais-tooltip::before { border-right-color: rgba(15, 23, 42, 0.96) !important; }
+    /* An airspace name is not a callsign and should not shout like one. */
+    #map .leaflet-tooltip.aero-tooltip { font-size: 0.74rem; white-space: nowrap; }
+    #map .leaflet-tooltip.aero-tooltip b { color: #f1f5f9; font-weight: 600; }
 
-    /* Aeronautical tooltips are two or three short lines of reference data.
-       They ride the aircraft tooltip's shape and only soften the heading —
-       an airspace name is not a callsign and should not shout like one. */
-    .leaflet-tooltip.aero-tooltip {
-      font-size: 0.74rem !important;
-      line-height: 1.45 !important;
-      border-color: rgba(148, 163, 184, 0.35) !important;
-    }
-    .leaflet-tooltip.aero-tooltip b { color: #f1f5f9 !important; font-weight: 600; }
-    /* Nothing but a heading goes in here now — see _aeroHeading — so this is
-       a name-sized label, not a card. */
-    .leaflet-tooltip.aero-tooltip { white-space: nowrap !important; }
-
-    /* Touch devices: don't render the map-anchored tooltip at all — its fixed
-       320/350px min-width covered most of a phone screen and often opened under
+    /* Touch devices: don't render the map-anchored tooltip at all — it
+       covers most of a phone screen and often opened under
        the top bars or off the edge. Its content is mirrored into the fixed
        bottom card (#mobile-tip-card) instead. Gated on body.is-touch (set in JS
        from pointer:coarse) so a narrow desktop window keeps normal tooltips. */
@@ -2453,6 +2389,15 @@
       transform: translateY(130%); transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
     }
     #mobile-tip-card.open { transform: translateY(0); }
+    /* A full tooltip fills the card, with its header under the close button. */
+    #mobile-tip-card.has-tt { padding: 0; }
+    #mobile-tip-card.has-tt .mtc-body { padding: 0; }
+    #mobile-tip-card.has-tt .tt-hd { padding-right: 50px; }
+    #mobile-tip-card.has-tt .mtc-close { margin: 8px 8px 0 -38px; top: 8px; z-index: 1; background: rgba(0, 0, 0, 0.35); color: #fff; }
+    /* With a mouse it opens on click, for text the tooltip had to cut. */
+    @media (min-width: 901px) {
+      body:not(.is-touch) #mobile-tip-card { left: auto; right: 16px; bottom: 28px; width: 400px; max-height: 60vh; }
+    }
     #mobile-tip-card .mtc-close {
       position: sticky; top: 0; float: right; width: 30px; height: 30px;
       margin: -6px -6px 0 8px; display: flex; align-items: center; justify-content: center;
@@ -3814,6 +3759,9 @@
       const html = typeof content === 'string'
         ? content
         : (content && content.outerHTML) || '';
+      if (!html) return;
+      card.classList.toggle('has-tt', html.includes('class="tt"'));
+      card.scrollTop = 0;
       card.innerHTML =
         '<button type="button" class="mtc-close" aria-label="Close" onclick="hideMobileTipCard()">×</button>' +
         '<div class="mtc-body">' + html + '</div>';
@@ -3831,6 +3779,29 @@
         try { map.panTo(marker.getLatLng()); } catch (_) { /* ignore */ }
       }
     }
+    // Tooltips open where there is room, clear of the bars over the map.
+    MapTip.install(L, ['.layer-toggles', '#map-search-bar']);
+    /** A tooltip's HTML, whether it was bound as a string or a function. */
+    function tooltipHtml(tt) {
+      const c = tt.getContent();
+      return typeof c === 'function' ? c(tt._source || tt) : c;
+    }
+    // With a mouse: when a tooltip had to cut its text short and its pin has
+    // no details panel, a click opens the whole of it in the same card.
+    map.on('tooltipopen', (e) => {
+      const src = !isMobile && e.tooltip && e.tooltip._source;
+      if (!src || src._ttFull || !src.on) return;
+      if (!e.tooltip.getElement().querySelector('.tt[data-full]')) return;
+      src._ttFull = true;
+      src.on('click', (ev) => {
+        const tt = src.getTooltip();
+        if (!tt || !tt._cut) return;
+        // A shape's click goes on to the map, which would close the card.
+        if (ev.originalEvent) ev.originalEvent._openedDetails = true;
+        showMobileTipCard(tooltipHtml(tt));
+        src.closeTooltip();
+      });
+    });
     map.on('tooltipopen', (e) => {
       if (!isMobile) return;
       const tt = e.tooltip;
@@ -3838,7 +3809,7 @@
       // Map-level tooltipopen carries { tooltip } only (no { layer }); the marker
       // is on tooltip._source.
       const layer = tt._source || e.layer;
-      const content = typeof tt.getContent === 'function' ? tt.getContent() : '';
+      const content = tooltipHtml(tt);
       // Defer so any same-tap click handler (e.g. a camera opening fullscreen)
       // has run first — if a camera fullscreen just opened, don't ALSO card it.
       setTimeout(() => {
@@ -4356,10 +4327,8 @@
       const s = parseFloat(v.SPEED);
       return Number.isFinite(s) && s <= 1;
     }
-    // Subtype filter (GT_SHIPTYPE id → bool). Populated lazily once
-    // AIS_SUBTYPES is defined below — we initialise this to {} here
-    // and treat undefined entries as "enabled" so the panel works
-    // even if a GT_SHIPTYPE arrives that's not in the legend yet.
+    // Subtype filter (GT_SHIPTYPE id → bool). Starts empty; a missing
+    // entry is on. The ids with a pill are AisVocab.SUBTYPES.
     let aisSubtypeFilter = {};
     // Tracks which main type pills are expanded in the floating
     // filter panel to show their subtypes.
@@ -5634,97 +5603,6 @@
       }
     }
 
-
-    // ----- Beach-style tooltip helpers (shared by hazard / roadwork
-    // / flood tooltips so they match the beach layer styling). -----
-    // Wrap a sectioned tooltip in the dark themed container.
-    function _ttWrap(headerHtml, bodyHtml) {
-      return `<div style="max-width:360px; font-family: system-ui, sans-serif; color:#e2e8f0; line-height:1.4;">`
-        + headerHtml + bodyHtml + `</div>`;
-    }
-    // Tooltip header — icon + title + optional colored source pill.
-    // titleColor drives the title text; pillBg/pillFg/pillText are
-    // the source badge (e.g. LIVE TRAFFIC blue).
-    function _ttHeader(iconClass, title, titleColor, pillBg, pillFg, pillText) {
-      let h = `<div style="font-size:15px; font-weight:700; color:${titleColor}; margin-bottom:8px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">`;
-      h += `<i class="${iconClass}"></i> ${escapeHtml(title)}`;
-      if (pillText) {
-        h += ` <span style="background:${pillBg}; color:${pillFg}; font-size:10px; padding:2px 7px; border-radius:4px; font-weight:700; letter-spacing:0.3px;">${escapeHtml(pillText)}</span>`;
-      }
-      return h + `</div>`;
-    }
-    // Sectioned box like the beach tooltip: tinted background, small
-    // uppercase header, freeform body html. rgb is "R,G,B" so we can
-    // build the rgba() tints without hex math.
-    function _ttSection(label, color, rgb, bodyHtml) {
-      return `<div style="padding:6px 8px; background:rgba(${rgb},0.08); border-radius:6px; margin-bottom:8px;">`
-        + `<div style="color:${color}; font-weight:700; font-size:10px; letter-spacing:0.5px; margin-bottom:4px; text-transform:uppercase;">${label}</div>`
-        + bodyHtml + `</div>`;
-    }
-    // Stat tile used inside a section (e.g. Speed / Length / Delay,
-    // or Type / Subtype). Render multiple in a row by wrapping them
-    // in a flex/grid container.
-    function _ttTile(label, value, valueColor) {
-      return `<div style="background:rgba(255,255,255,0.06); padding:4px 8px; border-radius:4px; text-align:center;">`
-        + `<div style="color:#94a3b8; font-size:9px; font-weight:600; letter-spacing:0.3px; text-transform:uppercase; margin-bottom:1px;">${escapeHtml(label)}</div>`
-        + `<div style="color:${valueColor}; font-size:12px; font-weight:600;">${escapeHtml(value)}</div>`
-        + `</div>`;
-    }
-    // Format a lat/lon pair for the Location section. Returns '' if
-    // either is missing or NaN so the caller can skip the line.
-    function _ttCoords(lat, lon) {
-      const a = Number(lat), b = Number(lon);
-      if (!isFinite(a) || !isFinite(b)) return '';
-      return `${a.toFixed(5)}, ${b.toFixed(5)}`;
-    }
-    // Build the LOCATION section used by every traffic tooltip:
-    // Street, Suburb/City, and lat/lon coordinates.
-    function _ttLocationSection(street, suburb, lat, lon) {
-      const coords = _ttCoords(lat, lon);
-      if (!street && !suburb && !coords) return '';
-      let body = '';
-      if (street) body += `<div style="color:#fff; font-size:12px; font-weight:600;"><i class="fa-solid fa-road" style="margin-right:4px; color:#f59e0b;"></i>${escapeHtml(street)}</div>`;
-      if (suburb) body += `<div style="color:#cbd5e1; font-size:11px; margin-top:2px;">${escapeHtml(suburb)}</div>`;
-      if (coords) body += `<div style="color:#94a3b8; font-size:10px; margin-top:3px; font-family:'SF Mono', Menlo, monospace;"><i class="fa-solid fa-crosshairs" style="margin-right:4px;"></i>${coords}</div>`;
-      return _ttSection('Location', '#f59e0b', '245,158,11', body);
-    }
-    // Build the TYPE / SUBTYPE section. Pass already-formatted strings
-    // — this helper does no normalisation.
-    function _ttTypeSection(typeLabel, subtypeLabel, accentColor, accentRgb) {
-      // The Python-serialised feeds ship the literal strings 'null'/'None'
-      // where a field is absent; those rendered as a Subtype tile reading
-      // "null". Treat them as empty for every caller.
-      const realVal = (v) => {
-        const x = v ? String(v).trim() : '';
-        return /^(null|undefined|none|n\/a)$/i.test(x) ? '' : x;
-      };
-      const t = realVal(typeLabel);
-      const s = realVal(subtypeLabel);
-      if (!t && !s) return '';
-      // Suppress duplicate subtype when it matches type exactly.
-      const showSub = s && s.toLowerCase() !== t.toLowerCase();
-      let body = `<div style="display:grid; grid-template-columns:repeat(${showSub ? 2 : 1}, 1fr); gap:4px;">`;
-      body += _ttTile('Type', t || '—', accentColor);
-      if (showSub) body += _ttTile('Subtype', s, accentColor);
-      body += `</div>`;
-      return _ttSection('Classification', accentColor, accentRgb, body);
-    }
-    // Build the TIMING section. Any of reported/end/updated can be null.
-    function _ttTimingSection(reportedISO, endISO, updatedISO) {
-      const fmt = (iso) => {
-        if (!iso) return '';
-        try { const d = new Date(iso); return isNaN(d.getTime()) ? '' : d.toLocaleString(); }
-        catch (e) { return ''; }
-      };
-      const r = fmt(reportedISO), e = fmt(endISO);
-      const u = (updatedISO && updatedISO !== reportedISO) ? fmt(updatedISO) : '';
-      if (!r && !e && !u) return '';
-      let body = '';
-      if (r) body += `<div style="color:#e2e8f0; font-size:11px;">Reported: ${r}</div>`;
-      if (e) body += `<div style="color:#7dd3fc; font-size:11px; margin-top:2px;">Expected end: ${e}</div>`;
-      if (u) body += `<div style="color:#64748b; font-size:10px; margin-top:3px;"><i class="fa-solid fa-rotate" style="margin-right:4px;"></i>Updated: ${u}</div>`;
-      return _ttSection('Timing', '#64748b', '100,116,139', body);
-    }
 
     // Haversine distance in metres (used for pager↔pager clustering by distance)
     function haversineMeters(lat1, lon1, lat2, lon2) {
@@ -7695,15 +7573,16 @@ function initPagerHoursFromStorage() {
       const MAX = 5;
       const list = incidents.slice(0, MAX).map(r => `
         <li><time>${escapeHtml(pagerStamp(r.ms))}</time><span>${escapeHtml(r.f.type || 'Pager message')}</span></li>`).join('');
-      const more = incidents.length > MAX ? `<li class="pgr-tip-more">+${incidents.length - MAX} more</li>` : '';
+      const more = incidents.length > MAX ? `<li class="pgr-tip-more">${incidents.length - MAX} more. Click for details.</li>` : '';
       const last = rows[0].ms;
-      return `
-        <div class="pgr-tip pgr-tip-stn">
-          <div class="pgr-tip-stn-name"><i class="fa-solid fa-building-flag"></i><span>${escapeHtml(station.name || 'FRNSW station')}${station.number ? ` <span class="pgr-dim">${escapeHtml(station.number)}</span>` : ''}</span></div>
-          <div class="pgr-tip-stn-hint">Pin is the station, not the incident location.</div>
-          ${incidents.length ? `<div class="pgr-tip-label">${incidents.length === 1 ? 'Incident' : 'Incidents'}</div><ul class="pgr-tip-incs">${list}${more}</ul>` : ''}
-          <div class="pgr-tip-foot">${rows.length} page${rows.length === 1 ? '' : 's'} · Last page ${escapeHtml(pagerAgo(last) || pagerDateTime(last))}</div>
-        </div>`;
+      return MapTip.tip({
+        color: '#f87171', icon: 'fa-building-flag', title: station.name || 'FRNSW station',
+        kind: ['Fire station', station.number].filter(Boolean).join(' '),
+      }, [
+        MapTip.lead(MapTip.plural(rows.length, 'page'), 'Last ' + (MapTip.ago(last) || pagerDateTime(last))),
+        list ? MapTip.card('#f87171', { label: incidents.length === 1 ? 'Incident' : 'Incidents', html: `<ul class="pgr-tip-incs">${list}${more}</ul>` }) : '',
+        MapTip.note('The pin is the station, not where the incident is.'),
+      ]);
     }
 
     function renderPagerDetailsHtml(details, opts) {
@@ -8011,27 +7890,34 @@ function initPagerHoursFromStorage() {
       // Every incident type paged here, newest first; the lead one is the title.
       const types = Array.from(new Set(rows.filter(r => !r.f.isStop).map(r => r.f.type).filter(Boolean)));
       const units = Array.from(new Set(rows.map(r => (r.hit.alias || r.hit.capcode || '').trim()).filter(Boolean)));
-      const agencies = Array.from(new Set(rows.map(r => r.f.agency).filter(Boolean)));
+      const agencies = Array.from(new Set(rows.map(r => r.f.agency).filter(Boolean)))
+        .map(a => (_PGR_AGENCY[a] || { label: a }).label).join(', ');
       const anyStop = rows.some(r => r.f.isStop);
       const station = (details && details.isStation && details.station) || L.station;
-      const address = L.address || ((rows.find(r => r.f.address) || {}).f?.address) || '';
+      const address = pagerPrettyAddress(L.address || ((rows.find(r => r.f.address) || {}).f?.address) || '');
       const title = L.type || types[0] || (anyStop ? 'Stop message' : 'Pager message');
-      const otherTypes = types.filter(t => t !== title);
-      const unitsText = units.length > 3 ? `${units.slice(0, 3).join(', ')} +${units.length - 3}` : units.join(', ');
-      return `
-        <div class="pgr-tip${linked ? ' is-linked' : ''}">
-          ${linked ? '<div class="pgr-tip-kicker"><i class="fa-solid fa-pager"></i> Linked pager</div>' : ''}
-          ${station && !linked ? pagerStationNoteHtml(station) : ''}
-          <div class="pgr-badges">
-            ${agencies.map(pagerAgencyBadge).join('')}
-            ${anyStop ? '<span class="pgr-stop"><i class="fa-solid fa-hand"></i> Stop</span>' : ''}
-          </div>
-          <div class="pgr-tip-title">${escapeHtml(title)}</div>
-          ${address ? `<div class="pgr-tip-line" title="Location"><i class="fa-solid fa-location-dot"></i><span>${escapeHtml(pagerPrettyAddress(address))}</span></div>` : ''}
-          ${otherTypes.length ? `<div class="pgr-tip-line" title="Other incident types"><i class="fa-solid fa-layer-group"></i><span class="pgr-tip-types">${otherTypes.map(t => `<span class="pgr-tip-type">${escapeHtml(t)}</span>`).join('')}</span></div>` : ''}
-          ${unitsText ? `<div class="pgr-tip-line" title="Units paged"><i class="fa-solid fa-tower-broadcast"></i><span class="pgr-tip-units">${escapeHtml(unitsText)}</span></div>` : ''}
-          <div class="pgr-tip-foot">${hits.length} page${hits.length === 1 ? '' : 's'} · ${escapeHtml(pagerAgo(lead.ms) || pagerDateTime(lead.ms))}</div>
-        </div>`;
+      const pages = MapTip.plural(hits.length, 'page');
+      const when = MapTip.ago(lead.ms) || pagerDateTime(lead.ms);
+      const facts = MapTip.rows([
+        ['Agency', linked ? agencies : ''],
+        ['Location', linked ? address : ''],
+        ['Also', types.filter(t => t !== title).join(', ')],
+        ['Units', units.length > 3 ? `${units.slice(0, 3).join(', ')} and ${units.length - 3} more` : units.join(', ')],
+        ['Pages', linked ? `${pages}, ${when}` : pages],
+      ]);
+      const stop = anyStop ? MapTip.card('#f87171', { icon: 'fa-hand', title: 'Stop received' }) : '';
+      if (linked) return MapTip.card('#4ade80', { label: 'Linked pager', title, html: facts }) + stop;
+      return MapTip.tip({
+        color: '#4ade80', icon: 'fa-pager', title: address || title,
+        kind: ['Pager', agencies].filter(Boolean).join(', '),
+      }, [
+        MapTip.lead(address ? title : '', when),
+        stop,
+        station ? MapTip.card('#f87171', {
+          label: 'Pinned at the station that turned out', title: station.name || 'FRNSW station', text: 'Not where the incident is.',
+        }) : '',
+        facts,
+      ]);
     }
 
     function buildPagerTooltipBlock(pagerDetails) {
@@ -8054,67 +7940,21 @@ function initPagerHoursFromStorage() {
     // User-incident tooltip, optionally with merged pager summary
     function buildUserIncidentTooltip(item) {
       const inc = item.rawDetails || {};
-      const status = inc.status || 'Unknown';
-      const type = item.typeDisplay || 'Unknown';
-      const title = inc.title || '';
-      const location = inc.location || inc.LOCATION || '';
-
-      // Get timestamp from created_at or updated_at
-      let timeStr = '';
-      try {
-        const createdAt = inc.created_at || inc.updated_at;
-        if (createdAt) {
-          const dt = new Date(createdAt);
-          if (!isNaN(dt.getTime())) timeStr = dt.toLocaleString();
-        }
-      } catch (e) {}
-
-      const statusColor = status.toLowerCase().includes('resolved') ? '#22c55e' : '#f97316';
-      
-      let html = '<div style="max-width:320px; font-family:\'Inter\', system-ui, -apple-system, sans-serif; line-height:1.4;">';
-      
-      // Compact header row
-      html += '<div style="display:flex; align-items:center; gap:6px; margin-bottom:8px;">';
-      html += '<span style="color:#3b82f6; font-size:13px; font-weight:600;"><i class="fa-solid fa-user" style="margin-right:4px;"></i>User Report</span>';
-      html += '<span style="background:' + statusColor + '; color:#fff; font-size:9px; padding:2px 6px; border-radius:3px; font-weight:600; text-transform:uppercase; letter-spacing:0.3px;">' + escapeHtml(status) + '</span>';
-      html += '</div>';
-      
-      // Title - show if available
-      if (title) {
-        html += '<div style="margin-bottom:10px;">';
-        html += '<div style="color:#60a5fa; font-weight:600; font-size:10px; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:3px;"><i class="fa-solid fa-file-lines" style="margin-right:4px;"></i>Title</div>';
-        html += '<div style="color:#fff; font-size:13px; font-weight:600;">' + escapeHtml(title) + '</div>';
-        html += '</div>';
-      }
-      
-      // Incident Type - cleaner presentation
-      html += '<div style="margin-bottom:10px;">';
-      html += '<div style="color:#60a5fa; font-weight:600; font-size:10px; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:3px;"><i class="fa-solid fa-tag" style="margin-right:4px;"></i>Type</div>';
-      html += '<div style="color:#fff; font-size:13px; font-weight:600;">' + escapeHtml(type) + '</div>';
-      html += '</div>';
-      
-      // Location - cleaner styling
-      if (location) {
-        html += '<div style="margin-bottom:10px;">';
-        html += '<div style="color:#f59e0b; font-weight:600; font-size:10px; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:3px;"><i class="fa-solid fa-location-dot" style="margin-right:4px;"></i>Location</div>';
-        html += '<div style="color:#e2e8f0; font-size:12px;">' + escapeHtml(location) + '</div>';
-        html += '</div>';
-      }
-      
-      // Timing section - compact footer
-      if (timeStr) {
-        html += '<div style="border-top:1px solid rgba(148,163,184,0.2); padding-top:8px; margin-top:4px;">';
-        html += '<div style="color:#64748b; font-weight:600; font-size:9px; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:4px;"><i class="fa-regular fa-clock" style="margin-right:4px;"></i>Timing</div>';
-        html += '<div style="color:#4ade80; font-size:11px;">Reported: ' + escapeHtml(timeStr) + '</div>';
-        html += '</div>';
-      }
-
-      if (item.pagerDetails && item.pagerDetails.hits && item.pagerDetails.hits.length) {
-        html += buildPagerTooltipBlock(item.pagerDetails);
-      }
-
-      html += '</div>';
-      return html;
+      const status = MapTip.clean(inc.status);
+      const type = MapTip.clean(item.typeDisplay);
+      const location = MapTip.clean(inc.location || inc.LOCATION);
+      const title = MapTip.clean(inc.title);
+      return MapTip.tip({
+        color: '#3b82f6', icon: 'fa-user', title: title || location || type || 'User report', kind: 'User report',
+      }, [
+        MapTip.lead(title || location ? type : '', MapTip.ago(inc.created_at || inc.updated_at)),
+        MapTip.grid([
+          ['Status', MapTip.sentence(status), /resolved/i.test(status) ? '#4ade80' : '#fb923c'],
+          ['Reported', MapTip.when(inc.created_at || inc.updated_at)],
+        ]),
+        MapTip.rows([['Location', title ? location : '']]),
+        buildPagerTooltipBlock(item.pagerDetails),
+      ]);
     }
 
     // RFS feed tooltip, optionally with merged pager summary
@@ -8345,154 +8185,73 @@ function initPagerHoursFromStorage() {
       return h + '</div>';
     }
 
-    const buildWarningAreaTooltip = (w) =>
-      `<div style="max-width:280px; font-family:'Inter', system-ui, sans-serif; line-height:1.4;">${warningLineHtml(w, false)}</div>`;
+    /** One attached warning as a tooltip card: level, place, what to do. */
+    function warningCardHtml(w) {
+      return MapTip.card(FV.isLevel(w.level) ? FV.levelColor(w.level) : '#94a3b8', {
+        label: w.level || w.type || 'Warning', title: MapTip.place(w.area), text: w.action,
+      });
+    }
+
+    const buildWarningAreaTooltip = (w) => MapTip.tip({
+      color: FV.isLevel(w.level) ? FV.levelColor(w.level) : '#94a3b8',
+      icon: 'fa-triangle-exclamation',
+      title: MapTip.place(w.area) || 'Warning area',
+      kind: [w.type, 'warning area'].filter(Boolean).join(' '),
+    }, [MapTip.lead(w.level), MapTip.card('#94a3b8', { label: 'What to do', text: w.action })]);
+
+    /** What has moved, for a tooltip. The details panel uses renderFireChanges. */
+    function changesCardHtml(changes, opts) {
+      if (!changes || !changes.length) return '';
+      const o = opts || {};
+      let body;
+      if (changes.kind === 'fire') {
+        body = FireTrail.render(changes[0], { stateLimit: 3, sizeLimit: 2, small: true, sourceType: o.sourceType });
+      } else {
+        body = changes.slice(-3).reverse().map((c) => '<div class="tt-move"><span>' + escapeHtml(c.from) + '</span> '
+          + '<i class="fa-solid fa-arrow-right"></i> <b style="color:' + ((o.colorFor && o.colorFor(c.label, c.to)) || '#e2e8f0') + '">'
+          + escapeHtml(c.to) + '</b> <em>' + escapeHtml(MapTip.ago(c.at)) + '</em></div>').join('');
+      }
+      return body ? MapTip.card('#64748b', { label: 'Changes', html: body }) : '';
+    }
+
+    const FIRE_SOURCE_STATE = {
+      rfs: 'NSW', nt_fire: 'NT', qld_fire: 'QLD', vic_emergency: 'VIC', wa_incident: 'WA', wa_warning: 'WA',
+      sa_cfs: 'SA', sa_mfs: 'SA', tas_incident: 'TAS', tas_warning: 'TAS',
+    };
 
     function buildRfsTooltip(item) {
       const data = item.rawDetails || {};
-      
-      // Get updated time - use ISO format for parsing, display format as fallback
-      let updatedStr = '';
-      try {
-        // Prefer ISO format (proper timezone) for accurate parsing
-        const updatedISO = item.updatedISO || data['UPDATED_ISO'];
-        const updatedDisplay = data['UPDATED'];
-        
-        if (updatedISO) {
-          const dt = new Date(updatedISO);
-          if (!isNaN(dt.getTime())) {
-            updatedStr = dt.toLocaleString();
-          }
-        } else if (updatedDisplay) {
-          // Fall back to display format (may not parse correctly)
-          const dt = new Date(updatedDisplay);
-          if (!isNaN(dt.getTime())) {
-            updatedStr = dt.toLocaleString();
-          } else {
-            updatedStr = updatedDisplay;
-          }
-        }
-      } catch (e) {}
-      
-      // The warning level, coloured off the same Australian Warning
-      // System palette as the pin, so the tooltip agrees with the
-      // triangle that was just clicked. It used to default to GREEN for
-      // an Advice — the one colour that reads as "nothing to worry
-      // about" — and only reddened for Emergency Warning.
-      const alertLevelRaw = data['ALERT LEVEL'] || '';
-      const alertBucket = alertBucketFor(alertLevelRaw);
-      const alertColor = ALERT_ICON_COLORS[alertBucket] || '#94a3b8';
-      const alertLevel = alertLevelRaw || 'Not Applicable';
-      
-      let html = '<div style="max-width:320px; font-family:\'Inter\', system-ui, -apple-system, sans-serif; line-height:1.4;">';
-      
-      // Compact header row
-      html += '<div style="display:flex; align-items:center; gap:6px; margin-bottom:8px;">';
-      html += '<span style="color:#f97316; font-size:13px; font-weight:600;"><i class="fa-solid fa-fire" style="margin-right:4px;"></i>Fire Incident</span>';
-      html += '</div>';
-      
-      // Warning level, status and type. The level leads: it is the one
-      // that says how bad this is, and it used to be a 9px chip beside
-      // the title while status and type each had a tile to themselves.
-      //
-      // All three read canonical, so a Queensland fire and a NSW one in
-      // the same state say the same words. Where the agency's own
-      // wording differs it is kept underneath in grey - the RFS calls a
-      // contained fire "Being controlled" and QFD calls it "Going", and
-      // the panel is the right place to still be able to see that.
-      const v = FV.describe({
-        type: data['TYPE'],
-        status: data['STATUS'],
-        level: alertLevel,
-      });
-      // A card for a value the agency never published says so, rather
-      // than echoing "Not Applicable" or a type name as if it were a
-      // warning level.
-      const _tip = (label, value, color, published, dim) =>
-        '<div style="background:' + color + '1f; padding:6px 10px; border-radius:5px; text-align:center; flex:1; min-width:0;">'
-        + '<div style="color:' + color + 'cc; font-size:9px; font-weight:600; text-transform:uppercase; letter-spacing:0.3px;">' + label + '</div>'
-        + '<div style="color:' + (dim ? '#94a3b8' : color) + '; font-size:12px; font-weight:600;">' + escapeHtml(value) + '</div>'
-        + (published ? '<div style="color:#64748b; font-size:9px; margin-top:1px;">' + escapeHtml(published) + '</div>' : '')
-        + '</div>';
-
-      // All three cards show the agency's OWN words. The shared
-      // vocabulary supplies the colour and the icon and nothing else:
-      // "Active" on a burn-off is still drawn green because a deliberate
-      // burn alight is not an uncontained fire, but it is not renamed to
-      // say so. Renaming was the thing that kept turning RFS records
-      // into somebody else's vocabulary.
-      //
-      // A value that is not really a containment state — Queensland
-      // files its warnings' call to action here — keeps the agency's
-      // words but loses the colour, because grey is the honest answer
-      // to "how contained is it" when nobody said.
-      html += '<div style="display:flex; gap:8px; margin-bottom:10px;">';
-      html += _tip('Warning Level', v.level.raw || 'None published',
-                   v.level.real ? v.level.color : '#94a3b8', null, !v.level.real);
-      // Same containment scale as the pin — a red pin with a green
-      // status card would be the map disagreeing with itself.
-      html += _tip('Status', v.status.raw || 'Not published',
-                   v.status.real ? v.status.ring : '#94a3b8', null, !v.status.real);
-      html += _tip('Type', v.type.raw || v.type.label, '#fb923c', null, false);
-      html += '</div>';
-      
-      // Location - cleaner styling
-      const location = data['LOCATION'] || '';
-      if (location) {
-        html += '<div style="margin-bottom:10px;">';
-        html += '<div style="color:#f59e0b; font-weight:600; font-size:10px; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:3px;"><i class="fa-solid fa-location-dot" style="margin-right:4px;"></i>Location</div>';
-        html += '<div style="color:#e2e8f0; font-size:12px;">' + escapeHtml(location) + '</div>';
-        html += '</div>';
-      }
-      
-      // The warnings attached to it, worst first (TasALERT). The top few:
-      // the details panel lists them all.
+      // The agency's OWN words, for all three. The shared vocabulary
+      // supplies the colours and nothing else, and the header takes the
+      // warning's, so the tooltip agrees with the pin it belongs to.
+      const v = FV.describe({ type: data['TYPE'], status: data['STATUS'], level: data['ALERT LEVEL'] });
+      const level = v.level.real ? v.level.raw : '';
+      const status = MapTip.clean(v.status.raw);
+      const shown = (x) => (x === x.toUpperCase() ? MapTip.label(x) : x);
+      const type = shown(MapTip.clean(v.type.raw || v.type.label));
+      const updated = MapTip.short(item.updatedISO || data['UPDATED_ISO']) || MapTip.clean(data['UPDATED']);
       const warnings = item.warnings || [];
-      if (warnings.length) {
-        html += '<div style="margin-bottom:10px;">';
-        html += '<div style="color:#f59e0b; font-weight:600; font-size:10px; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:5px;"><i class="fa-solid fa-triangle-exclamation" style="margin-right:4px;"></i>' + (warnings.length === 1 ? 'Warning' : warnings.length + ' warnings') + '</div>';
-        html += warnings.slice(0, 2).map((w) => warningLineHtml(w, false)).join('');
-        if (warnings.length > 2) html += '<div style="color:#64748b; font-size:11px;">and ' + (warnings.length - 2) + ' more</div>';
-        html += '</div>';
-      }
-
-      // How much is turned out to it, where the agency counts.
-      //
-      // Victoria publishes a `resources` count and Queensland publishes
-      // vehicles on scene and en route; the other four say nothing, so
-      // this row appears on some fires and not others by design rather
-      // than because something failed. The count was already being
-      // carried into rawDetails and simply never drawn.
-      const resources = data['RESOURCES'] || '';
-      if (resources) {
-        html += '<div style="margin-bottom:10px;">';
-        html += '<div style="color:#38bdf8; font-weight:600; font-size:10px; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:3px;"><i class="fa-solid fa-truck-fast" style="margin-right:4px;"></i>Resources</div>';
-        html += '<div style="color:#e2e8f0; font-size:12px;">' + escapeHtml(resources) + '</div>';
-        html += '</div>';
-      }
-
-      // What has moved since we first saw it. Empty until the first
-      // hover has fetched it; see loadChangeTrail().
-      html += renderFireChanges(getChangeTrail(item.source, item.sourceId), {
-        colorFor: fireTrailColor(data['TYPE']),
-        sourceType: data['TYPE'],
-      });
-
-      // Timing section - compact footer
-      // Note: RFS only provides "Updated" time, not a separate "Reported" time
-      if (updatedStr) {
-        html += '<div style="border-top:1px solid rgba(148,163,184,0.2); padding-top:8px; margin-top:4px;">';
-        html += '<div style="color:#64748b; font-weight:600; font-size:9px; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:4px;"><i class="fa-regular fa-clock" style="margin-right:4px;"></i>Timing</div>';
-        html += '<div style="color:#a78bfa; font-size:11px;">Last Updated: ' + escapeHtml(updatedStr) + '</div>';
-        html += '</div>';
-      }
-
-      if (item.pagerDetails && item.pagerDetails.hits && item.pagerDetails.hits.length) {
-        html += buildPagerTooltipBlock(item.pagerDetails);
-      }
-
-      html += '</div>';
-      return html;
+      return MapTip.tip({
+        color: level ? v.level.color : '#f97316',
+        iconHtml: `<span class="tt-type">${fireTypeIconHtml(item)}</span>`,
+        title: MapTip.place(data['LOCATION']) || MapTip.clean(item.title) || 'Fire',
+        kind: [type, FIRE_SOURCE_STATE[item.source]].filter(Boolean).join(', '),
+      }, [
+        MapTip.lead(level || shown(status) || 'No status published', updated ? 'Updated ' + updated : ''),
+        MapTip.grid([
+          // Same containment scale as the pin. A value that is not really a
+          // containment state keeps the agency's words but no colour.
+          ['Status', level ? shown(status) : '', v.status.real ? v.status.ring : ''],
+          ['Size', data['SIZE']],
+          ['Responding', data['RESOURCES']],
+        ]),
+        ...warnings.slice(0, 2).map(warningCardHtml),
+        warnings.length > 2 ? MapTip.note(`${MapTip.plural(warnings.length - 2, 'more warning')}. Click for details.`) : '',
+        // What has moved since we first saw it. Empty until the first
+        // hover has fetched it; see loadChangeTrail().
+        changesCardHtml(getChangeTrail(item.source, item.sourceId), { sourceType: data['TYPE'] }),
+        buildPagerTooltipBlock(item.pagerDetails),
+      ]);
     }
 
 
@@ -9297,139 +9056,36 @@ function initPagerHoursFromStorage() {
     // Power outages - every distributor in the merged feed
     // Helper to build detailed tooltip for power outages
     function buildOutageTooltip(outage, provider) {
-      const isPlanned = (outage.outageType || '').toLowerCase() === 'planned' || 
-                        (outage.OutageType || '') === 'P';
-      const headerColor = isPlanned ? '#c084fc' : '#fb923c';
-      const badgeColor = isPlanned ? '#a855f7' : '#ef4444';
-      const badgeText = isPlanned ? 'PLANNED' : 'UNPLANNED';
-      
-      let html = `<div style="max-width:320px; font-family:'Inter', system-ui, -apple-system, sans-serif; line-height:1.4;">`;
-      
-      // Compact header row
-      html += `<div style="display:flex; align-items:center; gap:6px; margin-bottom:8px;">`;
-      html += `<span style="color:${headerColor}; font-size:13px; font-weight:600;"><i class="fa-solid fa-bolt" style="margin-right:4px;"></i>${escapeHtml(provider)}</span>`;
-      html += `<span style="background:${badgeColor}; color:#fff; font-size:9px; padding:2px 6px; border-radius:3px; font-weight:600; letter-spacing:0.3px;">${badgeText}</span>`;
-      html += `</div>`;
-      
-      // Location section
-      const suburb = outage.suburb || outage.Suburb || outage.location || '';
-      const streets = outage.streets || outage.streetName || '';
-      const postcode = outage.postcode || outage.Postcode || '';
-      const council = outage.council || outage.lga || '';
-      const supplyArea = outage.supplyArea || outage.region || '';
-      
-      if (suburb || streets) {
-        html += `<div style="margin-bottom:10px;">`;
-        html += `<div style="color:#f59e0b; font-weight:600; font-size:10px; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:3px;"><i class="fa-solid fa-location-dot" style="margin-right:4px;"></i>Location</div>`;
-        if (suburb) html += `<div style="color:#fff; font-size:13px; font-weight:600;">${escapeHtml(suburb)}${postcode ? ` <span style="color:#94a3b8; font-weight:400;">(${postcode})</span>` : ''}</div>`;
-        if (streets) html += `<div style="color:#e2e8f0; font-size:11px; margin-top:2px;">${escapeHtml(streets)}</div>`;
-        if (council) html += `<div style="color:#94a3b8; font-size:10px; margin-top:2px;"><i class="fa-solid fa-building-columns" style="margin-right:3px;"></i>${escapeHtml(council)}</div>`;
-        if (supplyArea) html += `<div style="color:#94a3b8; font-size:10px;"><i class="fa-solid fa-bolt" style="margin-right:3px;"></i>${escapeHtml(supplyArea)}</div>`;
-        html += `</div>`;
-      }
-      
-      // Cause/Reason - cleaner styling
-      const cause = outage.cause || outage.reason || outage.Reason || outage.Cause || outage.workType || '';
-      const desc = outage.description || outage.Description || '';
-      if (cause || desc) {
-        html += `<div style="margin-bottom:10px; padding:8px 10px; background:rgba(251,146,60,0.1); border-radius:5px; border-left:2px solid #fb923c;">`;
-        html += `<div style="color:#fb923c; font-weight:600; font-size:10px; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:2px;"><i class="fa-solid fa-triangle-exclamation" style="margin-right:4px;"></i>Cause</div>`;
-        if (cause) html += `<div style="color:#e2e8f0; font-size:12px;">${escapeHtml(cause)}</div>`;
-        if (desc && desc !== cause) html += `<div style="color:#cbd5e1; font-size:11px; margin-top:2px;">${escapeHtml(desc)}</div>`;
-        html += `</div>`;
-      }
-      
-      // Status and impact - flex layout
-      const status = outage.status || outage.Status || outage.currentStatus || '';
-      const customers = outage.customersAffected || outage.numberCustomerAffected || outage.CustomersAffected || outage.customers || 0;
-      const crewStatus = outage.crewStatus || '';
-      const crewsAssigned = outage.crewsAssigned || 0;
-      
-      if (status || customers > 0) {
-        html += `<div style="display:flex; gap:8px; margin-bottom:10px;">`;
-        
-        if (status) {
-          html += `<div style="background:rgba(74,222,128,0.12); padding:6px 10px; border-radius:5px; text-align:center; flex:1;">`;
-          html += `<div style="color:#86efac; font-size:9px; font-weight:600; text-transform:uppercase; letter-spacing:0.3px;">Status</div>`;
-          html += `<div style="color:#4ade80; font-size:12px; font-weight:600;">${escapeHtml(status)}</div>`;
-          html += `</div>`;
-        }
-        
-        if (customers > 0) {
-          html += `<div style="background:rgba(239,68,68,0.12); padding:6px 10px; border-radius:5px; text-align:center; flex:1;">`;
-          html += `<div style="color:#fca5a5; font-size:9px; font-weight:600; text-transform:uppercase; letter-spacing:0.3px;">Affected</div>`;
-          html += `<div style="color:#f87171; font-size:13px; font-weight:700;"><i class="fa-solid fa-users" style="margin-right:3px; font-size:10px;"></i>${Number(customers).toLocaleString()}</div>`;
-          html += `</div>`;
-        }
-        
-        html += `</div>`;
-      }
-      
-      if (crewStatus || crewsAssigned > 0) {
-        html += `<div style="color:#7dd3fc; font-size:11px; margin-bottom:8px;">`;
-        html += `<i class="fa-solid fa-hard-hat" style="margin-right:4px;"></i>`;
-        if (crewStatus) html += `${escapeHtml(crewStatus)}`;
-        if (crewsAssigned > 0) html += `${crewStatus ? ' · ' : ''}${crewsAssigned} crew(s) assigned`;
-        html += `</div>`;
-      }
-      
-      // Time information - compact footer
-      const startTime = outage.startTime || outage.startDateTime || outage.StartTime || outage.outageStartDate || outage.created || '';
-      const estRestore = outage.estimatedRestoration || outage.endTime || outage.endDateTime || outage.EstimatedRestorationTime || outage.eta || '';
-      const lastUpdated = outage.lastUpdated || outage.updated || outage.modifiedTime || '';
-      const duration = outage.duration || '';
-      
-      if (startTime || estRestore || lastUpdated) {
-        html += `<div style="border-top:1px solid rgba(148,163,184,0.2); padding-top:8px; margin-top:4px;">`;
-        html += `<div style="color:#64748b; font-weight:600; font-size:9px; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:4px;"><i class="fa-regular fa-clock" style="margin-right:4px;"></i>Timing</div>`;
-        
-        if (startTime) {
-          try {
-            const startDate = new Date(startTime);
-            if (!isNaN(startDate.getTime())) {
-              html += `<div style="color:#e2e8f0; font-size:11px;">Started: ${startDate.toLocaleString()}</div>`;
-            }
-          } catch(e) {}
-        }
-        
-        if (estRestore) {
-          try {
-            const endDate = new Date(estRestore);
-            if (!isNaN(endDate.getTime())) {
-              const now = new Date();
-              const isOverdue = endDate < now && !isPlanned;
-              html += `<div style="color:${isOverdue ? '#fca5a5' : '#7dd3fc'}; font-size:11px; font-weight:${isOverdue ? '600' : '500'}; margin-top:2px;">`;
-              html += `Est. Restoration: ${endDate.toLocaleString()}`;
-              if (isOverdue) html += ` <span style="color:#f87171; font-weight:700;">(OVERDUE)</span>`;
-              html += `</div>`;
-            }
-          } catch(e) {}
-        }
-        
-        if (duration) {
-          html += `<div style="color:#94a3b8; font-size:10px; margin-top:2px;">Duration: ${escapeHtml(duration)}</div>`;
-        }
-        
-        if (lastUpdated) {
-          try {
-            const updateDate = new Date(lastUpdated);
-            if (!isNaN(updateDate.getTime())) {
-              html += `<div style="color:#64748b; font-size:10px; margin-top:3px;"><i class="fa-solid fa-rotate" style="margin-right:4px;"></i>Updated: ${updateDate.toLocaleString()}</div>`;
-            }
-          } catch(e) {}
-        }
-        
-        html += `</div>`;
-      }
-      
-      // Feeder info if available
-      const feederName = outage.feederName || '';
-      if (feederName) {
-        html += `<div style="color:#94a3b8; font-size:10px; margin-top:4px;"><i class="fa-solid fa-code-branch" style="margin-right:4px;"></i>Feeder: ${escapeHtml(feederName)}</div>`;
-      }
-      
-      html += `</div>`;
-      return html;
+      const planned = outage.outageType === 'Planned';
+      const now = Date.now();
+      const start = MapTip.date(outage.startTime);
+      const end = MapTip.date(outage.estimatedRestoration);
+      const future = start && start > now;
+      const status = MapTip.clean(outage.status);
+      const reason = MapTip.sentence(MapTip.text(outage.cause));
+      let lead = planned ? 'Under way' : 'Power is out';
+      if (future) lead = `Starts ${MapTip.when(start)}`;
+      else if (end && end < now && !planned) lead = 'Past its estimated finish';
+      else if (end && end > now) lead = `${planned ? 'Finishes' : 'Back by'} ${MapTip.when(end)}${planned ? '' : ' (estimate)'}`;
+      return MapTip.tip({
+        color: planned ? '#c084fc' : '#ef4444', icon: planned ? 'fa-wrench' : 'fa-bolt',
+        title: MapTip.place(outage.suburb) || 'Area not given',
+        kind: `${planned ? 'Planned outage' : 'Power outage'}, ${provider}`, full: true,
+      }, [
+        MapTip.lead(lead, outage.lastUpdated ? 'Updated ' + MapTip.short(outage.lastUpdated) : ''),
+        MapTip.grid([
+          ['Affected', outage.customersAffected > 0 ? MapTip.plural(outage.customersAffected, 'customer') : ''],
+          [future ? 'Finishes' : 'Started', MapTip.when(future ? end : start)],
+          ['Length', MapTip.span(start, end)],
+        ]),
+        MapTip.card(planned ? '#c084fc' : '#ef4444', { label: 'Reason', text: reason }),
+        MapTip.rows([
+          // Some feeds open the street list with a stray '-,'.
+          ['Streets', MapTip.place(String(outage.streets || '').replace(/^[\s,-]+/, ''))],
+          ['Postcode', outage.postcode],
+          ['Status', /^(active|scheduled|in progress|proceeding as scheduled)$/i.test(status) ? '' : status],
+        ]),
+      ]);
     }
 
     // Clustered layer groups for outages - using MarkerClusterGroup for performance
@@ -9653,17 +9309,16 @@ function initPagerHoursFromStorage() {
     // Icon says what the thing is, colour says how it is going — the same
     // convention the rest of the map uses. Receiver detections are the
     // routine case and are deliberately the dullest pin on the layer.
-    // `rgb` is the same colour as "R,G,B" — _ttSection builds its rgba()
-    // tint from it, so the tooltip panel matches the pin.
+    // `label` names the filter pill, `one` a single report.
     const SHARK_CATEGORIES = {
-      incident:  { label: 'Bites & bumps',       icon: 'fa-triangle-exclamation', color: '#ef4444', rgb: '239,68,68' },
-      closure:   { label: 'Beach closures',      icon: 'fa-ban',                  color: '#f59e0b', rgb: '245,158,11' },
-      advisory:  { label: 'Warnings',            icon: 'fa-circle-exclamation',   color: '#fbbf24', rgb: '251,191,36' },
-      sighting:  { label: 'Sightings',           icon: 'fa-fish-fins',            color: '#2dd4bf', rgb: '45,212,191' },
-      drone:     { label: 'Drone sightings',     icon: 'fa-video',                color: '#38bdf8', rgb: '56,189,248' },
-      tagging:   { label: 'Tag & release',       icon: 'fa-tag',                  color: '#8b5cf6', rgb: '139,92,246' },
-      carcass:   { label: 'Carcasses',           icon: 'fa-skull',                color: '#94a3b8', rgb: '148,163,184' },
-      detection: { label: 'Receiver detections', icon: 'fa-tower-broadcast',      color: '#64748b', rgb: '100,116,139' },
+      incident:  { label: 'Bites & bumps', one: 'Bite or bump', icon: 'fa-triangle-exclamation', color: '#ef4444' },
+      closure:   { label: 'Beach closures', one: 'Beach closure', icon: 'fa-ban',                  color: '#f59e0b' },
+      advisory:  { label: 'Warnings', one: 'Shark warning', icon: 'fa-circle-exclamation',   color: '#fbbf24' },
+      sighting:  { label: 'Sightings', one: 'Shark sighting', icon: 'fa-fish-fins',            color: '#2dd4bf' },
+      drone:     { label: 'Drone sightings', one: 'Drone sighting', icon: 'fa-video',                color: '#38bdf8' },
+      tagging:   { label: 'Tag & release', one: 'Tagged and released', icon: 'fa-tag',                  color: '#8b5cf6' },
+      carcass:   { label: 'Carcasses', one: 'Carcass', icon: 'fa-skull',                color: '#94a3b8' },
+      detection: { label: 'Receiver detections', one: 'Receiver detection', icon: 'fa-tower-broadcast',      color: '#64748b' },
     };
     // Order the panel, the floating pills and the legend all read in.
     const SHARK_CATEGORY_ORDER = [
@@ -9730,7 +9385,7 @@ function initPagerHoursFromStorage() {
       });
       L.marker([r.lat, r.lon], { icon })
         .addTo(sharkLayer)
-        .bindTooltip(buildSharkTooltipContent(r), {
+        .bindTooltip(() => buildSharkTooltipContent(r), {
           direction: 'top',
           offset: [0, -16],
           opacity: 0.95,
@@ -9739,61 +9394,27 @@ function initPagerHoursFromStorage() {
 
     function buildSharkTooltipContent(r) {
       const cfg = SHARK_CATEGORIES[r.category] || SHARK_CATEGORIES.sighting;
-      // No OFFICIAL/COMMUNITY pill. Dorsal's `official` flag only means the
+      // No OFFICIAL/COMMUNITY mark. Dorsal's `official` flag only means the
       // report was posted by their own account rather than by a member of the
-      // public — it is not a verification, and a badge reading OFFICIAL on a
+      // public. It is not a verification, and a badge reading OFFICIAL on a
       // layer named SharkSmart reads as government confirmation. The flag is
       // still carried in the feed for anyone who wants to weigh it.
-      const header = _ttHeader(
-        `fa-solid ${cfg.icon}`,
-        r.species && r.species !== 'Unknown' ? r.species : 'Shark report',
-        cfg.color,
-        '', '', '',
-      );
-
-      let body = '';
-
-      const tiles = [];
-      tiles.push(_ttTile('Type', cfg.label, cfg.color));
-      if (r.sharkLength != null) tiles.push(_ttTile('Length', `${r.sharkLength} m`, '#e2e8f0'));
-      if (r.distanceFromShore != null) {
-        tiles.push(_ttTile('From shore', `${r.distanceFromShore} m`, '#e2e8f0'));
-      }
-      body += _ttSection('Report', cfg.color, cfg.rgb,
-        `<div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap:4px;">${tiles.join('')}</div>`);
-
-      const whenAgo = formatAgo(r.reportedAt);
-      const whenAbs = (() => {
-        const d = new Date(r.reportedAt);
-        return isNaN(d.getTime()) ? '' : d.toLocaleString('en-AU'); // the reader's own time zone
-      })();
-      const place = [r.location, r.zone, r.state].filter(Boolean).join(' · ');
-      let loc = '';
-      if (place) loc += `<div style="color:#e2e8f0; font-size:12px;">${escapeHtml(place)}</div>`;
-      if (whenAbs) {
-        loc += `<div style="color:#94a3b8; font-size:11px; margin-top:2px;">${escapeHtml(whenAbs)}`
-          + (whenAgo ? ` <span style="color:#64748b;">(${escapeHtml(whenAgo)})</span>` : '')
-          + `</div>`;
-      }
-      if (loc) body += _ttSection('Where & when', '#38bdf8', '56,189,248', loc);
-
-      if (r.comment) {
-        // Upstream comments run to 1200 characters and are free text from
-        // the public — escaped, and clipped so one essay can't fill the map.
-        const text = r.comment.length > 420 ? `${r.comment.slice(0, 420)}…` : r.comment;
-        body += _ttSection('Detail', '#cbd5e1', '203,213,225',
-          `<div style="color:#cbd5e1; font-size:11.5px; white-space:pre-wrap;">${escapeHtml(text)}</div>`);
-      }
-
-      if (r.photoUrl) {
-        body += `<div style="margin-bottom:8px;"><img src="${safeUrl(r.photoUrl)}" alt="" `
-          + `style="width:100%; max-height:150px; object-fit:cover; border-radius:6px;" loading="lazy"></div>`;
-      }
-
-      body += `<div style="color:#64748b; font-size:10px; letter-spacing:0.3px;">`
-        + `Source: Dorsal Watch${r.encounter ? ` · ${escapeHtml(r.encounter)}` : ''}</div>`;
-
-      return _ttWrap(header, body);
+      const species = MapTip.clean(r.species);
+      const place = MapTip.place(r.location) || MapTip.place(r.zone);
+      return MapTip.tip({
+        color: cfg.color, icon: cfg.icon, title: place || species || 'Shark report',
+        kind: [cfg.one, r.state].filter(Boolean).join(', '), full: true,
+      }, [
+        MapTip.lead(species || 'Species not given', MapTip.ago(r.reportedAt)),
+        MapTip.grid([
+          ['Length', r.sharkLength != null ? `${r.sharkLength} m` : ''],
+          ['From shore', r.distanceFromShore != null ? `${r.distanceFromShore} m` : ''],
+          ['Reported', MapTip.when(r.reportedAt)],
+        ]),
+        MapTip.card(cfg.color, { label: 'Report', text: r.comment }),
+        MapTip.image(r.photoUrl),
+        MapTip.note(`Dorsal Watch${r.encounter ? ', ' + MapTip.clean(r.encounter).toLowerCase() : ''}`),
+      ]);
     }
 
     async function loadSharkSmartData() {
@@ -9996,7 +9617,7 @@ function initPagerHoursFromStorage() {
             iconAnchor: [10, 10]
           });
           const marker = L.marker([lat, lon], { icon });
-          marker.bindTooltip(buildOutageTooltip(outage, providerLabel), {
+          marker.bindTooltip(() => buildOutageTooltip(outage, providerLabel), {
             direction: 'top', offset: [0, -5], opacity: 0.95
           });
           clusterGroup.addLayer(marker);
@@ -10036,7 +9657,8 @@ function initPagerHoursFromStorage() {
           const scheduled = p.status === 'scheduled';
           const cause = p.cause && !/^(none|unknown)$/i.test(String(p.cause).trim()) ? p.cause : '';
           const outage = {
-            suburb: p.area || d.title || 'Area not given',
+            // Some records carry the reason where the place should be.
+            suburb: p.area || (d.title !== p.cause ? d.title : '') || '',
             streets: d.streets || '',
             postcode: d.postcode || '',
             cause,
@@ -10050,10 +9672,10 @@ function initPagerHoursFromStorage() {
             longitude: c[0],
             source: p.source || p.distributor
           };
-          const who = (names[p.distributor] || p.distributor || 'Distributor') + (p.state && p.state !== 'NSW' ? `, ${p.state}` : '');
-          if (scheduled) addOutageMarker(outage, outagesFutureCluster, '#22c55e', 'rgba(34,197,94,0.4)', 'fa-wrench', `${who} (Future Maintenance)`);
-          else if (planned) addOutageMarker(outage, outagesMaintenanceCluster, '#f97316', 'rgba(249,115,22,0.4)', 'fa-wrench', `${who} (Current Maintenance)`);
-          else addOutageMarker(outage, outagesUnplannedCluster, '#ef4444', 'rgba(239,68,68,0.5)', 'fa-bolt', `${who} (Unplanned)`);
+          const who = (names[p.distributor] || p.distributor || 'Distributor') + (p.state ? `, ${p.state}` : '');
+          if (scheduled) addOutageMarker(outage, outagesFutureCluster, '#22c55e', 'rgba(34,197,94,0.4)', 'fa-wrench', who);
+          else if (planned) addOutageMarker(outage, outagesMaintenanceCluster, '#f97316', 'rgba(249,115,22,0.4)', 'fa-wrench', who);
+          else addOutageMarker(outage, outagesUnplannedCluster, '#ef4444', 'rgba(239,68,68,0.5)', 'fa-bolt', who);
           drawn += 1;
         });
         console.log(`Loaded ${drawn} power outages`);
@@ -10089,7 +9711,7 @@ function initPagerHoursFromStorage() {
           style: { color: '#94a3b8', weight: 1.2, opacity: 0.8, dashArray: '5 4', fillColor: '#94a3b8', fillOpacity: 0.04 },
           onEachFeature: (feature, layer) => {
             const pr = feature.properties || {};
-            layer.bindTooltip(escapeHtml(`${pr.name || pr.distributor || 'Distributor'}${pr.state ? ', ' + pr.state : ''} network area`), { sticky: true, direction: 'top', opacity: 0.95 });
+            layer.bindTooltip(`<b>${escapeHtml(pr.name || pr.distributor || 'Distributor')}</b><br>Network area${pr.state ? ', ' + escapeHtml(pr.state) : ''}`, { sticky: true, direction: 'top', opacity: 0.95 });
           }
         });
       }
@@ -10101,21 +9723,6 @@ function initPagerHoursFromStorage() {
     }
 
     // Traffic Incidents - using combined GeoJSON endpoint
-    // Helper to strip HTML tags from text
-    function stripHtml(text) {
-      if (!text) return '';
-      return String(text).replace(/<[^>]*>/g, '').trim();
-    }
-
-    // Helper to check if a value is valid (not -1, null, undefined, empty)
-    function isValidValue(val) {
-      if (val === null || val === undefined || val === '') return false;
-      if (typeof val === 'number' && val < 0) return false;
-      if (typeof val === 'string' && (val === '-1' || val.trim() === '')) return false;
-      return true;
-    }
-
-    // Extract incident type from title (matches backend logic)
     // Decode Google Encoded Polyline into array of [lat, lng] pairs
     function decodeGooglePolyline(encoded) {
       if (!encoded) return [];
@@ -10141,202 +9748,24 @@ function initPagerHoursFromStorage() {
       return points;
     }
 
-    function extractIncidentTypeFromTitle(title) {
-      if (!title) return { type: '', cleanTitle: title || '' };
-      // Order matters - more specific/longer prefixes first
-      const prefixes = [
-        'SPECIAL EVENT CLEARWAYS',  // Compound type - must be before SPECIAL EVENT
-        'MAJOR EVENT CLEARWAYS',    // Compound type
-        'TRAFFIC LIGHTS BLACKED OUT',
-        'CHANGED TRAFFIC CONDITIONS',
-        'HOLIDAY TRAFFIC EXPECTED',
-        'ADVERSE WEATHER',
-        'BUILDING FIRE',
-        'EARLIER FIRE',
-        'GRASS FIRE',
-        'BUSH FIRE',
-        'CLEARWAYS',
-        'BREAKDOWN',
-        'FLOODING',  // Must be before FLOOD (longer match first)
-        'CRASH',
-        'HAZARD',
-        'LANDSLIDE',
-        'SMOKE',
-        'FIRE',
-        'FLOOD',
-        'ROADWORK',
-        'ROAD CLOSURE',
-        'SPECIAL EVENT',
-        'MAJOR EVENT'
-      ];
-      const upper = title.toUpperCase();
-      for (const prefix of prefixes) {
-        if (upper.startsWith(prefix)) {
-          // Word-boundary check: prefix must be followed by non-alpha or end of string
-          // This prevents "FLOOD" matching "FLOODING", "FIRE" matching "FIREWORKS", etc.
-          if (upper.length > prefix.length && /[A-Z]/.test(upper[prefix.length])) continue;
-          let clean = title.substring(prefix.length).replace(/^[\s\-:,]+/, '').trim();
-          // Guard against short/code-like remnants (e.g. "ING" from "FLOOD ING")
-          if (clean.length < 5 || /^[A-Z]{2,4}$/i.test(clean)) clean = '';
-          return { type: prefix, cleanTitle: clean };
-        }
-      }
-      return { type: '', cleanTitle: title };
-    }
-    
-    // Helper: detect low-quality / code-like text that shouldn't be displayed as a title
-    function isLowQualityText(value) {
-      const text = String(value || '').trim();
-      if (!text) return true;
-      if (text.length < 5) return true;
-      if (/^[A-Z0-9]{2,5}$/i.test(text)) return true;
-      return false;
-    }
-
-    // Pick the best human-readable title from traffic properties
-    function getBestTrafficTitle(props) {
-      const candidates = [
-        stripHtml(props.headline || ''),
-        stripHtml(props.displayName || ''),
-        stripHtml(props.title || '')
-      ];
-      const best = candidates.find(c => !isLowQualityText(c));
-      if (best) return best;
-      // All candidates bad — try roads
-      const roads = stripHtml(props.roads || '');
-      if (!isLowQualityText(roads)) return roads;
-      return candidates.find(c => c) || '';
-    }
-
-    // Helper to build detailed tooltip for traffic hazards
-    function buildTrafficTooltip(props) {
-      const rawTitle = getBestTrafficTitle(props);
-      
-      // Use incidentType from API if available, otherwise extract from title
-      let incidentType = props.incidentType || '';
-      let cleanTitle = rawTitle;
-      
-      if (!incidentType && rawTitle) {
-        const extracted = extractIncidentTypeFromTitle(rawTitle);
-        incidentType = extracted.type;
-        cleanTitle = extracted.cleanTitle;
-      } else if (rawTitle) {
-        // If we have incidentType, still clean the title
-        const extracted = extractIncidentTypeFromTitle(rawTitle);
-        cleanTitle = extracted.cleanTitle;
-      }
-      
-      const typeText = incidentType || (props.type || 'Incident').toUpperCase();
-      
-      // Color coding based on incident type - check more specific types first
-      const typeTextLower = typeText.toLowerCase();
-      let typeColor = '#ef4444'; // Default red for incidents
-      if (typeTextLower.includes('clearways')) typeColor = '#3b82f6'; // Blue for clearways (check first!)
-      else if (typeTextLower.includes('roadwork')) typeColor = '#a855f7'; // Purple for roadwork
-      else if (typeTextLower.includes('changed traffic') || typeTextLower.includes('holiday traffic')) typeColor = '#a855f7'; // Purple for traffic changes
-      else if (typeTextLower.includes('hazard')) typeColor = '#eab308'; // Yellow for hazards
-      else if (typeTextLower.includes('breakdown')) typeColor = '#6366f1'; // Indigo for breakdowns
-      else if (typeTextLower.includes('crash')) typeColor = '#ef4444'; // Red for crashes
-      else if (typeTextLower.includes('fire') || typeTextLower.includes('smoke')) typeColor = '#dc2626'; // Darker red for fire
-      else if (typeTextLower.includes('flood') || typeTextLower.includes('adverse weather')) typeColor = '#0ea5e9'; // Blue for weather/flood
-      else if (typeTextLower.includes('traffic lights')) typeColor = '#f59e0b'; // Amber for traffic lights
-      else if (typeTextLower.includes('special event') || typeTextLower.includes('major event')) typeColor = '#ef4444'; // Red for events
-      
-      let html = `<div style="max-width:320px; font-family:'Inter', system-ui, -apple-system, sans-serif; line-height:1.4;">`;
-      
-      // Compact header row
-      html += `<div style="display:flex; align-items:center; gap:6px; margin-bottom:8px; flex-wrap:wrap;">`;
-      html += `<span style="color:#f97316; font-size:13px; font-weight:600;">Traffic Alert</span>`;
-      html += `<span style="background:${typeColor}; color:#fff; font-size:9px; padding:2px 6px; border-radius:3px; font-weight:600; text-transform:uppercase; letter-spacing:0.3px;">${escapeHtml(typeText)}</span>`;
-      // Interstate records (QLD, SA, VIC, ACT) say whose they are.
-      if (props.state && props.state !== 'NSW') {
-        html += `<span style="background:rgba(148,163,184,0.25); color:#e2e8f0; font-size:9px; padding:2px 6px; border-radius:3px; font-weight:600; letter-spacing:0.3px;">${escapeHtml(props.state)}</span>`;
-      }
-      html += `</div>`;
-
-      // Title (with type prefix removed) - fallback to roads, then generic label
-      let displayTitle = cleanTitle;
-      if (isLowQualityText(displayTitle)) {
-        displayTitle = stripHtml(props.roads || '');
-      }
-      if (isLowQualityText(displayTitle)) {
-        const cat = props.mainCategory || props.subCategory || props.type || 'Traffic';
-        displayTitle = `${cat} Alert`;
-      }
-      if (displayTitle) {
-        html += `<div style="color:#fff; font-size:13px; font-weight:600; margin-bottom:10px;">${escapeHtml(displayTitle)}</div>`;
-      }
-      
-      // Location - cleaner styling
-      if (props.roads) {
-        html += `<div style="margin-bottom:10px;">`;
-        html += `<div style="color:#f59e0b; font-weight:600; font-size:10px; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:3px;"><i class="fa-solid fa-location-dot" style="margin-right:4px;"></i>Location</div>`;
-        html += `<div style="color:#e2e8f0; font-size:12px;">${escapeHtml(stripHtml(props.roads))}`;
-        if (props.affectedDirection) html += ` <span style="color:#fbbf24;">(${escapeHtml(props.affectedDirection)})</span>`;
-        html += `</div></div>`;
-      }
-      
-      // Advice/Info - cleaner presentation
-      if (props.otherAdvice) {
-        let advice = stripHtml(props.otherAdvice);
-        if (advice.length > 180) advice = advice.substring(0, 180) + '…';
-        if (advice) {
-          html += `<div style="color:#cbd5e1; font-size:11px; margin-bottom:10px; padding:8px 10px; background:rgba(100,116,139,0.2); border-radius:5px; border-left:2px solid #64748b;">`;
-          html += `<i class="fa-solid fa-circle-info" style="color:#94a3b8; margin-right:6px;"></i>${escapeHtml(advice)}`;
-          html += `</div>`;
-        }
-      }
-      
-      // Details grid - only if we have meaningful data
-      let hasDetails = isValidValue(props.speedLimit) || isValidValue(props.expectedDelay) || (props.impactedLanes && props.impactedLanes.length > 0);
-      if (hasDetails) {
-        html += `<div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">`;
-        if (isValidValue(props.speedLimit)) {
-          html += `<div style="background:rgba(239,68,68,0.12); padding:6px 10px; border-radius:5px; text-align:center; flex:1; min-width:70px;">`;
-          html += `<div style="color:#fca5a5; font-size:9px; font-weight:600; text-transform:uppercase; letter-spacing:0.3px;">Speed</div>`;
-          html += `<div style="color:#f87171; font-size:13px; font-weight:700;">${escapeHtml(String(props.speedLimit))}<span style="font-size:10px; font-weight:500;"> km/h</span></div>`;
-          html += `</div>`;
-        }
-        if (isValidValue(props.expectedDelay)) {
-          html += `<div style="background:rgba(251,146,60,0.12); padding:6px 10px; border-radius:5px; text-align:center; flex:1; min-width:70px;">`;
-          html += `<div style="color:#fdba74; font-size:9px; font-weight:600; text-transform:uppercase; letter-spacing:0.3px;">Delay</div>`;
-          html += `<div style="color:#fb923c; font-size:12px; font-weight:600;">${escapeHtml(String(props.expectedDelay))}</div>`;
-          html += `</div>`;
-        }
-        if (props.impactedLanes && Array.isArray(props.impactedLanes) && props.impactedLanes.length > 0) {
-          html += `<div style="background:rgba(250,204,21,0.12); padding:6px 10px; border-radius:5px; text-align:center; flex:1; min-width:70px;">`;
-          html += `<div style="color:#fde047; font-size:9px; font-weight:600; text-transform:uppercase; letter-spacing:0.3px;">Lanes</div>`;
-          html += `<div style="color:#facc15; font-size:13px; font-weight:700;">${props.impactedLanes.length}</div>`;
-          html += `</div>`;
-        }
-        html += `</div>`;
-      }
-      
-      // Diversions - subtle styling
-      if (isValidValue(props.diversions)) {
-        html += `<div style="margin-bottom:10px;">`;
-        html += `<div style="color:#a78bfa; font-weight:600; font-size:10px; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:3px;"><i class="fa-solid fa-route" style="margin-right:4px;"></i>Diversion</div>`;
-        html += `<div style="color:#e2e8f0; font-size:11px;">${escapeHtml(stripHtml(props.diversions))}</div>`;
-        html += `</div>`;
-      }
-      
-      // Timing section - compact footer style
-      if (props.start || props.end || props.lastUpdated) {
-        html += `<div style="border-top:1px solid rgba(148,163,184,0.2); padding-top:8px; margin-top:4px;">`;
-        html += `<div style="color:#64748b; font-weight:600; font-size:9px; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:4px;"><i class="fa-regular fa-clock" style="margin-right:4px;"></i>Timing</div>`;
-        if (props.start) html += `<div style="color:#7dd3fc; font-size:11px;">Start: ${new Date(props.start).toLocaleString()}</div>`;
-        if (props.end) html += `<div style="color:#7dd3fc; font-size:11px;">End: ${new Date(props.end).toLocaleString()}</div>`;
-        if (props.lastUpdated) html += `<div style="color:#64748b; font-size:10px; margin-top:3px;"><i class="fa-solid fa-rotate" style="margin-right:4px;"></i>Updated: ${new Date(props.lastUpdated).toLocaleString()}</div>`;
-        html += `</div>`;
-      }
-
-      // The publisher's attribution — the QLD, SA and VIC data is CC BY.
-      if (props.credit) {
-        html += `<div style="color:#64748b; font-size:9px; margin-top:6px;">${escapeHtml(props.credit)}</div>`;
-      }
-
-      html += `</div>`;
-      return html;
+    /**
+     * The tooltip of a road record: roadwork, a hazard, an event or a
+     * flooded road, from any state. `o` is the layer's { color, icon }.
+     */
+    function buildRoadTooltip(props, o) {
+      const r = MapTip.road(props);
+      const warned = FV.isLevel(props.alertLevel);
+      const color = warned ? FV.levelColor(props.alertLevel) : o.color;
+      return MapTip.tip({ color, icon: o.icon, title: r.place, kind: r.kind, full: true }, [
+        MapTip.lead(warned ? props.alertLevel : r.lead, r.updated ? 'Updated ' + r.updated : ''),
+        MapTip.grid(r.facts),
+        MapTip.card(color, { label: 'Advice', text: r.advice }),
+        MapTip.card('#94a3b8', { label: 'When and where', text: r.where }),
+        MapTip.card('#a78bfa', { label: 'Detour', text: r.diversions }),
+        MapTip.rows(r.rows),
+        // The publisher's attribution: the QLD, SA and VIC data is CC BY.
+        MapTip.note(r.credit),
+      ]);
     }
 
     // Traffic Hazards - Live Traffic incidents and the feeds merged with them
@@ -10630,66 +10059,14 @@ function initPagerHoursFromStorage() {
       
       // Beach-style hazard tooltip. Coordinates come from the calling
       // marker so the Location section can include them.
-      function buildHazardTooltip(props, lat, lon) {
-        // Prefer the record's own title ('Police incident', 'Hazard:
-        // Bridge or culvert damaged') over the raw category key
-        // ('generalHazards'), and title-case a category fallback so a
-        // camelCase key never shows raw.
-        const _hazHeaderRaw = [props.displayType, props.headline, props.title, props.displayName, props.mainCategory]
-          .find(v => !isLowQualityText(v)) || 'Traffic Hazard';
-        const hazardHeader = _hazHeaderRaw === props.mainCategory ? _titleCaseCat(_hazHeaderRaw) : _hazHeaderRaw;
-        const header = _ttHeader(
-          'fa-solid fa-triangle-exclamation',
-          hazardHeader,
-          '#3b82f6',
-          '#3b82f6',
-          '#fff',
-          props.state === 'TAS' ? 'TasALERT' : 'LIVE TRAFFIC'
-        );
-
-        let body = '';
-
-        // Description / advice block, when the feed gives us a sentence
-        // that isn't already captured by the title.
-        const descText = props.adviceA || props.otherAdvice || '';
-        const descExtra = props.adviceB && props.adviceB !== props.adviceA ? props.adviceB : '';
-        if (descText || descExtra) {
-          let descHtml = '';
-          if (descText) descHtml += `<div style="color:#e2e8f0; font-size:12px;">${escapeHtml(descText)}</div>`;
-          if (descExtra) descHtml += `<div style="color:#cbd5e1; font-size:11px; margin-top:4px;">${escapeHtml(descExtra)}</div>`;
-          body += _ttSection('Details', '#67e8f9', '103,232,249', descHtml);
-        }
-
-        // Location: roads + suburb + coords.
-        const street = props.roads || '';
-        const suburb = props.suburb || props.region || '';
-        body += _ttLocationSection(street, suburb, lat, lon);
-
-        // Type / Subtype — formatted so the labels read as English.
-        const typeLabel = _titleCaseCat(props.mainCategory || '');
-        const subtypeLabel = props.subCategory || props.subCategoryB || '';
-        body += _ttTypeSection(typeLabel, subtypeLabel, '#fb923c', '251,146,60');
-
-        // "What does this do to the road" line.
-        if (props.impactingNetwork || props.arrangement) {
-          body += _ttSection(
-            'Network impact', '#7dd3fc', '125,211,252',
-            `<div style="color:#e2e8f0; font-size:11px;"><i class="fa-solid fa-road" style="margin-right:4px;"></i>${escapeHtml(props.impactingNetwork || props.arrangement)}</div>`
-          );
-        }
-
-        // Council-submitted records merged into this layer keep their
-        // provenance — it is the one thing the LGA stream carries that the
-        // state-road feeds don't.
-        if (props.orgName) {
-          body += _ttSection('Submitted by', '#a3e635', '163,230,53',
-            `<div style="color:#e2e8f0; font-size:11px;">${escapeHtml(props.orgName)}</div>`);
-        }
-
-        body += _ttTimingSection(props.created, props.end, props.lastUpdated);
-
-        return _ttWrap(header, body);
-      }
+      const buildHazardTooltip = (props) => {
+        const cat = getHazardCategory(props);
+        const event = /event/i.test(props.mainCategory || '');
+        return buildRoadTooltip(props, {
+          color: event ? '#38bdf8' : cat === 'accident' ? '#ef4444' : cat === 'closures' ? '#a855f7' : '#f97316',
+          icon: event ? 'fa-calendar-day' : cat === 'accident' ? 'fa-car-burst' : cat === 'closures' ? 'fa-road-barrier' : 'fa-triangle-exclamation',
+        });
+      };
       
       try {
         // Use the data already fetched at the start of the function
@@ -10708,7 +10085,7 @@ function initPagerHoursFromStorage() {
               });
               const category = getHazardCategory(props);
               const marker = L.marker([lat, lon], { icon });
-              marker.bindTooltip(buildHazardTooltip(props, lat, lon), {
+              marker.bindTooltip(() => buildHazardTooltip(props), {
                 direction: 'top',
                 offset: [0, -10],
                 opacity: 0.95
@@ -10729,7 +10106,7 @@ function initPagerHoursFromStorage() {
                   const latLngs = decodeGooglePolyline(coords);
                   if (latLngs.length < 2) continue;
                   const line = L.polyline(latLngs, { color: '#a855f7', weight: 5, opacity: 0.85, lineCap: 'round', lineJoin: 'round' });
-                  line.bindTooltip(buildHazardTooltip(props, lat, lon), { sticky: true, opacity: 0.95 });
+                  line.bindTooltip(() => buildHazardTooltip(props), { sticky: true, opacity: 0.95 });
                   _hazardMarkers.push({ marker: line, line: true, extra: true, type: category,
                     state: props.state || '', publisher: props.publisher,
                     mainCategory: _canonCat(props.mainCategory), mbounds: line.getBounds() });
@@ -10855,89 +10232,7 @@ function initPagerHoursFromStorage() {
         return 'General Roadwork';
       };
       
-      // Beach-style roadwork tooltip. Same layout as buildHazardTooltip
-      // with an extra Schedule tile when the feed includes a periods[]
-      // array.
-      function buildRoadworkTooltip(props, lat, lon) {
-        // Same header rule as hazards: the record's own title beats the
-        // raw category key, and the fallback is title-cased.
-        const _rwHeaderRaw = [props.displayType, props.headline, props.title, props.displayName, props.mainCategory]
-          .find(v => !isLowQualityText(v)) || 'Roadwork';
-        const roadworkHeader = _rwHeaderRaw === props.mainCategory ? _titleCaseCat(_rwHeaderRaw) : _rwHeaderRaw;
-        const header = _ttHeader(
-          'fa-solid fa-person-digging', roadworkHeader,
-          '#eab308',
-          '#3b82f6',
-          '#fff',
-          'LIVE TRAFFIC'
-        );
-
-        let body = '';
-
-        const descText = props.adviceA || props.otherAdvice || '';
-        const descExtra = props.adviceB && props.adviceB !== props.adviceA ? props.adviceB : '';
-        if (descText || descExtra) {
-          let descHtml = '';
-          if (descText) descHtml += `<div style="color:#e2e8f0; font-size:12px;">${escapeHtml(descText)}</div>`;
-          if (descExtra) descHtml += `<div style="color:#cbd5e1; font-size:11px; margin-top:4px;">${escapeHtml(descExtra)}</div>`;
-          body += _ttSection('Details', '#fcd34d', '252,211,77', descHtml);
-        }
-
-        const street = props.roads || '';
-        const suburb = props.suburb || props.region || '';
-        body += _ttLocationSection(street, suburb, lat, lon);
-
-        const typeLabel = _titleCaseCat(props.mainCategory || '');
-        const subtypeLabel = props.subCategory || props.subCategoryB || '';
-        body += _ttTypeSection(typeLabel, subtypeLabel, '#fb923c', '251,146,60');
-
-        // Schedule block (periods[]).
-        if (Array.isArray(props.periods) && props.periods.length > 0) {
-          const shortDay = d => {
-            if (!d) return '';
-            const abbr = {
-              'Monday': 'Mon', 'Tuesday': 'Tue', 'Wednesday': 'Wed', 'Thursday': 'Thu',
-              'Friday': 'Fri', 'Saturday': 'Sat', 'Sunday': 'Sun',
-              'Weekday': 'Wkday', 'Weekend': 'Wkend', 'Daily': 'Daily'
-            };
-            return abbr[d] || d;
-          };
-          const periodsText = props.periods.slice(0, 2).map(p => {
-            if (p.fromDay && p.startTime && p.finishTime) {
-              const from = shortDay(p.fromDay);
-              const to = shortDay(p.toDay);
-              const days = (!to || from === to) ? from : `${from}-${to}`;
-              return `${days} ${p.startTime}-${p.finishTime}`;
-            }
-            return '';
-          }).filter(Boolean).join(', ');
-          if (periodsText) {
-            body += _ttSection(
-              'Schedule', '#cbd5e1', '148,163,184',
-              `<div style="color:#e2e8f0; font-size:11px;">${escapeHtml(periodsText)}${props.periods.length > 2 ? '…' : ''}</div>`
-            );
-          }
-        }
-
-        if (props.impactingNetwork || props.arrangement) {
-          body += _ttSection(
-            'Network impact', '#7dd3fc', '125,211,252',
-            `<div style="color:#e2e8f0; font-size:11px;"><i class="fa-solid fa-road" style="margin-right:4px;"></i>${escapeHtml(props.impactingNetwork || props.arrangement)}</div>`
-          );
-        }
-
-        body += _ttTimingSection(props.start || props.created, props.end, props.lastUpdated);
-
-                // Council-submitted records merged into this layer keep their
-        // provenance — it is the one thing the LGA stream carries that the
-        // state-road feeds don't.
-        if (props.orgName) {
-          body += _ttSection('Submitted by', '#a3e635', '163,230,53',
-            `<div style="color:#e2e8f0; font-size:11px;">${escapeHtml(props.orgName)}</div>`);
-        }
-
-        return _ttWrap(header, body);
-      }
+      const buildRoadworkTooltip = (props) => buildRoadTooltip(props, { color: '#facc15', icon: 'fa-person-digging' });
       
       // Helper for roadwork icons
       function getRoadworkIcon(props) {
@@ -10975,7 +10270,7 @@ function initPagerHoursFromStorage() {
                   iconAnchor: [12, 12]
                 });
                 const marker = L.marker([plat, plon], { icon });
-                marker.bindTooltip(buildRoadworkTooltip(props, plat, plon), {
+                marker.bindTooltip(() => buildRoadworkTooltip(props), {
                   direction: 'top',
                   offset: [0, -10],
                   opacity: 0.95
@@ -11006,7 +10301,7 @@ function initPagerHoursFromStorage() {
                   lineCap: 'round',
                   lineJoin: 'round'
                 });
-                road.bindTooltip(buildRoadworkTooltip(props, lat, lon), { sticky: true, opacity: 0.95 });
+                road.bindTooltip(() => buildRoadworkTooltip(props), { sticky: true, opacity: 0.95 });
                 _roadworkMarkers.push({
                   marker: road, type, state,
                   extra: true, line: true, mbounds: road.getBounds(),
@@ -11259,23 +10554,19 @@ function initPagerHoursFromStorage() {
 
     /** The rating and the ban together, for today and tomorrow. */
     function _nswFireAreaTooltip(r) {
-      const day = (label, danger, ban) => {
-        const f = fireRating(danger);
-        return `<div class="fire-area-day" style="border-left-color:${f.colour}; background:${f.colour}30;">`
-          + `<div style="color:#cbd5e1; font-weight:700; font-size:10px; letter-spacing:0.5px; text-transform:uppercase;">${label}</div>`
-          + `<div style="color:${f.text || f.colour}; font-weight:700; font-size:15px;">${f.label}</div>`
-          + (ban
-            ? '<div style="color:#f87171; font-weight:700; font-size:12px;"><i class="fa-solid fa-ban"></i> Total Fire Ban</div>'
-            : '<div style="color:#94a3b8; font-size:12px;">No total fire ban</div>')
-          + '</div>';
-      };
-      const councils = (r.councils || []).join(', ');
-      return `<div class="fire-area" style="--fire-rating:${fireRating(r.danger_today).colour};">`
-        + _ttHeader('fa-solid fa-fire', r.district, '#f1f5f9', '#94a3b833', '#cbd5e1', r.region_number === 8 ? 'ACT' : 'NSW')
-        + day('Today', r.danger_today, r.fire_ban_today)
-        + day('Tomorrow', r.danger_tomorrow, r.fire_ban_tomorrow)
-        + (councils ? `<div style="color:#94a3b8; font-size:11px;">${escapeHtml(councils)}</div>` : '')
-        + '</div>';
+      const f = (danger) => fireRating(danger);
+      const today = f(r.danger_today), tomorrow = f(r.danger_tomorrow);
+      const ban = r.fire_ban_today && r.fire_ban_tomorrow ? 'Total Fire Ban today and tomorrow'
+        : r.fire_ban_today ? 'Total Fire Ban today' : r.fire_ban_tomorrow ? 'Total Fire Ban tomorrow' : '';
+      return MapTip.tip({
+        color: today.colour, icon: 'fa-fire', title: r.district,
+        kind: `Fire danger, ${r.region_number === 8 ? 'ACT' : 'NSW'}`,
+      }, [
+        MapTip.card(today.colour, { label: 'Today', title: today.label }),
+        MapTip.card(tomorrow.colour, { label: 'Tomorrow', title: tomorrow.label }),
+        ban ? MapTip.card('#ef4444', { icon: 'fa-ban', title: ban }) : MapTip.note('No total fire ban.'),
+        MapTip.rows([['Councils', (r.councils || []).join(', ')]]),
+      ]);
     }
 
     async function loadFireDanger() {
@@ -11285,13 +10576,9 @@ function initPagerHoursFromStorage() {
       ]);
       _tasFireBansTried = true;
       fireBansLayer.clearLayers();
-      const draw = (geometry, style, tip, rating) => {
+      const draw = (geometry, style, tip) => {
         L.geoJSON(geometry, { style }).eachLayer((l) => {
-          l.bindTooltip(tip, { sticky: true, opacity: 0.95, className: rating ? 'fire-area-tip' : '' });
-          if (rating) {
-            l.on('tooltipopen', (e) => e.tooltip.getElement().style.setProperty('--fire-rating', rating.colour));
-          }
-          l.addTo(fireBansLayer);
+          l.bindTooltip(tip, { sticky: true }).addTo(fireBansLayer);
         });
       };
       // Neighbours share a border, so the areas with a ban are drawn last and
@@ -11310,22 +10597,22 @@ function initPagerHoursFromStorage() {
           dashArray: kind === 'tfb_tomorrow' ? '5 4' : null,
           fillColor: rating.colour,
           fillOpacity: rating === NO_FIRE_RATING ? 0.06 : 0.22,
-        }, _nswFireAreaTooltip(r), rating);
+        }, _nswFireAreaTooltip(r));
       }
       for (const f of (tas || {}).features || []) {
         const p = f.properties || {};
         const colour = fireBanColour(p.kind);
-        const day = (iso) => {
-          const d = new Date(iso);
-          return iso && !isNaN(d.getTime()) ? d.toLocaleString() : '';
-        };
         draw(f, { color: colour, weight: 1, fillColor: colour, fillOpacity: p.kind === 'tfb' ? 0.22 : 0.1 },
-          '<div style="min-width:180px; max-width:280px;">'
-          + _ttHeader('fa-solid fa-ban', p.label || 'Fire restriction', colour, colour + '33', colour, p.state || '')
-          + _ttSection('Council area', colour, '96,165,250', `<div style="color:#e2e8f0; font-size:12px;">${escapeHtml(p.title || '')}</div>`)
-          + _ttSection('In force', '#94a3b8', '148,163,184',
-            `<div style="color:#94a3b8; font-size:11px;">From ${escapeHtml(day(p.start) || 'an unstated date')}<br>${day(p.end) ? 'Until ' + escapeHtml(day(p.end)) : 'Until further notice'}</div>`)
-          + '</div>');
+          MapTip.tip({
+            color: colour, icon: 'fa-ban', title: MapTip.place(p.title) || 'Fire restriction',
+            kind: ['Council area', p.state].filter(Boolean).join(', '),
+          }, [
+            MapTip.card(colour, { label: 'In force', title: p.label || 'Fire restriction' }),
+            MapTip.rows([
+              ['From', MapTip.when(p.start) || 'Not stated'],
+              ['Until', MapTip.when(p.end) || 'Further notice'],
+            ]),
+          ]));
       }
       // Under every warning area and fire ground. Last to first, as each call
       // puts its area below the ones already moved.
@@ -11364,11 +10651,14 @@ function initPagerHoursFromStorage() {
         if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
         const p = f.properties || {};
         const marker = L.marker([lat, lon], { icon })
-          .bindTooltip('<div style="min-width:180px; max-width:280px; white-space:normal;">'
-            + _ttHeader('fa-solid fa-person-shelter', p.title || 'Safer place', '#4ade80', '#4ade8033', '#4ade80', p.state || '')
-            + (p.address ? `<div style="color:#e2e8f0; font-size:12px; margin-bottom:6px;">${escapeHtml(p.address)}</div>` : '')
-            + (p.kind ? `<div style="color:#cbd5e1; font-size:11px; margin-bottom:6px;">${escapeHtml(p.kind)}</div>` : '')
-            + '<div style="color:#94a3b8; font-size:11px;">A last resort if you cannot leave early or reach somewhere safer. It may not protect you from fire.</div></div>',
+          .bindTooltip(MapTip.tip({
+            color: '#4ade80', icon: 'fa-person-shelter', title: p.title || 'Safer place',
+            kind: ['Safer place', p.state].filter(Boolean).join(', '),
+          }, [
+            MapTip.lead(p.kind),
+            MapTip.rows([['Address', MapTip.place(p.address)]]),
+            MapTip.card('#facc15', { label: 'A last resort', text: 'Use it only if you cannot leave early or reach somewhere safer. It may not protect you from fire.' }),
+          ]),
             { direction: 'top', offset: [0, -10], opacity: 0.95 });
         _saferPlaceEntries.push({ marker, latlng: L.latLng(lat, lon), color: '#4ade80' });
       }
@@ -11475,27 +10765,22 @@ function initPagerHoursFromStorage() {
 
     function buildActAmbulanceTooltip(props) {
       const colour = actAmbulanceStatusColour(props.status);
-      let h = '<div style="min-width:210px; max-width:300px;">';
-      h += _ttHeader('fa-solid fa-truck-medical', props.title || 'Ambulance response', '#f9a8d4', '#ec489933', '#f9a8d4', 'ACT');
-      if (props.status) {
-        h += _ttSection('Status', colour, '236,72,153',
-          `<div style="color:${colour}; font-size:12px; font-weight:600;">${escapeHtml(props.status)}</div>`);
-      }
-      if (props.location_text) {
-        h += _ttSection('Suburb', '#f9a8d4', '236,72,153',
-          `<div style="color:#e2e8f0; font-size:12px;">${escapeHtml(props.location_text)}</div>`);
-      }
-      // How this response has moved, once a hover has fetched it.
-      h += renderFireChanges(getChangeTrail('act_ambulance', props.id), {
-        colorFor: (label, value) => (label === 'Status' ? actAmbulanceStatusColour(value) : '#e2e8f0'),
-      });
-      if (props.time_of_call || props.updated) {
-        let body = '';
-        if (props.time_of_call) body += `<div style="color:#94a3b8; font-size:11px;">Called: ${escapeHtml(props.time_of_call)}</div>`;
-        if (props.updated) body += `<div style="color:#94a3b8; font-size:11px;">Updated: ${escapeHtml(props.updated)}</div>`;
-        h += _ttSection('Timing', '#94a3b8', '148,163,184', body);
-      }
-      return h + '</div>';
+      const title = MapTip.clean(props.title);
+      return MapTip.tip({
+        color: colour, icon: 'fa-truck-medical',
+        title: MapTip.place(props.location_text) || title || 'Ambulance response', kind: 'Ambulance, ACT',
+      }, [
+        MapTip.lead(MapTip.sentence(MapTip.clean(props.status).toLowerCase())),
+        MapTip.rows([
+          ['Type', /^ambulance response$/i.test(title) ? '' : title],
+          ['Called', props.time_of_call],
+          ['Updated', props.updated],
+        ]),
+        // How this response has moved, once a hover has fetched it.
+        changesCardHtml(getChangeTrail('act_ambulance', props.id), {
+          colorFor: (label, value) => (label === 'Status' ? actAmbulanceStatusColour(value) : '#e2e8f0'),
+        }),
+      ]);
     }
 
     async function loadFloodsData() {
@@ -11618,7 +10903,10 @@ function initPagerHoursFromStorage() {
               if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
               const props = feature.properties || {};
               const pulseClass = isWithinMinutes(props.created, 15) ? 'rfs-pulse' : '';
-              const tooltip = buildTrafficTooltip(props);
+              const tooltip = () => buildRoadTooltip(
+                // The warnings arrive with a region and no state.
+                props.state ? props : { ...props, state: ({ Victoria: 'VIC', 'Western Australia': 'WA' })[props.region] || 'NSW' },
+                { color: '#38bdf8', icon: 'fa-water' });
               // The road feeds name their state; Victoria's and WA's
               // warnings are theirs; the rest is NSW's.
               const state = props.state
@@ -11800,35 +11088,26 @@ function initPagerHoursFromStorage() {
       const s = firmsConfidenceLabel(conf);
       return s.charAt(0).toUpperCase() + s.slice(1);
     }
-    function firmsSatelliteLine(props) {
-      // "NOAA-21 (VIIRS) · Daytime" or "Aqua (MODIS) · Nighttime".
-      const sat = escapeHtml(props.satellite_tag || props.satellite || '—');
-      const inst = escapeHtml(props.instrument || '');
-      const dn = props.daynight === 'D' ? 'Daytime'
-        : props.daynight === 'N' ? 'Nighttime' : '';
-      const left = inst ? `${sat} (${inst})` : sat;
-      return dn ? `${left} · ${dn}` : left;
-    }
     function firmsTooltip(props) {
       // One marker is one satellite detection — no aggregation — so this
       // always describes a single pixel.
-      const detectedAt = firmsFormatTime(props);
-      const ago = formatAgo(props.acq_datetime);
-      const maxFrp = Number(props.frp);
-      const intensityLabel = firmsIntensityLabel(maxFrp);
-      const intensityLine = `${Number.isFinite(maxFrp) ? maxFrp.toFixed(1) : '—'} MW <span style="color:#94a3b8;">(${intensityLabel})</span>`;
-      const conf = firmsConfidenceTitleCase(props.confidence);
-      const headline = `🔥 NASA FIRMS Hotspot`;
-      const footnote = `Pixel footprint ${(Number(props.scan_km) || 0.375).toFixed(2)} × ${(Number(props.track_km) || 0.375).toFixed(2)} km.`;
-      const agoTag = ago ? ` <span style="color:#94a3b8;font-size:10px;">(${ago})</span>` : '';
-      return `<div style="font-size:11px;line-height:1.5;">
-        <div style="font-weight:600;color:#fdba74;margin-bottom:4px;">${headline}</div>
-        <div><b>Detected:</b> ${detectedAt}${agoTag}</div>
-        <div><b>Fire intensity:</b> ${intensityLine}</div>
-        <div><b>Confidence:</b> ${conf}</div>
-        <div><b>Satellite:</b> ${firmsSatelliteLine(props)}</div>
-        <div style="color:#9ca3af;font-size:10px;margin-top:4px;">${footnote}</div>
-      </div>`;
+      const frp = Number(props.frp);
+      const size = (km) => (Number(km) || 0.375).toFixed(2);
+      return MapTip.tip({
+        color: '#f97316', icon: 'fa-satellite', title: 'Satellite hotspot', kind: 'NASA FIRMS',
+      }, [
+        MapTip.lead(Number.isFinite(frp) ? `${MapTip.sentence(firmsIntensityLabel(frp))} intensity` : 'Heat detected', MapTip.ago(props.acq_datetime)),
+        MapTip.grid([
+          ['Fire power', Number.isFinite(frp) ? `${frp.toFixed(1)} MW` : ''],
+          ['Confidence', firmsConfidenceTitleCase(props.confidence)],
+          ['Pass', { D: 'Day', N: 'Night' }[props.daynight]],
+        ]),
+        MapTip.rows([
+          ['Detected', firmsFormatTime(props)],
+          ['Satellite', [props.satellite_tag || props.satellite, props.instrument].filter(Boolean).join(', ')],
+        ]),
+        MapTip.note(`The heat is somewhere in a ${size(props.scan_km)} by ${size(props.track_km)} km area.`),
+      ]);
     }
 
 
@@ -13045,7 +12324,7 @@ function initPagerHoursFromStorage() {
           const color = AIS_TYPE_COLOR[t.key] || AIS_TYPE_COLOR.unspecified;
           const glyph = _ffAisTypeGlyph(t.key, color);
           const expanded = _aisExpandedTypes.has(t.key);
-          const subs = AIS_SUBTYPES[t.key] || [];
+          const subs = AisVocab.SUBTYPES[t.key] || [];
           // Hide the chevron when there's only one subtype (it'd be
           // identical to the parent — Navaid, HSC).
           const hasSubs = subs.length > 1;
@@ -13183,7 +12462,7 @@ function initPagerHoursFromStorage() {
           fillOpacity: firmsOpacityFor(p),
           interactive: true
         }).addTo(firmsLayer);
-        dot.bindTooltip(firmsTooltip(p), { sticky: true, opacity: 0.95 });
+        dot.bindTooltip(() => firmsTooltip(p), { sticky: true, opacity: 0.95 });
       }
     }
     // ==================== AIS / VESSELS ====================
@@ -13197,42 +12476,10 @@ function initPagerHoursFromStorage() {
       if (payload && payload.data && Array.isArray(payload.data.rows)) return payload.data.rows;
       return [];
     }
-    // GT_SHIPTYPE → main category (most specific signal MT exposes).
-    // Falls back to TYPE_NAME / TYPE_SUMMARY string match, then to
-    // the simplified SHIPTYPE code. Categories mirror MT's public
-    // filter UI: cargo, tanker, passenger, hsc, tug, fishing,
-    // pleasure, navaid, unspecified.
-    function aisCategoryFromVessel(v) {
-      const gt = String(v.GT_SHIPTYPE != null ? v.GT_SHIPTYPE : '');
-      if (gt && AIS_GT_TO_CATEGORY[gt]) return AIS_GT_TO_CATEGORY[gt];
-      const name = (v.TYPE_NAME || v.TYPE_SUMMARY || '').toLowerCase();
-      if (name) {
-        if (name.includes('tanker')) return 'tanker';
-        if (name.includes('cargo')) return 'cargo';
-        if (name.includes('passenger') || name.includes('ferry')) return 'passenger';
-        if (name.includes('high speed') || name.includes('hsc')) return 'hsc';
-        if (name.includes('tug') || name.includes('special') || name.includes('pilot')) return 'tug';
-        if (name.includes('fishing')) return 'fishing';
-        if (name.includes('pleasure') || name.includes('yacht') || name.includes('sailing')) return 'pleasure';
-        if (name.includes('navigation aid') || name.includes('navaid') || name.includes('aton')) return 'navaid';
-        if (name.includes('unspecified') || name.includes('unknown')) return 'unspecified';
-        return 'unspecified';
-      }
-      const t = parseInt(v.SHIPTYPE != null ? v.SHIPTYPE : v.TYPE, 10);
-      if (t === 7) return 'cargo';
-      if (t === 8) return 'tanker';
-      if (t === 6) return 'passenger';
-      if (t === 4) return 'hsc';
-      if (t === 3) return 'tug';
-      if (t === 2) return 'fishing';
-      if (t === 9) return 'pleasure';
-      if (t === 5) return 'navaid';
-      return 'unspecified';
-    }
-    // Returns the GT_SHIPTYPE id as a string, or '' if not present.
-    function aisGtSubtype(v) {
-      return String(v.GT_SHIPTYPE != null ? v.GT_SHIPTYPE : '');
-    }
+    // Which kind of ship: see js/ais-vocab.js.
+    const aisCategoryFromVessel = AisVocab.category;
+    // The GT_SHIPTYPE id as a string, or '' for one with no filter pill.
+    const aisGtSubtype = AisVocab.subtype;
     // STATUS_NAME (or numeric STATUS legacy) → filter bucket. MT's
     // public UI only exposes Underway / Anchored, so we collapse the
     // many AIS-spec status strings into those two plus an "other"
@@ -13251,114 +12498,6 @@ function initPagerHoursFromStorage() {
       if (s === 1 || s === 5) return 'anchored';
       return 'other';
     }
-    // GT_SHIPTYPE → human-readable subtype mapping, mirrored from MT's
-    // own /en/ajax_app_settings/get_app_settings response. Each main
-    // SHIPTYPE category exposes a list of finer-grained subtypes; we
-    // surface them as expandable pills under their parent type so the
-    // user can filter, e.g., "Tankers" down to just "LNG Tanker".
-    const AIS_SUBTYPES = {
-      cargo: [
-        { id: '21',  name: 'General Cargo' },
-        { id: '4',   name: 'Bulk Carrier' },
-        { id: '10',  name: 'Container Ship' },
-        { id: '55',  name: 'Ro-Ro / Vehicles' },
-        { id: '52',  name: 'Reefer' },
-        { id: '1',   name: 'Aggregates' },
-        { id: '8',   name: 'Cement' },
-        { id: '37',  name: 'Ore' },
-        { id: '27',  name: 'Livestock' },
-        { id: '32',  name: 'OBO' },
-        { id: '22',  name: 'Heavy Load' },
-        { id: '68',  name: 'Barge' },
-        { id: '70',  name: 'Inland Cargo' },
-        { id: '39',  name: 'Special Cargo' },
-        { id: '907', name: 'Other Cargo' },
-      ],
-      tanker: [
-        { id: '61',  name: 'Tanker' },
-        { id: '35',  name: 'Oil Products' },
-        { id: '12',  name: 'Crude Oil' },
-        { id: '36',  name: 'Oil / Chemical' },
-        { id: '9',   name: 'Chemical' },
-        { id: '29',  name: 'LPG' },
-        { id: '28',  name: 'LNG' },
-        { id: '5',   name: 'Bunkering' },
-        { id: '3',   name: 'Asphalt / Bitumen' },
-        { id: '66',  name: 'Water' },
-        { id: '69',  name: 'Inland Tanker' },
-        { id: '43',  name: 'Special Tanker' },
-        { id: '908', name: 'Other Tanker' },
-        { id: '20',  name: 'Floating Storage' },
-      ],
-      passenger: [
-        { id: '46',  name: 'Passenger' },
-        { id: '54',  name: 'Ro-Ro / Passenger' },
-        { id: '25',  name: 'Inland Passenger' },
-        { id: '45',  name: 'Passenger / Cargo' },
-        { id: '41',  name: 'Special Passenger' },
-        { id: '906', name: 'Other Passenger' },
-      ],
-      hsc: [
-        { id: '23', name: 'High Speed Craft' },
-      ],
-      tug: [
-        { id: '64',  name: 'Tug' },
-        { id: '51',  name: 'Pusher Tug' },
-        { id: '65',  name: 'Tug / Supply' },
-        { id: '59',  name: 'Special Tug' },
-        { id: '48',  name: 'Pilot Boat' },
-        { id: '60',  name: 'Supply Vessel' },
-        { id: '58',  name: 'Service Vessel' },
-        { id: '33',  name: 'Offshore Structure' },
-        { id: '13',  name: 'Dredger' },
-        { id: '53',  name: 'Research / Survey' },
-        { id: '11',  name: 'Crew Boat' },
-        { id: '47',  name: 'Patrol' },
-        { id: '6',   name: 'Cable Layer' },
-        { id: '26',  name: 'Landing Craft' },
-        { id: '34',  name: 'Offshore Vessel' },
-        { id: '2',   name: 'Anchor Handling' },
-        { id: '49',  name: 'Platform' },
-        { id: '19',  name: 'Floating Crane' },
-        { id: '14',  name: 'Drill Ship' },
-        { id: '57',  name: 'Search & Rescue' },
-        { id: '50',  name: 'Pollution Control' },
-        { id: '24',  name: 'Icebreaker' },
-        { id: '15',  name: 'Fire Fighting' },
-        { id: '62',  name: 'Training Ship' },
-        { id: '71',  name: 'Inland Tug' },
-        { id: '38',  name: 'Special Craft' },
-        { id: '30',  name: 'Military Ops' },
-        { id: '903', name: 'Other Tug / Special' },
-      ],
-      fishing: [
-        { id: '18',  name: 'Fishing Vessel' },
-        { id: '16',  name: 'Fish Carrier' },
-        { id: '63',  name: 'Trawler' },
-        { id: '40',  name: 'Special Fishing' },
-        { id: '902', name: 'Other Fishing' },
-      ],
-      pleasure: [
-        { id: '67',  name: 'Yacht' },
-        { id: '56',  name: 'Sailing Vessel' },
-        { id: '42',  name: 'Other Pleasure' },
-      ],
-      navaid: [
-        { id: '31', name: 'Navigation Aids' },
-      ],
-      unspecified: [
-        { id: '900', name: 'Unspecified' },
-      ],
-    };
-    // Reverse lookup: GT_SHIPTYPE id → main category key.
-    const AIS_GT_TO_CATEGORY = (() => {
-      const m = {};
-      for (const cat of Object.keys(AIS_SUBTYPES)) {
-        for (const s of AIS_SUBTYPES[cat]) m[s.id] = cat;
-      }
-      return m;
-    })();
-
     // Colours matched against MarineTraffic's public type-icon legend
     // (green cargo / red tankers / blue passenger / yellow HSC / cyan
     // tugs / orange fishing / pink pleasure / orange-diamond navaid /
@@ -13512,67 +12651,37 @@ function initPagerHoursFromStorage() {
     }
 
     function buildAisPopupHtml(v) {
-      const rawName = (v.SHIPNAME || v.NAME || 'Unknown vessel').toString();
+      const rawName = MapTip.clean(v.SHIPNAME || v.NAME);
       const isSatAis = rawName === '[SAT-AIS]';
-      const name = isSatAis ? 'Satellite AIS contact' : rawName;
-      const status = v.STATUS_NAME || '—';
-      const typeLabel = v.TYPE_NAME || v.TYPE_SUMMARY || ('Type ' + (v.SHIPTYPE != null ? v.SHIPTYPE : (v.TYPE != null ? v.TYPE : '—')));
       const cat = aisCategoryFromVessel(v);
-      const color = AIS_TYPE_COLOR[cat];
-      const speed = (v.SPEED != null && v.SPEED !== '') ? (parseFloat(v.SPEED) / 10).toFixed(1) + ' kn' : '—'; // MarineTraffic speed is in 1/10 knots
-      const course = (v.COURSE != null && v.COURSE !== '') ? parseFloat(v.COURSE).toFixed(0) + '°' : '—';
-      const heading = (v.HEADING != null && v.HEADING !== '' && v.HEADING !== '511') ? v.HEADING + '°' : '—';
-      const dest = v.DESTINATION || '—';
-      const eta = v.ETA || '—';
-      const flag = v.FLAG || '';
-      const dim = (v.LENGTH || v.L || '') + (v.WIDTH ? ' × ' + v.WIDTH + ' m' : (v.LENGTH ? ' m' : ''));
-      const draught = (v.DRAUGHT) ? (parseFloat(v.DRAUGHT) / 10).toFixed(1) + ' m' : '';
-      // ELAPSED is minutes since last position report. TIMESTAMP / LAST_POS is
-      // a fallback for older shapes.
-      const ts = (v.ELAPSED != null && v.ELAPSED !== '')
-        ? (parseInt(v.ELAPSED, 10) + ' min ago')
-        : (v.TIMESTAMP ? new Date((+v.TIMESTAMP) * 1000).toUTCString() : (v.LAST_POS || '—'));
-
-      function row(label, value) {
-        if (value == null || value === '' || value === '—') return '';
-        return '<div style="display:flex;gap:6px;font-size:12px;line-height:1.4;color:#e2e8f0;"><span style="color:#94a3b8;min-width:90px;">' + escapeHtml(label) + '</span><span style="font-weight:600;">' + escapeHtml(String(value)) + '</span></div>';
-      }
-      function section(title, body, accent) {
-        if (!body) return '';
-        return '<div style="padding:6px 8px;background:rgba(2,132,199,0.08);border-radius:6px;margin-bottom:8px;">' +
-          '<div style="color:' + (accent || '#7dd3fc') + ';font-weight:700;font-size:10px;letter-spacing:0.5px;margin-bottom:4px;">' + title + '</div>' +
-          body +
-        '</div>';
-      }
-
-      const idBody = [
-        row('MMSI', v.MMSI),
-        row('IMO', v.IMO),
-        row('Callsign', v.CALLSIGN),
-        row('Flag', flag),
-        row('Type', typeLabel),
-        row('Dimensions', dim || '—'),
-        row('Draught', draught)
-      ].join('');
-
-      const navBody = [
-        row('Status', status),
-        row('Speed', speed),
-        row('Course', course),
-        row('Heading', heading),
-        row('Destination', dest),
-        row('ETA', eta),
-        row('Last update', ts)
-      ].join('');
-
-      return '<div style="max-width:500px;font-family:system-ui,sans-serif;color:#e2e8f0;">' +
-        '<div style="font-size:15px;font-weight:700;color:' + color + ';margin-bottom:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
-          '<i class="fa-solid ' + (AIS_TYPE_ICON[cat] || 'fa-ship') + '"></i> ' + escapeHtml(name) +
-          ' <span style="background:' + color + ';color:#fff;font-size:10px;padding:2px 7px;border-radius:4px;font-weight:700;">' + escapeHtml(cat.toUpperCase()) + '</span>' +
-        '</div>' +
-        section('🛟 IDENTIFICATION', idBody) +
-        section('🧭 NAVIGATION', navBody) +
-      '</div>';
+      const num = (x) => (x != null && x !== '' && Number.isFinite(parseFloat(x)) ? parseFloat(x) : null);
+      const speed = num(v.SPEED); // 1/10 knots
+      const course = num(v.COURSE);
+      const length = num(v.LENGTH || v.L), width = num(v.WIDTH);
+      const mins = num(v.ELAPSED); // minutes since the last position report
+      const seen = mins != null ? Date.now() - mins * 60000 : MapTip.date(num(v.TIMESTAMP));
+      const status = MapTip.sentence(MapTip.clean(v.STATUS_NAME));
+      const moving = speed == null ? '' : speed <= 1 ? 'Stopped' : 'Under way';
+      return MapTip.tip({
+        color: AIS_TYPE_COLOR[cat], icon: AIS_TYPE_ICON[cat] || 'fa-ship',
+        title: isSatAis ? 'Satellite AIS contact' : AisVocab.name(rawName) || 'Unknown vessel',
+        kind: [AisVocab.kind(v), AisVocab.flag(v.FLAG)].filter(Boolean).join(', '),
+      }, [
+        MapTip.lead(status || moving, seen ? 'Seen ' + MapTip.ago(seen) : ''),
+        MapTip.grid([
+          ['Speed', speed != null ? (speed / 10).toFixed(1) + ' kn' : ''],
+          ['Course', course != null ? course.toFixed(0) + '°' : ''],
+          ['Size', length ? length + (width ? ' × ' + width : '') + ' m' : ''],
+        ]),
+        MapTip.rows([
+          ['To', v.DESTINATION],
+          ['ETA', v.ETA],
+          ['Draught', num(v.DRAUGHT) ? (num(v.DRAUGHT) / 10).toFixed(1) + ' m' : ''],
+          ['Callsign', v.CALLSIGN],
+          ['MMSI', v.MMSI],
+          ['IMO', num(v.IMO) ? v.IMO : ''],
+        ]),
+      ]);
     }
 
     // Marker index keyed by SHIP_ID so the floating vessel list can pan
@@ -13600,9 +12709,7 @@ function initPagerHoursFromStorage() {
         if (!aisStatusFilter[st]) return;
         if (aisHideDocked && aisIsDocked(v)) return;
         const gt = aisGtSubtype(v);
-        // Subtype map only contains entries the user has explicitly
-        // toggled OFF. Vessels with GT_SHIPTYPE not in the legend, or
-        // not yet in aisSubtypeFilter, pass through (treated as on).
+        // A ship whose subtype has no pill gives '' and always passes.
         if (gt && aisSubtypeFilter[gt] === false) return;
         // Age cutoff. Vessels with no ELAPSED value pass through —
         // dropping them would silently hide every vessel that
@@ -13623,8 +12730,8 @@ function initPagerHoursFromStorage() {
         const isSatAis = (v.SHIPNAME || '').toString() === '[SAT-AIS]';
         const icon = buildAisIcon(cat, isFinite(heading) && heading !== 511 ? heading : null, isSatAis, v);
         const id = _aisVesselId(v);
-        const marker = L.marker([lat, lon], { icon }).bindTooltip(buildAisPopupHtml(v), {
-          className: 'ais-tooltip', sticky: true, opacity: 0.97, direction: 'top'
+        const marker = L.marker([lat, lon], { icon }).bindTooltip(() => buildAisPopupHtml(v), {
+          sticky: true
         });
         // Click → pin tooltip + populate sidebar with the rich detail
         // card. Hover keeps working for un-pinned markers.
@@ -14179,7 +13286,8 @@ function initPagerHoursFromStorage() {
           labels: { ...aisLabelSettings },
           status: { ...aisStatusFilter },
           hideDocked: aisHideDocked,
-          subtypes: { ...aisSubtypeFilter },
+          // Not the old `subtypes`: its ids meant other kinds of ship.
+          shipKinds: { ...aisSubtypeFilter },
         },
       };
     }
@@ -14239,8 +13347,8 @@ function initPagerHoursFromStorage() {
         // Subtypes are keyed by vessel-type id and populated as the feed is
         // seen, so the target is empty at boot and _applyKnownKeys would copy
         // nothing. Assign the stored map wholesale, keeping only booleans.
-        if (p.ais.subtypes && typeof p.ais.subtypes === 'object') {
-          for (const [k, v] of Object.entries(p.ais.subtypes)) {
+        if (p.ais.shipKinds && typeof p.ais.shipKinds === 'object') {
+          for (const [k, v] of Object.entries(p.ais.shipKinds)) {
             if (typeof v === 'boolean') aisSubtypeFilter[k] = v;
           }
         }
@@ -14896,7 +14004,7 @@ function initPagerHoursFromStorage() {
             // Built when it opens, from the record as it is then. Rebuilding
             // every marker's tooltip HTML on every pass was most of the pass.
             .bindTooltip(() => buildAdsbTooltipHtml(_adsbGet(hex) || a), {
-              className: 'ais-tooltip adsb-tooltip adsb-ac-tooltip', sticky: true, opacity: 0.97, direction: 'top'
+              className: 'adsb-tooltip adsb-ac-tooltip', sticky: true, opacity: 0.97, direction: 'top'
             });
           // Click → pin tooltip + highlight the list row (AIS pattern).
           marker.on('click', (ev) => {
@@ -17420,7 +16528,7 @@ function initPagerHoursFromStorage() {
       group.bindTooltip((l) => _aeroHeading(kind, (l.feature || {}).properties || {}), {
         sticky: true,
         direction: 'top',
-        className: 'ais-tooltip adsb-tooltip aero-tooltip',
+        className: 'adsb-tooltip aero-tooltip',
       });
       // Detail goes to the aircraft detail card, not a popup anchored to the
       // shape. A popup over an airfield covers the airspace around it — which
@@ -17925,11 +17033,11 @@ function initPagerHoursFromStorage() {
             existing.marker.setIcon(buildTransportIcon(v));
             existing.iconKey = key;
           }
-          existing.marker.setTooltipContent(buildTransportTooltipHtml(v));
+          existing.marker.setTooltipContent(() => buildTransportTooltipHtml(v));
         } else {
           const marker = L.marker([dispLat, dispLon], { icon: buildTransportIcon(v) })
-            .bindTooltip(buildTransportTooltipHtml(v), {
-              className: 'ais-tooltip', sticky: true, opacity: 0.97, direction: 'top'
+            .bindTooltip(() => buildTransportTooltipHtml(v), {
+              sticky: true
             });
           // Click → route track + trip timetable. Look the vehicle up
           // fresh so a marker that survived many ticks uses current data.
@@ -18053,48 +17161,33 @@ function initPagerHoursFromStorage() {
 
     function buildTransportTooltipHtml(v) {
       const modeDef = TRANSPORT_MODE_BY_KEY[v.mode];
-      const modeColor = transportModeColor(v.mode);
-      const bg = (v.route && v.route.color) || modeColor;
-      const fg = (v.route && v.route.textColor) || '#fff';
-      function row(label, value) {
-        if (value == null || value === '' || value === '—') return '';
-        return '<div style="display:flex;gap:6px;font-size:12px;line-height:1.4;color:#e2e8f0;"><span style="color:#94a3b8;min-width:90px;">' + escapeHtml(label) + '</span><span style="font-weight:600;">' + escapeHtml(String(value)) + '</span></div>';
-      }
-      // Server ageSec is age at fetch time — add the client-side delta
-      // so a tooltip left open doesn't read "3s" forever.
+      const route = v.route || {};
       // posTime is absolute (epoch secs) → exact age even when the
       // backend served a stale SWR snapshot (whose ageSec was computed
-      // at that snapshot's BUILD time and understates). The old
-      // ageSec+receipt-delta stays as the fallback for old backends /
-      // TfNSW rows without a timestamp.
+      // at that snapshot's BUILD time and understates). ageSec plus the
+      // time since it arrived is the fallback for rows without one.
       const age = (typeof v.posTime === 'number' && v.posTime > 0)
         ? Math.max(0, Math.round(Date.now() / 1000 - v.posTime))
         : v.ageSec != null
           ? Math.round(v.ageSec + Math.max(0, (Date.now() - _transportFetchedAt) / 1000))
           : null;
-      const comfort = [
-        v.wheelchair === true ? '♿ accessible' : null,
-        v.aircon === true ? '❄ air-con' : null
-      ].filter(Boolean).join(' · ');
-      const body = [
-        row('Route', v.route && v.route.longName),
-        row('Destination', v.headsign ? v.headsign + (v.headsignSub ? ' (' + v.headsignSub + ')' : '') : null),
-        row('Operator', v.agency),
-        row('Speed', v.speedKmh != null ? Math.round(v.speedKmh) + ' km/h' + (v.speedEstimated ? ' (est.)' : '') : null),
-        row('Occupancy', v.occupancy != null ? TRANSPORT_OCCUPANCY[v.occupancy] : null),
-        row('Vehicle', v.model),
-        row('Comfort', comfort || null),
-        row('Position age', age != null ? age + 's' : null)
-      ].join('');
-      const chip = v.route && v.route.name
-        ? '<span style="background:' + bg + ';color:' + fg + ';font-size:11px;padding:2px 8px;border-radius:4px;font-weight:700;">' + escapeHtml(v.route.name) + '</span>'
-        : '';
-      return '<div style="max-width:400px;font-family:system-ui,sans-serif;color:#e2e8f0;">' +
-        '<div style="font-size:14px;font-weight:700;color:' + modeColor + ';margin-bottom:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
-          chip + escapeHtml(modeDef ? modeDef.label : 'Transport') +
-        '</div>' +
-        '<div style="padding:6px 8px;background:rgba(148,163,184,0.08);border-radius:6px;">' + body + '</div>' +
-      '</div>';
+      const to = v.headsign ? v.headsign + (v.headsignSub ? ' (' + v.headsignSub + ')' : '') : '';
+      const mode = modeDef ? modeDef.label : 'Transport';
+      return MapTip.tip({
+        color: route.color || transportModeColor(v.mode), icon: (modeDef && modeDef.icon) || 'fa-train-subway',
+        title: route.name || mode, kind: [route.name ? mode : '', v.agency].filter(Boolean).join(', '),
+      }, [
+        MapTip.lead(to ? 'To ' + to : '', age != null ? (age < 90 ? age + ' s ago' : Math.round(age / 60) + ' min ago') : ''),
+        MapTip.grid([
+          ['Speed', v.speedKmh != null ? Math.round(v.speedKmh) + ' km/h' + (v.speedEstimated ? ' (est.)' : '') : ''],
+          ['Room', MapTip.sentence(TRANSPORT_OCCUPANCY[v.occupancy] || '')],
+        ]),
+        MapTip.rows([
+          ['Route', route.longName],
+          ['Vehicle', v.model],
+          ['Has', MapTip.sentence([v.wheelchair === true ? 'wheelchair access' : '', v.aircon === true ? 'air conditioning' : ''].filter(Boolean).join(', '))],
+        ]),
+      ]);
     }
 
     async function loadTransportStops() {
@@ -18145,35 +17238,22 @@ function initPagerHoursFromStorage() {
             iconSize: [14, 14],
             iconAnchor: [7, 7]
           });
-          // Mode chips in official mode colours; secondary feeds
-          // (temp/school buses) get readable labels on neutral chips.
-          const MODE_CHIP_LABELS = { tempbuses: 'Temp buses', schoolbuses: 'School buses', coach: 'Coaches' };
-          const modeChips = (s.modes || []).map((m) => {
-            const def = TRANSPORT_MODE_BY_KEY[m];
-            const label = def ? def.label : (MODE_CHIP_LABELS[m] || m.charAt(0).toUpperCase() + m.slice(1));
-            const bg = def ? def.color : '#475569';
-            return '<span style="background:' + bg + ';color:#fff;font-size:9px;padding:1.5px 6px;border-radius:3px;font-weight:700;white-space:nowrap;">' + escapeHtml(label) + '</span>';
-          }).join('');
-          const wcChip = s.wheelchair === true
-            ? '<span style="background:rgba(34,197,94,0.2);color:#4ade80;font-size:9px;padding:1.5px 6px;border-radius:3px;font-weight:700;white-space:nowrap;"><i class="fa-solid fa-wheelchair" style="font-size:8px;"></i> Accessible</span>'
-            : '';
-          const acc = (s.accessibility || []).slice(0, 5);
-          const accHtml = acc.length
-            ? '<div style="margin-top:5px;padding-top:5px;border-top:1px solid rgba(148,163,184,0.15);font-size:9.5px;color:#94a3b8;line-height:1.55;">' +
-              acc.map((a) => '<div><i class="fa-solid fa-circle-check" style="color:#22c55e;font-size:8px;margin-right:5px;"></i>' + escapeHtml(a) + '</div>').join('') +
-              '</div>'
-            : '';
-          const tip =
-            '<div style="max-width:300px;font-family:system-ui,sans-serif;color:#e2e8f0;">' +
-              '<div style="font-weight:700;font-size:13px;color:' + color + ';">' + escapeHtml(s.name) +
-                (s.locality ? ' <span style="color:#64748b;font-size:10px;font-weight:500;">' + escapeHtml(s.locality) + '</span>' : '') +
-              '</div>' +
-              ((modeChips || wcChip) ? '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px;">' + modeChips + wcChip + '</div>' : '') +
-              accHtml +
-            '</div>';
+          const MODE_NAMES = { tempbuses: 'Temporary buses', schoolbuses: 'School buses', coach: 'Coaches' };
+          const modes = (s.modes || []).map((m) => (TRANSPORT_MODE_BY_KEY[m] || {}).label
+            || MODE_NAMES[m] || MapTip.label(m)).join(', ');
+          const tip = MapTip.tip({
+            color, icon: 'fa-train', title: s.name, kind: ['Stop', MapTip.place(s.locality)].filter(Boolean).join(', '),
+          }, [
+            MapTip.lead(modes),
+            s.wheelchair === true || (s.accessibility || []).length ? MapTip.card('#22c55e', {
+              label: 'Access', title: s.wheelchair === true ? 'Wheelchair accessible' : '',
+              text: (s.accessibility || []).slice(0, 5).join('\n'),
+            }) : '',
+            MapTip.note('Click for departures.'),
+          ]);
           const stopMarker = L.marker([s.lat, s.lon], { icon: icon, zIndexOffset: -100 })
             .bindTooltip(tip, {
-              className: 'ais-tooltip', sticky: true, opacity: 0.97, direction: 'top'
+              sticky: true
             });
           // Click → departures board for this station.
           stopMarker.on('click', (ev) => {
@@ -19502,7 +18582,7 @@ function initPagerHoursFromStorage() {
             sticky: true,
             direction: 'top',
             opacity: 0.97,
-            className: 'ais-tooltip adsb-tooltip',
+            className: 'adsb-tooltip',
           });
           // Click: the shared detail card (the aircraft card), not a popup —
           // a popup anchored to the tower covers the towers around it, and
@@ -19541,7 +18621,7 @@ function initPagerHoursFromStorage() {
       ].filter(Boolean).join(' · ');
       if (cc) bits.push('<span class="adsb-dc-freq">' + cc + '</span>');
       if (info) {
-        bits.push('<span class="rpt-live-chip">● Monitoring</span>');
+        bits.push('<span class="rpt-live-chip">Monitoring</span>');
       }
       return bits.join('<br>');
     }
@@ -19622,10 +18702,11 @@ function initPagerHoursFromStorage() {
     // Traffic Cameras + Airport Weather Cameras + Central Watch Fire Tower Cameras
     // Per-jurisdiction look for the roadside camera layers. Same marker
     // shape throughout; only the colour, glyph and label change.
+    const CAMERA_CLICK_NOTE = MapTip.note('Click for full screen. Ctrl+click to pick several.');
     const CAMERA_STYLES = {
-      traffic:  { color: '#8b5cf6', dark: '#7c3aed', icon: 'fa-video', fallbackTitle: 'Traffic Camera', direct: true },
-      qld:      { color: '#8b5cf6', dark: '#7c3aed', icon: 'fa-video', fallbackTitle: 'QLD Traffic Camera', direct: true },
-      qldflood: { color: '#3b82f6', dark: '#2563eb', icon: 'fa-droplet', fallbackTitle: 'QLD Flood Camera', direct: true },
+      traffic:  { color: '#8b5cf6', dark: '#7c3aed', icon: 'fa-video', fallbackTitle: 'Traffic Camera', kind: 'Traffic camera, NSW', direct: true },
+      qld:      { color: '#8b5cf6', dark: '#7c3aed', icon: 'fa-video', fallbackTitle: 'QLD Traffic Camera', kind: 'Traffic camera, QLD', direct: true },
+      qldflood: { color: '#3b82f6', dark: '#2563eb', icon: 'fa-droplet', fallbackTitle: 'QLD Flood Camera', kind: 'Flood camera, QLD', direct: true },
     };
 
     /**
@@ -19655,24 +18736,22 @@ function initPagerHoursFromStorage() {
         });
         const marker = L.marker([lat, lon], { icon }).addTo(subLayer);
 
-        // Build detailed camera tooltip with live image
-        let tooltip = `<div style="max-width:350px; color:#fff !important;">`;
-        tooltip += `<strong style="font-size:13px; color:#fff !important;">${escapeHtml(props.title || style.fallbackTitle)}</strong>`;
-        if (props.view) tooltip += `<br><span style="color:#e2e8f0 !important;">${escapeHtml(props.view)}</span>`;
-        if (props.direction) tooltip += `<br><span style="color:#fbbf24 !important;">🧭 Direction: ${escapeHtml(props.direction)}</span>`;
-        if (props.region) tooltip += `<br><span style="color:#a5f3fc !important;">📍 Region: ${escapeHtml(props.region)}</span>`;
-        if (props.imageUrl) {
-          // Add cache-busting timestamp for live updates
-          const imgUrl = props.imageUrl + (props.imageUrl.includes('?') ? '&' : '?') + '_t=' + Date.now();
-          const directAttr = style.direct ? ' data-direct="1"' : '';
-          tooltip += `<br><img class="camera-live-img" data-base-url="${escapeHtml(props.imageUrl)}"${directAttr} src="${escapeHtml(imgUrl)}" style="max-width:320px; margin-top:6px; border-radius:4px; border:1px solid #475569;" onerror="this.style.display='none'">`;
-          tooltip += `<br><span style="color:#cbd5e1 !important; font-size:10px;">📷 Click=fullscreen · Ctrl+Click=select multiple</span>`;
-        }
-        // Upstream tells us who supplies the image and how often it moves —
-        // worth saying, since some flood cameras only refresh every 30 min.
-        if (props.note) tooltip += `<br><span style="color:#94a3b8 !important; font-size:10px;">${escapeHtml(props.note)}</span>`;
-        if (props.credit) tooltip += `<br><span style="color:#94a3b8 !important; font-size:10px;">📸 ${escapeHtml(props.credit)}</span>`;
-        tooltip += `</div>`;
+        const tooltip = () => MapTip.tip({
+          color: style.color, icon: style.icon, title: props.title || style.fallbackTitle,
+          kind: style.kind,
+        }, [
+          MapTip.image(props.imageUrl, { live: true, direct: style.direct }),
+          MapTip.rows([
+            ['View', props.view],
+            ['Looking', MapTip.direction(props.direction)],
+            ['Region', MapTip.region(props.region)],
+          ]),
+          // Upstream tells us who supplies the image and how often it moves —
+          // worth saying, since some flood cameras only refresh every 30 min.
+          MapTip.note(props.note),
+          MapTip.note(props.credit),
+          props.imageUrl ? CAMERA_CLICK_NOTE : '',
+        ]);
 
         marker.bindTooltip(tooltip, {
           direction: 'top',
@@ -19773,22 +18852,14 @@ function initPagerHoursFromStorage() {
             });
             const marker = L.marker([lat, lon], { icon }).addTo(cameraSubLayers.aviation);
             
-            // Build tooltip for airport camera
-            let tooltip = `<div style="max-width:350px; color:#fff !important;">`;
-            tooltip += `<strong style="font-size:13px; color:#fff !important;">✈️ ${escapeHtml(props.title || 'Airport Camera')}</strong>`;
-            tooltip += `<br><span class="pill" style="background:#06b6d4; color:#fff; padding:2px 8px; border-radius:10px; font-size:10px; display:inline-block; margin-top:4px;">Weather Camera</span>`;
-            if (props.state_full) tooltip += `<br><span style="color:#a5f3fc !important;">📍 ${escapeHtml(props.state_full)}</span>`;
-            if (props.imageUrl) {
-              // Add cache-busting timestamp for live updates
-              const imgUrl = props.imageUrl + (props.imageUrl.includes('?') ? '&' : '?') + 'v=' + Date.now();
-              tooltip += `<br><img class="camera-live-img" data-base-url="${escapeHtml(props.imageUrl)}" src="${escapeHtml(imgUrl)}" style="max-width:320px; margin-top:6px; border-radius:4px; border:1px solid #475569;" onerror="this.style.display='none'">`;
-              tooltip += `<br><span style="color:#cbd5e1 !important; font-size:10px;">📷 Click=fullscreen · Ctrl+Click=select multiple</span>`;
-            }
-            if (props.link) {
-              tooltip += `<br><a href="${safeUrl(props.link)}" target="_blank" style="color:#67e8f9 !important; font-size:11px; text-decoration:underline;">View all cameras at this airport →</a>`;
-            }
-            tooltip += `</div>`;
-            
+            const tooltip = () => MapTip.tip({
+              color: '#22d3ee', icon: 'fa-plane', title: props.title || 'Airport camera',
+              kind: ['Weather camera', MapTip.clean(props.state_full)].filter(Boolean).join(', '),
+            }, [
+              MapTip.image(props.imageUrl, { live: true }),
+              MapTip.note('Click for every camera at this airport. Ctrl+click to pick several.'),
+            ]);
+
             marker.bindTooltip(tooltip, {
               direction: 'top',
               offset: [0, -12],
@@ -19856,22 +18927,15 @@ function initPagerHoursFromStorage() {
           
           // Use first camera's image for tooltip preview
           const previewCamera = site.cameras[0];
-          const previewUrl = previewCamera.imageUrl + (previewCamera.imageUrl.includes('?') ? '&' : '?') + '_t=' + Date.now();
-          
-          // Build tooltip for fire tower site
-          let tooltip = `<div style="max-width:350px; color:#fff !important;">`;
-          tooltip += `<strong style="font-size:13px; color:#fff !important;">🔥 ${escapeHtml(site.siteName || 'Fire Watch Tower')}</strong>`;
-          tooltip += `<br><span class="pill" style="background:#f97316; color:#fff; padding:2px 8px; border-radius:10px; font-size:10px; display:inline-block; margin-top:4px;">Central Watch${cameraCount > 1 ? ` · ${cameraCount} cameras` : ''}</span>`;
-          if (site.state) tooltip += `<br><span style="color:#a5f3fc !important;">🗺️ ${escapeHtml(site.state)}</span>`;
-          if (site.altitude) tooltip += `<br><span style="color:#67e8f9 !important;">⛰️ Elevation: ${site.altitude}m</span>`;
-          tooltip += `<br><img class="camera-live-img" data-base-url="${escapeHtml(previewCamera.imageUrl)}" src="${escapeHtml(previewUrl)}" loading="lazy" style="max-width:320px; margin-top:6px; border-radius:4px; border:1px solid #475569;" onerror="this.style.display='none';">`;
-          if (cameraCount > 1) {
-            tooltip += `<br><span style="color:#fbbf24 !important; font-size:10px;">📷 Click to view all ${cameraCount} camera angles</span>`;
-          } else {
-            tooltip += `<br><span style="color:#cbd5e1 !important; font-size:10px;">📷 Click=fullscreen · Ctrl+Click=select</span>`;
-          }
-          tooltip += `</div>`;
-          
+          const tooltip = () => MapTip.tip({
+            color: '#f97316', icon: 'fa-tower-observation', title: site.siteName || 'Fire watch tower',
+            kind: ['Fire tower camera', MapTip.clean(site.state)].filter(Boolean).join(', '),
+          }, [
+            MapTip.image(previewCamera.imageUrl, { live: true }),
+            MapTip.rows([['Elevation', site.altitude ? `${site.altitude} m` : ''], ['Source', 'Central Watch']]),
+            cameraCount > 1 ? MapTip.note(`Click to see all ${cameraCount} cameras.`) : CAMERA_CLICK_NOTE,
+          ]);
+
           marker.bindTooltip(tooltip, {
             direction: 'top',
             offset: [0, -12],
@@ -20051,241 +19115,86 @@ function initPagerHoursFromStorage() {
       const text = w.text.replace(/\.$/, '');
       const m = /^(.*?\bwarning(?: summary)?)\s+(?:for\s+(.+)|\((.+)\))$/i.exec(text);
       const name = m ? m[1] : text;
-      const rawArea = m ? (m[2] || m[3]) : '';
-      const area = rawArea.charAt(0).toUpperCase() + rawArea.slice(1);
       const [, icon, color] = BEACH_WARNING_STYLES.find(([re]) => re.test(name))
         || [null, 'fa-triangle-exclamation', '#fca5a5'];
-      const issued = w.time ? new Date(w.time).toLocaleString('en-AU', {
-        weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
-        hour: 'numeric', minute: '2-digit', timeZoneName: 'short'
-      }) : '';
-      const ago = w.time ? formatAgo(w.issuedAt) : '';
-
-      let html = `<div style="padding:5px 8px; margin-top:4px; background:rgba(255,255,255,0.05); border-left:3px solid ${color}; border-radius:4px;">`;
-      html += `<div style="color:#f1f5f9; font-size:12px; font-weight:700;"><i class="fa-solid ${icon}" style="color:${color}; margin-right:5px;"></i>${escapeHtml(name)}</div>`;
-      if (area) html += `<div style="color:#cbd5e1; font-size:11px; margin-top:2px;">${escapeHtml(area)}</div>`;
-      if (issued) {
-        html += `<div style="color:#94a3b8; font-size:10px; margin-top:3px;"><i class="fa-regular fa-clock" style="margin-right:4px;"></i>Issued ${escapeHtml(issued)}${ago ? ` (${escapeHtml(ago)})` : ''}</div>`;
-      }
-      return html + `</div>`;
+      return MapTip.card(color, {
+        label: 'BOM warning', icon, title: name,
+        text: [MapTip.sentence(m ? (m[2] || m[3]) : ''), w.time ? `Issued ${MapTip.when(w.time)}` : ''].filter(Boolean).join('\n'),
+      });
     }
 
     function buildBeachTooltipContent(beach, detail, filterBeachwatch = true, filterBeachsafe = true) {
       // Determine which data sources are active AND enabled by filters
       const hasBeachwatch = filterBeachwatch && beach.hasBeachwatch && (beach.quality || beach.pollutionForecast);
       const hasBeachsafe = filterBeachsafe && (beach.hasBeachSafe || !!detail);
+      const d = (filterBeachsafe && detail) || null;
+      const num = (v) => (v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
+      const deg = (v) => (num(v) != null ? `${Math.round(num(v))}°` : '');
+      const parts = [];
 
-      let html = `<div style="max-width:360px; font-family: system-ui, sans-serif; color:#e2e8f0;">`;
-
-      // Header — name + source pills
-      html += `<div style="font-size:15px; font-weight:700; color:#22c55e; margin-bottom:8px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">`;
-      html += `<i class="fa-solid fa-umbrella-beach"></i> ${escapeHtml(beach.name)}`;
-      if (hasBeachwatch) {
-        html += ` <span style="background:#06b6d4; color:#fff; font-size:10px; padding:2px 7px; border-radius:4px; font-weight:700;">Beachwatch</span>`;
-      }
+      let patrol = '';
       if (hasBeachsafe) {
-        html += ` <span style="background:#3b82f6; color:#fff; font-size:10px; padding:2px 7px; border-radius:4px; font-weight:700;">BeachSafe</span>`;
+        patrol = d ? MapTip.patrol(d.status, d.isPatrolledToday, d.patrolStart, d.patrolEnd)
+          : MapTip.patrol(beach.beachStatus, beach.patrolled, beach.patrolStart, beach.patrolEnd);
       }
-      html += `</div>`;
+      const w = d ? (d.weather || {}) : hasBeachsafe ? (beach.weather || {}) : {};
+      const lo = deg(w.air_temperature_minimum), hi = deg(w.air_temperature_maximum);
+      const sky = MapTip.clean(w.precis).replace(/\.$/, '');
+      parts.push(patrol === 'Closed' ? MapTip.card('#ef4444', { icon: 'fa-ban', title: 'Beach closed' }) : MapTip.lead(patrol));
 
-      // Status + patrol summary line (beachsafe data)
-      const status = detail ? detail.status : (beach.beachStatus || '');
-      const isPatrolled = detail ? detail.isPatrolledToday : beach.patrolled;
-      const pStart = detail ? detail.patrolStart : (beach.patrolStart || '');
-      const pEnd = detail ? detail.patrolEnd : (beach.patrolEnd || '');
-      if (filterBeachsafe && (status || isPatrolled)) {
-        html += `<div style="display:flex; align-items:center; gap:6px; margin-bottom:8px; flex-wrap:wrap;">`;
-        if (status && status.toLowerCase() !== 'unknown') {
-          const statusColor = status.toLowerCase() === 'open' ? '#22c55e' : status.toLowerCase() === 'closed' ? '#ef4444' : '#f59e0b';
-          html += `<span style="background:${statusColor}22; color:${statusColor}; font-size:10px; padding:2px 7px; border-radius:4px; font-weight:700;">${escapeHtml(status)}</span>`;
-        }
-        if (isPatrolled) {
-          html += `<span style="color:#22c55e; font-size:11px; font-weight:600;"><i class="fa-solid fa-flag"></i> Patrolled${pStart && pEnd ? ` ${pStart}–${pEnd}` : ''}</span>`;
-        }
-        html += `</div>`;
-      }
+      const wind = num(w.wind_spd_kmh);
+      const tide = d && d.currentTide;
+      const uv = d && d.currentUV;
+      const swell = num(w.swell);
+      parts.push(MapTip.grid([
+        ['Air', deg(w.air_temp)],
+        ['Water', deg(w.water_temperatures)],
+        ['Swell', swell != null ? `${swell.toFixed(1)} m` : ''],
+        ['Wind', wind == null ? '' : wind === 0 ? 'Calm' : `${MapTip.clean(w.wind_dir)} ${Math.round(wind)} km/h`],
+        ['UV', uv && num(uv.index) != null ? [uv.index, MapTip.clean(uv.status).toLowerCase()].filter(Boolean).join(', ') : ''],
+        ['Tide', tide ? [MapTip.sentence(MapTip.clean(tide.state)), num(tide.height) != null ? `${tide.height} m` : ''].filter(Boolean).join(', ') : ''],
+      ]));
 
-      // === WATER QUALITY (Beachwatch only — pollution info) ===
+      // BOM warnings come before the reading matter.
+      if (d) parts.push(...latestBeachWarnings(d.todays_marine_warnings).slice(0, 2).map(beachWarningHtml));
+
       if (hasBeachwatch) {
-        const q = (beach.quality || '').toLowerCase();
-        let qColor = '#6b7280', qEmoji = '⚪';
-        if (q === 'good') { qColor = '#22c55e'; qEmoji = '🟢'; }
-        else if (q === 'fair') { qColor = '#f59e0b'; qEmoji = '🟡'; }
-        else if (q === 'poor' || q === 'bad') { qColor = '#ef4444'; qEmoji = '🔴'; }
-
-        html += `<div style="padding:6px 8px; background:rgba(103,232,249,0.08); border-radius:6px; margin-bottom:8px;">`;
-        html += `<div style="color:#67e8f9; font-weight:700; font-size:10px; letter-spacing:0.5px; margin-bottom:4px;">💧 WATER QUALITY</div>`;
-        if (q && q !== 'unknown') {
-          html += `<span style="font-size:13px;">${qEmoji}</span> <span style="color:${qColor}; font-weight:600; font-size:12px;">${escapeHtml(beach.quality)}</span>`;
-        }
-        if (beach.pollutionForecast) {
-          let pColor = '#6b7280';
-          if (beach.pollutionForecast.toLowerCase() === 'unlikely') pColor = '#22c55e';
-          else if (beach.pollutionForecast.toLowerCase() === 'possible') pColor = '#f59e0b';
-          else if (beach.pollutionForecast.toLowerCase() === 'likely') pColor = '#ef4444';
-          html += `${q && q !== 'unknown' ? '<br>' : ''}<span style="color:#7dd3fc; font-size:11px;">🌧️ Pollution:</span> <span style="color:${pColor}; font-weight:600; font-size:11px;">${escapeHtml(beach.pollutionForecast)}</span>`;
-        }
-        if (beach.lastSample) {
-          try {
-            const sampleDate = new Date(beach.lastSample).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
-            html += `<br><span style="color:#94a3b8; font-size:10px;">📅 Sampled: ${sampleDate}</span>`;
-          } catch(e) {}
-        }
-        html += `</div>`;
+        const quality = MapTip.clean(beach.quality), pollution = MapTip.clean(beach.pollutionForecast);
+        const colour = { good: '#22c55e', fair: '#f59e0b', poor: '#ef4444', bad: '#ef4444', unlikely: '#22c55e', possible: '#f59e0b', likely: '#ef4444' };
+        const sampled = MapTip.date(beach.lastSample);
+        parts.push(MapTip.card(colour[quality.toLowerCase()] || colour[pollution.toLowerCase()], {
+          label: 'Water quality', title: quality,
+          text: [pollution ? `Pollution ${pollution.toLowerCase()}.` : '', sampled ? `Sampled ${MapTip.when(sampled).split(',')[0]}.` : ''].filter(Boolean).join(' '),
+        }));
       }
 
-      // === WEATHER (BeachSafe only) ===
-      const w = filterBeachsafe ? (detail ? detail.weather : (beach.hasBeachSafe ? (beach.weather || {}) : null)) : null;
-      if (w && (w.air_temp || w.water_temperatures || w.swell || w.wind_spd_kmh || w.precis)) {
-        html += `<div style="padding:6px 8px; background:rgba(251,191,36,0.08); border-radius:6px; margin-bottom:8px;">`;
-        html += `<div style="color:#fcd34d; font-weight:700; font-size:10px; letter-spacing:0.5px; margin-bottom:4px;"><i class="fa-solid fa-cloud-sun"></i> WEATHER</div>`;
-        if (w.precis) {
-          html += `<div style="color:#e2e8f0; font-size:11px; margin-bottom:4px;">${escapeHtml(w.precis)}</div>`;
-        }
-        html += `<div style="display:grid; grid-template-columns:repeat(2, 1fr); gap:4px;">`;
-        if (w.air_temp) {
-          html += `<div style="background:rgba(255,255,255,0.06); padding:3px 6px; border-radius:4px; text-align:center;">`;
-          html += `<span style="color:#e2e8f0; font-size:11px;"><i class="fa-solid fa-temperature-half"></i> Air ${w.air_temp}°C</span></div>`;
-        }
-        if (w.water_temperatures) {
-          html += `<div style="background:rgba(255,255,255,0.06); padding:3px 6px; border-radius:4px; text-align:center;">`;
-          html += `<span style="color:#e2e8f0; font-size:11px;"><i class="fa-solid fa-water"></i> Water ${w.water_temperatures}°C</span></div>`;
-        }
-        if (w.swell) {
-          html += `<div style="background:rgba(255,255,255,0.06); padding:3px 6px; border-radius:4px; text-align:center;">`;
-          html += `<span style="color:#e2e8f0; font-size:11px;">🌊 Swell ${w.swell}m</span></div>`;
-        }
-        if (w.wind_dir && w.wind_spd_kmh) {
-          html += `<div style="background:rgba(255,255,255,0.06); padding:3px 6px; border-radius:4px; text-align:center;">`;
-          html += `<span style="color:#e2e8f0; font-size:11px;">💨 ${w.wind_dir} ${w.wind_spd_kmh}km/h</span></div>`;
-        }
-        if (w.air_temperature_maximum && w.air_temperature_minimum) {
-          html += `<div style="background:rgba(255,255,255,0.06); padding:3px 6px; border-radius:4px; text-align:center; grid-column: span 2;">`;
-          html += `<span style="color:#e2e8f0; font-size:11px;">📊 Min ${w.air_temperature_minimum}°C / Max ${w.air_temperature_maximum}°C</span></div>`;
-        }
-        html += `</div></div>`;
+      const hazard = d ? Number(d.hazard) || 0 : 0;
+      if (hazard > 0) {
+        const colour = hazard >= 8 ? '#ef4444' : hazard >= 6 ? '#f97316' : hazard >= 4 ? '#f59e0b' : hazard >= 2 ? '#eab308' : '#22c55e';
+        parts.push(MapTip.card(colour, { label: 'General hazard rating', title: `${hazard} out of 10` }));
       }
 
-      // === TIDE (detail only, beachsafe) ===
-      if (filterBeachsafe && detail && detail.currentTide) {
-        const tide = detail.currentTide;
-        const tideIcon = tide.state === 'high' ? '🔺' : '🔻';
-        html += `<div style="padding:6px 8px; background:rgba(34,211,238,0.08); border-radius:6px; margin-bottom:8px;">`;
-        html += `<div style="color:#22d3ee; font-weight:700; font-size:10px; letter-spacing:0.5px; margin-bottom:4px;">🌊 TIDE</div>`;
-        html += `<span style="color:#e2e8f0; font-size:12px;">${tideIcon} ${escapeHtml((tide.state || '').charAt(0).toUpperCase() + (tide.state || '').slice(1))} tide — ${tide.height}m</span>`;
-        if (tide.date_time_local) {
-          try {
-            const tideTime = new Date(tide.date_time_local.replace(' ', 'T')).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' });
-            html += ` <span style="color:#94a3b8; font-size:10px;">at ${tideTime}</span>`;
-          } catch(e) {}
-        }
-        html += `</div>`;
-      }
+      const crowd = d && d.latestAttendance && (d.latestAttendance.entries || []).slice(-1)[0];
+      const am = beach.amenities || {};
+      const names = filterBeachsafe ? (beach.hazards || []).map((h) => MapTip.clean(h.name || h.type)).filter(Boolean) : [];
+      parts.push(MapTip.rows([
+        ['Forecast', [sky, lo && hi ? `${lo} to ${hi}` : ''].filter(Boolean).join(', ')],
+        ['Hazards', names.slice(0, 4).join(', ') + (names.length > 4 ? ` and ${names.length - 4} more` : '')],
+        ['People', crowd ? [
+          `${Number(crowd.swimmers) || 0} swimming`, `${Number(crowd.people_on_beach) || 0} on the beach`,
+          Number(crowd.swimmers_outside_flags) > 0 ? `${crowd.swimmers_outside_flags} outside the flags` : '',
+          Number(crowd.crafts) > 0 ? `${crowd.crafts} on craft` : '',
+        ].filter(Boolean).join(', ') + ` (${MapTip.clean(d.latestAttendance.date)})` : ''],
+        ['Has', filterBeachsafe ? MapTip.sentence([am.parking ? 'parking' : '', am.toilet ? 'toilets' : '', am.dogs ? 'dogs allowed' : ''].filter(Boolean).join(', ')) : ''],
+      ]));
 
-      // === UV INDEX (detail only, beachsafe) ===
-      if (filterBeachsafe && detail && detail.currentUV) {
-        const uv = detail.currentUV;
-        let uvColor = '#22c55e';
-        if (uv.index >= 11) uvColor = '#7c3aed';
-        else if (uv.index >= 8) uvColor = '#ef4444';
-        else if (uv.index >= 6) uvColor = '#f97316';
-        else if (uv.index >= 3) uvColor = '#f59e0b';
+      const loading = filterBeachsafe && !detail && !_beachDetailFailed.has(beach.beachsafeSlug || deriveBeachSlug(beach.name));
+      parts.push(MapTip.note(loading ? 'Loading more…'
+        : [hasBeachwatch ? 'Beachwatch' : '', hasBeachsafe ? 'BeachSafe' : ''].filter(Boolean).join(' and ')));
 
-        html += `<div style="padding:6px 8px; background:rgba(251,146,60,0.08); border-radius:6px; margin-bottom:8px;">`;
-        html += `<div style="color:#fb923c; font-weight:700; font-size:10px; letter-spacing:0.5px; margin-bottom:4px;">☀️ UV INDEX</div>`;
-        html += `<span style="color:${uvColor}; font-weight:700; font-size:14px;">${uv.index}</span>`;
-        html += ` <span style="color:${uvColor}; font-weight:600; font-size:11px;">${escapeHtml(uv.status || '')}</span>`;
-        if (uv.description) {
-          html += `<div style="color:#94a3b8; font-size:10px; margin-top:2px;">${escapeHtml(uv.description)}</div>`;
-        }
-        html += `</div>`;
-      }
-
-      // === ATTENDANCE (detail only, beachsafe) ===
-      if (filterBeachsafe && detail && detail.latestAttendance) {
-        const att = detail.latestAttendance;
-        html += `<div style="padding:6px 8px; background:rgba(168,85,247,0.08); border-radius:6px; margin-bottom:8px;">`;
-        html += `<div style="color:#c084fc; font-weight:700; font-size:10px; letter-spacing:0.5px; margin-bottom:4px;">👥 ATTENDANCE <span style="color:#94a3b8; font-weight:400;">(${escapeHtml(att.date)})</span></div>`;
-        const latest = att.entries && att.entries.length ? att.entries[att.entries.length - 1] : null;
-        if (latest) {
-          html += `<div style="display:grid; grid-template-columns:repeat(2, 1fr); gap:4px;">`;
-          html += `<div style="background:rgba(255,255,255,0.06); padding:3px 6px; border-radius:4px; text-align:center;"><span style="color:#e2e8f0; font-size:11px;">🏊 ${latest.swimmers} swimming</span></div>`;
-          html += `<div style="background:rgba(255,255,255,0.06); padding:3px 6px; border-radius:4px; text-align:center;"><span style="color:#e2e8f0; font-size:11px;">🏖️ ${latest.people_on_beach} on beach</span></div>`;
-          if (latest.swimmers_outside_flags && parseInt(latest.swimmers_outside_flags) > 0) {
-            html += `<div style="background:rgba(239,68,68,0.1); padding:3px 6px; border-radius:4px; text-align:center;"><span style="color:#fca5a5; font-size:11px;">⚠️ ${latest.swimmers_outside_flags} outside flags</span></div>`;
-          }
-          if (latest.crafts && parseInt(latest.crafts) > 0) {
-            html += `<div style="background:rgba(255,255,255,0.06); padding:3px 6px; border-radius:4px; text-align:center;"><span style="color:#e2e8f0; font-size:11px;">🚤 ${latest.crafts} crafts</span></div>`;
-          }
-          html += `</div>`;
-        }
-        html += `</div>`;
-      }
-
-      // === BOM WARNINGS (detail only, beachsafe) ===
-      const bomWarnings = filterBeachsafe && detail ? latestBeachWarnings(detail.todays_marine_warnings) : [];
-      if (bomWarnings.length > 0) {
-        html += `<div style="padding:6px 8px; background:rgba(239,68,68,0.1); border-radius:6px; margin-bottom:8px;">`;
-        html += `<div style="color:#fca5a5; font-weight:700; font-size:10px; letter-spacing:0.5px; margin-bottom:6px;"><i class="fa-solid fa-triangle-exclamation"></i> BOM WARNINGS</div>`;
-        html += bomWarnings.map(beachWarningHtml).join('');
-        html += `</div>`;
-      }
-
-      // === GENERAL HAZARD RATING (detail only, beachsafe) ===
-      const hazardRating = detail ? detail.hazard : 0;
-      if (filterBeachsafe && hazardRating && hazardRating > 0) {
-        let hColor = '#22c55e';
-        if (hazardRating >= 8) hColor = '#ef4444';
-        else if (hazardRating >= 6) hColor = '#f97316';
-        else if (hazardRating >= 4) hColor = '#f59e0b';
-        else if (hazardRating >= 2) hColor = '#eab308';
-
-        // Build a visual bar (filled segments out of 10)
-        let barHtml = '';
-        for (let i = 1; i <= 10; i++) {
-          const filled = i <= hazardRating;
-          const segColor = filled ? hColor : 'rgba(255,255,255,0.08)';
-          barHtml += `<div style="flex:1; height:6px; border-radius:2px; background:${segColor};"></div>`;
-        }
-
-        html += `<div style="padding:6px 8px; background:rgba(239,68,68,0.06); border-radius:6px; margin-bottom:8px;">`;
-        html += `<div style="color:#fca5a5; font-weight:700; font-size:10px; letter-spacing:0.5px; margin-bottom:4px;"><i class="fa-solid fa-triangle-exclamation"></i> GENERAL HAZARD RATING</div>`;
-        html += `<div style="display:flex; align-items:center; gap:8px;">`;
-        html += `<span style="color:${hColor}; font-weight:700; font-size:16px;">${hazardRating}</span>`;
-        html += `<span style="color:${hColor}; font-size:11px; font-weight:600;">/10</span>`;
-        html += `<div style="flex:1; display:flex; gap:2px;">${barHtml}</div>`;
-        html += `</div>`;
-        html += `</div>`;
-      }
-
-      // === HAZARDS (beachsafe) ===
-      if (filterBeachsafe && beach.hazards && beach.hazards.length > 0) {
-        html += `<div style="padding:6px 8px; background:rgba(239,68,68,0.06); border-radius:6px; margin-bottom:8px;">`;
-        html += `<div style="color:#fca5a5; font-weight:700; font-size:10px; letter-spacing:0.5px; margin-bottom:4px;"><i class="fa-solid fa-triangle-exclamation"></i> HAZARDS</div>`;
-        html += `<div style="color:#e2e8f0; font-size:11px;">`;
-        html += beach.hazards.slice(0, 4).map(h => escapeHtml(h.name || h.type || 'Unknown')).join(', ');
-        if (beach.hazards.length > 4) html += ` +${beach.hazards.length - 4} more`;
-        html += `</div></div>`;
-      }
-
-      // === AMENITIES (beachsafe) ===
-      if (filterBeachsafe && beach.amenities) {
-        const amenities = [];
-        if (beach.amenities.parking) amenities.push('🅿️ Parking');
-        if (beach.amenities.toilet) amenities.push('🚻 Toilets');
-        if (beach.amenities.dogs) amenities.push('🐕 Dogs allowed');
-        if (amenities.length > 0) {
-          html += `<div style="color:#94a3b8; font-size:10px; margin-top:2px;">${amenities.join(' · ')}</div>`;
-        }
-      }
-
-      // Loading indicator (only when beachsafe filter is on)
-      if (filterBeachsafe && !detail && !_beachDetailFailed.has(beach.beachsafeSlug || deriveBeachSlug(beach.name))) {
-        html += `<div style="color:#64748b; font-size:10px; margin-top:6px; text-align:center;"><i class="fa-solid fa-spinner fa-spin"></i> Loading detailed data...</div>`;
-      }
-
-      html += `</div>`;
-      return html;
+      return MapTip.tip({
+        color: '#22d3ee', icon: 'fa-umbrella-beach', title: MapTip.place(beach.name) || 'Beach', kind: 'Beach', full: true,
+      }, parts);
     }
     
     // Calculate distance between two GPS coordinates in meters (Haversine formula)
@@ -20916,8 +19825,8 @@ function initPagerHoursFromStorage() {
           interactive: true,
         });
         dot.bindTooltip(
-          Math.round(q).toLocaleString() + ' m³/s'
-          + (ratio !== null ? ' · ' + ratio.toFixed(1) + '× normal' : ''),
+          '<b>' + Math.round(q).toLocaleString() + ' m³/s</b>'
+          + (ratio !== null ? '<br>' + ratio.toFixed(1) + '× normal flow' : ''),
           { direction: 'top' },
         );
         _wxFloodLayer.addLayer(dot);
@@ -21276,17 +20185,22 @@ function initPagerHoursFromStorage() {
               
               const marker = L.marker([lat, lon], { icon }).addTo(weatherLayer);
               
-              let tip = `<div style="min-width:160px;">`;
-              tip += `<strong style="font-size:14px;">${escapeHtml(p.weatherIcon)} ${escapeHtml(p.name)}</strong>`;
-              tip += `<br><span style="color:#fbbf24;">${escapeHtml(p.weatherDescription)}</span>`;
-              tip += `<br><span style="color:${tempBorder};">🌡️ ${hasTemp ? temp + '°C' : 'N/A'}</span>`;
-              if (p.feelsLike != null) tip += ` <span style="color:#9ca3af;">(feels ${p.feelsLike}°)</span>`;
-              tip += `<br><span style="color:#67e8f9;">💧 ${p.humidity}% humidity</span>`;
-              tip += `<br><span style="color:#a78bfa;">💨 Wind: ${p.windSpeed} km/h ${getWindDirection(windDir)}</span>`;
-              if (p.windGusts > 0) tip += `<br><span style="color:#f472b6;">🌬️ Gusts: ${p.windGusts} km/h</span>`;
-              if (p.precipitation > 0) tip += `<br><span style="color:#60a5fa;">🌧️ Rain: ${p.precipitation} mm</span>`;
-              tip += `</div>`;
-              
+              const rounded = (v) => (Number.isFinite(v) ? Math.round(v) : null);
+              const wind = rounded(p.windSpeed);
+              const tip = MapTip.tip({
+                color: tempBorder, icon: 'fa-cloud-sun', title: p.name || 'Weather', kind: 'Weather now',
+              }, [
+                MapTip.lead(p.weatherDescription),
+                MapTip.grid([
+                  ['Temperature', hasTemp ? `${temp}°` : ''],
+                  ['Feels like', p.feelsLike != null ? `${p.feelsLike}°` : ''],
+                  ['Humidity', p.humidity != null ? `${p.humidity}%` : ''],
+                  ['Wind', wind == null ? '' : wind === 0 ? 'Calm' : `${getWindDirection(windDir)} ${wind} km/h`],
+                  ['Gusts', p.windGusts > 0 ? `${rounded(p.windGusts)} km/h` : ''],
+                  ['Rain', p.precipitation > 0 ? `${p.precipitation} mm` : ''],
+                ]),
+              ]);
+
               marker.bindTooltip(tip, { direction: 'top', offset: [0, -14], opacity: 0.95 });
             }
           });

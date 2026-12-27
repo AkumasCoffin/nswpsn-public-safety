@@ -134,6 +134,21 @@ describe('dorsal.fetchDorsal', () => {
     expect(byId.get('2')!.shark_length_m).toBe(2.5);
   });
 
+  it('drops a length no shark reaches', async () => {
+    fetchJsonMock.mockResolvedValueOnce(
+      upstream([
+        report({ id: 1, sharkLength: '30' }),
+        report({ id: 2, sharkLength: '3.1' }),
+        report({ id: 3, sharkLength: '0' }),
+        report({ id: 4, sharkLength: '11', typeOfShark: 'Whale Shark' }),
+      ]),
+    );
+    const { fetchDorsal } = await freshModule();
+    const snap = await fetchDorsal();
+    const byId = new Map(snap.features.map((f) => [f.properties.report_id, f.properties.shark_length_m]));
+    expect([byId.get('1'), byId.get('2'), byId.get('3'), byId.get('4')]).toEqual([null, 3.1, null, 11]);
+  });
+
   it('returns newest first and evicts anything past the 14-day window', async () => {
     fetchJsonMock.mockResolvedValueOnce(
       upstream([

@@ -21,6 +21,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased] — Fleet accounts
 
+### Changed (map tooltips)
+- **map:** New tooltips on every layer, without the green glow: a header in the
+  warning's or layer's colour, a grid of short facts, and tinted cards for
+  warnings and advice. Phones show the same in the bottom card.
+- **map:** Tooltips open below or beside a pin when there is no room above, so
+  tall ones no longer run off the map or under the toolbar. Long text is cut
+  short; on pins with no details panel, a click shows all of it.
+- **map:** Roadwork, hazards, events and floods are headed by the road and name
+  the state and publisher they came from, instead of all reading LIVE TRAFFIC.
+- **map:** Ship subtype filters start again with everything on, as their ids
+  now mean the right kinds of ship.
+
+### Fixed (map tooltips)
+- **map:** Cargo ships, tankers and others no longer show as tugs (about 1 in 6
+  did). The subtype table had the wrong ids.
+- **map:** Raw `<br>` tags, "null" and "N/A" no longer show in road tooltips, and
+  Live Traffic NSW's start, end and update times now do.
+- **map:** Beaches say when they are patrolled today but not right now, and a
+  closed beach says so first. Planned outages say Starts and Finishes.
+- **dorsal:** A shark length over 8 m (19 m for whale and basking sharks) is
+  dropped: a report of 30 sharks had been read as one 30 m shark.
+
 ### Fixed (map shapes)
 - **map:** Clicking a shape no longer draws a box around it. Clicking a fire
   area now keeps its details open instead of closing them straight away, and
@@ -34,8 +56,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `?layer=firebans` and `?layer=saferplaces` still work and turn Fires on;
   `?layer=firedanger` is new and does the same as `firebans`.
 - **map:** The fire area tooltip shows each day's danger rating as a card
-  tinted in the rating's colour, and its outline and glow follow today's rating
-  instead of always being green.
+  tinted in the rating's colour, and its header follows today's rating.
 
 ### Added (fire overlays)
 - **map:** NSW and ACT fire bans (a heavy border, dashed when it
