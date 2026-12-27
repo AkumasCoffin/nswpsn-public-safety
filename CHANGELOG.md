@@ -21,6 +21,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased] — Fleet accounts
 
+### Changed (fire overlays)
+- **map:** Fire bans and Safer places are now toggles in the Fires filter
+  panel instead of layers of their own, joined by a third, Danger ratings. All
+  start off and show only while Fires is on. `?layer=firebans` and
+  `?layer=saferplaces` still work and turn Fires on; `?layer=firedanger` is new.
+
+### Added (fire overlays)
+- **map:** NSW and ACT fire bans (today's filled, tomorrow's as a dashed
+  outline) and fire danger ratings, on the RFS's 21 fire areas, from the same
+  feed the live page reads. Not drawn when the last RFS read is over 3 hours old.
+- **map:** the NSW RFS's Neighbourhood Safer Places (`rfs_safer_places`,
+  `/api/rfs/safer-places`), beside Tasmania's.
+
 ### Added (Christmas Eve)
 - **site:** a corner popup on the public pages linking to Lights Down Under and its
   Santa tracker. Shows on 24 December 2026 only, until midnight on the visitor's

@@ -127,6 +127,7 @@ const NON_INCIDENT_SOURCES = new Set<string>([
   'beachwatch',
   'tas_fire_bans',
   'tas_safer_places',
+  'rfs_safer_places',
 ]);
 
 const DEFAULT_SOFT_S = 300;

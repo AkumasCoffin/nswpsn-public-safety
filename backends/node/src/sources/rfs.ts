@@ -369,6 +369,13 @@ export default function register(): void {
     intervalMs: 60_000,
     fetch: fetchRfs,
   });
+  // A standing list, not incidents, so not archived (SKIP_ARCHIVE, services/poller.ts).
+  registerSource<RfsSaferPlaceSnapshot>({
+    name: 'rfs_safer_places',
+    family: 'misc',
+    intervalMs: 6 * 3_600_000,
+    fetch: fetchRfsSaferPlaces,
+  });
 }
 
 /** Helper for route handlers — returns the live snapshot or an empty
@@ -501,3 +508,85 @@ export function _resetRfsFireDanger(): void {
   fdrInFlight = null;
 }
 
+// ---------------------------------------------------------------------------
+// Neighbourhood Safer Places — the RFS's own list, kept on the NSW spatial
+// portal and edited as places are added and withdrawn. Other government copies
+// exist and go stale (Crown Lands' was a hundred withdrawn places behind when
+// this was written), so read this one only.
+// ---------------------------------------------------------------------------
+export const RFS_SAFER_PLACES_URL =
+  'https://portal.spatial.nsw.gov.au/server/rest/services/Hosted/Neighbourhood_Safer_Places/FeatureServer/0/query';
+/** The service's own page limit is 2,000; it held 1,043 places in December 2026. */
+const SAFER_PLACES_PAGE = 2000;
+const SAFER_PLACES_MAX_PAGES = 10;
+
+export interface RfsSaferPlaceFeature {
+  type: 'Feature';
+  geometry: { type: 'Point'; coordinates: [number, number] };
+  properties: {
+    id: string;
+    title: string;
+    address: string;
+    /** "Building" or "Open Space". */
+    kind: string;
+    state: 'NSW';
+    agency: 'NSW RFS';
+  };
+}
+
+export interface RfsSaferPlaceSnapshot {
+  type: 'FeatureCollection';
+  features: RfsSaferPlaceFeature[];
+  count: number;
+}
+
+/** One page of the ArcGIS answer; `more` when the service says it held some back. */
+export function parseRfsSaferPlaces(data: unknown): { features: RfsSaferPlaceFeature[]; more: boolean } {
+  const body = (data ?? {}) as { features?: unknown; exceededTransferLimit?: unknown };
+  // ArcGIS reports its errors as `{ error }` with a 200.
+  if (!Array.isArray(body.features)) throw new Error('rfs_safer_places: no features array');
+  const features: RfsSaferPlaceFeature[] = [];
+  for (const item of body.features as Array<Record<string, Record<string, unknown>> | null>) {
+    const a = item?.['attributes'] ?? {};
+    const g = item?.['geometry'] ?? {};
+    const str = (k: string): string => String(a[k] ?? '').replace(/\s+/g, ' ').trim();
+    const point = lonLat([g['x'] ?? NaN, g['y'] ?? NaN]);
+    const id = str('nspid');
+    const title = str('title');
+    if (!id || !title || !point) continue;
+    features.push({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: point },
+      properties: { id: `nsw:${id}`, title, address: str('location') || str('suburb'), kind: str('type'), state: 'NSW', agency: 'NSW RFS' },
+    });
+  }
+  return { features, more: body.exceededTransferLimit === true };
+}
+
+export async function fetchRfsSaferPlaces(): Promise<RfsSaferPlaceSnapshot> {
+  const features: RfsSaferPlaceFeature[] = [];
+  for (let page = 0; ; page++) {
+    // Thrown rather than cut short: a list missing places must not replace a whole one.
+    if (page === SAFER_PLACES_MAX_PAGES) throw new Error('rfs_safer_places: more pages than expected');
+    const query = new URLSearchParams({
+      where: '1=1',
+      outFields: 'nspid,title,location,suburb,type',
+      orderByFields: 'fid',
+      outSR: '4326',
+      geometryPrecision: '5',
+      resultOffset: String(page * SAFER_PLACES_PAGE),
+      resultRecordCount: String(SAFER_PLACES_PAGE),
+      f: 'json',
+    });
+    const got = parseRfsSaferPlaces(await fetchJson<unknown>(`${RFS_SAFER_PLACES_URL}?${query}`, { timeoutMs: 45_000 }));
+    features.push(...got.features);
+    if (!got.more) break;
+  }
+  // A standing list, never empty: none at all is a broken answer, and the
+  // places already held stay.
+  if (!features.length) throw new Error('rfs_safer_places: no places in the answer');
+  return { type: 'FeatureCollection', features, count: features.length };
+}
+
+export const rfsSaferPlacesSnapshot = (): RfsSaferPlaceSnapshot =>
+  liveStore.getData<RfsSaferPlaceSnapshot>('rfs_safer_places') ?? { type: 'FeatureCollection', features: [], count: 0 };

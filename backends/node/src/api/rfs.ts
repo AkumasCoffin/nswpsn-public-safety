@@ -3,6 +3,7 @@
  * GET /api/rfs/incidents/raw   — the upstream feed unparsed, for clients
  *                                 that want to do their own parsing
  * GET /api/rfs/fdr             — fire danger ratings and fire bans
+ * GET /api/rfs/safer-places    — Neighbourhood Safer Places
  *
  * Mirrors the Python routes at external_api_proxy.py:10621 + 10726.
  * The /incidents path serves out of LiveStore (filled by the poller from
@@ -11,8 +12,8 @@
  * /raw is what it always was: the channel + item view of the RSS version,
  * fetched per request (Python cached it at the HTTP layer instead).
  *
- * /incidents and /raw are this site's routes, for the map and the Discord
- * bot; neither is on /api/v1/. API keys read the RFS alongside every other
+ * /incidents, /raw and /safer-places are this site's routes, for the map and
+ * the Discord bot; none is on /api/v1/. API keys read the RFS alongside every other
  * fire service at /api/v1/fires (api/fires.ts). /fdr is also served at
  * /api/v1/ (server.ts mirrors it), under the fires feed.
  */
@@ -23,8 +24,10 @@ import {
   rfsSnapshot,
   fetchRfsRaw,
   rfsFireDanger,
+  rfsSaferPlacesSnapshot,
   type RfsSnapshot,
   type RfsFireDanger,
+  type RfsSaferPlaceSnapshot,
 } from '../sources/rfs.js';
 import { log } from '../lib/log.js';
 import { scoped } from '../services/auth/apiKeyScopes.js';
@@ -45,7 +48,7 @@ import {
 export const rfsRouter = new Hono();
 
 // What a scoped API key needs to read /fdr (services/auth/apiKeyScopes.ts).
-// /incidents and /raw declare nothing, so no scoped key reaches them; a
+// The other routes declare nothing, so no scoped key reaches them; a
 // `read` key still does, through the old feed list.
 const SCOPE_FIRES = scoped({ feed: 'fires', window: 'live' });
 
@@ -89,6 +92,21 @@ const FireDanger = z
   .meta({ id: 'RfsFireDanger' });
 assertShape<SameShape<z.infer<typeof FireDanger>, RfsFireDanger>>();
 
+const RfsSaferPlaces = featureCollection(
+  feature(
+    PointGeometry,
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      address: z.string(),
+      kind: z.string().describe('Building or Open Space'),
+      state: z.literal('NSW'),
+      agency: z.literal('NSW RFS'),
+    }),
+  ),
+).meta({ id: 'RfsSaferPlaces' });
+assertShape<SameShape<z.infer<typeof RfsSaferPlaces>, RfsSaferPlaceSnapshot>>();
+
 rfsRouter.get(
   '/api/rfs/incidents',
   describeRoute({
@@ -112,6 +130,18 @@ rfsRouter.get(
       return ok(c, { channel: {}, items: [], count: 0 });
     }
   },
+);
+
+rfsRouter.get(
+  '/api/rfs/safer-places',
+  describeRoute({
+    operationId: 'getRfsSaferPlaces',
+    tags: ['Fires'],
+    summary: 'NSW Neighbourhood Safer Places',
+    description: 'Places of last resort in a bush fire, from the list the NSW RFS keeps.',
+    responses: { ...okJson(RfsSaferPlaces, 'A GeoJSON FeatureCollection of places'), ...GATED_ERRORS },
+  }),
+  (c) => geo(c, rfsSaferPlacesSnapshot()),
 );
 
 // /api/rfs/fdr — Fire Danger Ratings and total fire bans, one record per

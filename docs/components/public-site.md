@@ -87,7 +87,8 @@ describes the public surface as audio-free.
 | `icao` | Turns on Aircraft and pins that aircraft (`?icao=7c6b2d`) |
 
 Layer slugs are the `toggleMapLayer` keys, and the button for slug `x` is
-`#btn-x`. Each goes through the same function its button calls, so a link
+`#btn-x`, except the three overlays of the Fires layer at the end of the
+table. Each goes through the same function its button calls, so a link
 does exactly what a click does, panel included.
 
 | Slug | Button |
@@ -109,8 +110,9 @@ does exactly what a click does, panel included.
 | `adsb` | Aircraft |
 | `transport` | Transport |
 | `actambulance` | ACT Ambo |
-| `firebans` | Fire bans |
-| `saferplaces` | Safer places |
+| `firebans` | None: turns on Fires with its Fire bans overlay |
+| `firedanger` | None: turns on Fires with its Danger ratings overlay |
+| `saferplaces` | None: turns on Fires with its Safer places overlay |
 
 To add a layer, add its entry to `DEEP_LINK_LAYERS` in `map.html` and a row
 here. The Discord bot builds these links in `build_map_url`
@@ -308,7 +310,10 @@ map.html  ──►  /api/rfs/incidents        (RFS fires)
                                          (the other states' fire services — site routes;
                                           API keys read them merged, at /api/v1/fires)
           ──►  /api/{qld-fire,wa-emergency,tas-alert}/warnings  (site routes; keys read them in /api/v1/fires)
-          ──►  /api/tas-alert/{fire-bans,safer-places}  (site routes; Tasmania only)
+          ──►  /api/tas-alert/{fire-bans,safer-places}, /api/rfs/safer-places
+                                         (site routes; overlays in the Fires filter panel)
+          ──►  /api/v1/rfs/fdr           (NSW and ACT bans and danger ratings, joined on
+                                          region_number to external-data/boundaries/nsw-fire-areas.geojson)
           ──►  /api/v1/act-ambulance/incidents
           ──►  /api/v1/traffic/*         (seven hazard kinds; incidents, roadwork,
                                           flood and major events for NSW, QLD,

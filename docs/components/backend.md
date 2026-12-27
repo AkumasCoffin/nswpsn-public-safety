@@ -186,7 +186,7 @@ authoritative live count.
 | `dorsal_reports` | misc | 5m |
 | `beachwatch`, `beachsafe` | misc | 10m |
 | `tas_fire_bans` (not archived) | misc | 15m |
-| `tas_safer_places` (not archived) | misc | 6h |
+| `tas_safer_places`, `rfs_safer_places` (not archived) | misc | 6h |
 | `firms_hotspots` | misc | 15m |
 | `weather_current` | misc | 30m |
 | `data_breaches` | misc | 30m |
@@ -621,7 +621,7 @@ feeds (`/api/news/…`) and IronSights' breach tracker (`/api/breaches`), which 
 `/api/v1/`; `/api/traffic/all-feeds` drops Live Traffic's camera records
 (`liveCams`). The fire-tower image route stays public for the map's
 `<img src>`; the camera list it is reached from needs a credential. The
-per-agency fire incident and warning routes (`/api/rfs/incidents`,
+per-agency fire incident and warning routes (`/api/rfs/{incidents,safer-places}`,
 `/api/qld-fire/{incidents,warnings}`, `/api/vic-emergency/events`,
 `/api/nt-fire/incidents`, `/api/wa-emergency/{incidents,warnings}`,
 `/api/sa-fire/{cfs,mfs}`,

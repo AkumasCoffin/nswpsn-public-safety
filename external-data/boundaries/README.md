@@ -10,6 +10,9 @@ lazily (only when a toggle is first switched on) and drawn as thin outlines.
   Central Coast, Illawarra-Shoalhaven, North Coast, New England North West,
   Central West and Orana, Riverina Murray, South East and Tablelands, Far West).
   Property: `name` (region name).
+- `nsw-fire-areas.geojson` — the 21 NSW RFS fire areas (the ACT is one).
+  Properties: `id`, which is `RegionNumber` in the RFS's `fdrToban.xml`, and
+  `name`. The map's fire ban and danger rating overlays colour it.
 
 ## Sources (CC BY 4.0)
 
@@ -18,10 +21,13 @@ lazily (only when a toggle is first switched on) and drawn as thin outlines.
 - **Regions** — NSW Dept of Planning, Housing and Infrastructure,
   *Planning Regional Growth Boundary* (Administrative_Boundary MapServer, layer 2),
   mapprod3.environment.nsw.gov.au.
+- **Fire areas** — NSW Rural Fire Service, *NSW Fire Area*, FeatureServer
+  `Hosted/NSW_Fire_Area` on portal.data.nsw.gov.au. The portal states no licence
+  for it.
 
 ## Regenerating
 
-Both were pulled as GeoJSON (`outSR=4326`) and simplified with mapshaper to keep
+The LGA and region files were pulled as GeoJSON (`outSR=4326`) and simplified with mapshaper to keep
 the browser payload small:
 
 ```
@@ -31,3 +37,15 @@ mapshaper <raw>.geojson -rename-fields name=<srcField> -filter-fields name \
 
 Raw full-resolution downloads are ~67 MB (LGA) / ~28 MB (regions); simplified they
 are ~1.2 MB / ~0.45 MB (≈305 KB / 123 KB gzipped).
+
+The fire areas were pulled as Esri JSON (the service has no GeoJSON output,
+about 20 MB; `where=fireareaid>0` leaves out Lord Howe Island, which has no
+number), converted, and simplified together so neighbours still meet:
+
+```
+mapshaper <raw>.geojson -clean -simplify 0.6% keep-shapes -clean \
+  -o precision=0.0001 format=geojson nsw-fire-areas.geojson
+```
+
+The result is ~125 KB (≈37 KB gzipped). Bump `?v=` on `NSW_FIRE_AREAS_URL` in
+`map.html` after rebuilding it.

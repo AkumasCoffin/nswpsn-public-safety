@@ -127,7 +127,7 @@ request cannot ask for `read`.
 Most of these are still served at their old `/api/…` path as well, the same
 handler with the same scope, until that path is retired. Not on `/api/v1/`, and
 not readable by a key in the feed form: the per-agency fire incident and
-warning feeds (`/api/rfs/incidents`, `/api/qld-fire/incidents` and `/warnings`,
+warning feeds (`/api/rfs/incidents`, the safer places list `/api/rfs/safer-places`, `/api/qld-fire/incidents` and `/warnings`,
 `/api/vic-emergency/events`, `/api/nt-fire/incidents`,
 `/api/wa-emergency/incidents` and `/warnings`, `/api/sa-fire/cfs` and `/mfs`,
 `/api/tas-alert/…`, its fire bans and safer places included),

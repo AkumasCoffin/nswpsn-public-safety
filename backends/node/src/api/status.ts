@@ -347,6 +347,7 @@ const SOURCE_LABELS: Record<string, string> = {
   tas_warning: 'TasALERT warnings',
   tas_fire_bans: 'TasALERT fire bans and permits',
   tas_safer_places: 'TasALERT safer places',
+  rfs_safer_places: 'NSW RFS safer places',
   roads_tas: 'TasALERT road closures',
   sa_cfs: 'SA CFS incidents',
   sa_mfs: 'SA MFS incidents',

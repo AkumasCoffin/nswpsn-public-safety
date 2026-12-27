@@ -1337,8 +1337,6 @@
     .btn-toggle.active#btn-cameras { border: 1px solid #8b5cf6; color: #c4b5fd; }
     .btn-toggle.active#btn-beachwatch { border: 1px solid #06b6d4; color: #67e8f9; }
     .btn-toggle.active#btn-sharksmart { border: 1px solid #2dd4bf; color: #5eead4; }
-    .btn-toggle.active#btn-firebans { border: 1px solid #60a5fa; color: #bfdbfe; }
-    .btn-toggle.active#btn-saferplaces { border: 1px solid #4ade80; color: #bbf7d0; }
     .btn-toggle.active#btn-firms { border: 1px solid #f97316; color: #fdba74; }
 
     /* Floating per-layer filter sidebar (desktop only). Each enabled
@@ -1684,7 +1682,8 @@
     }
     .floating-filter-panel .ff-select:focus { outline: none; border-color: #c084fc; }
     .floating-filter-panel .ff-select option { background: #0f172a; color: #e2e8f0; }
-    .floating-filter-panel .ff-section-label {
+    .floating-filter-panel .ff-section-label,
+    #fire-overlays-panel .ff-section-label {
       font-size: 10px;
       color: #94a3b8;
       text-transform: uppercase;
@@ -1780,11 +1779,13 @@
       color: #94a3b8;
       line-height: 1.5;
     }
+    #fire-overlays-panel input { flex-shrink: 0; }
     /* Hide every inline filter panel on desktop — the floating sidebar
        takes over. Mobile (≤900px) keeps them via the existing inline
        sidebar so the responsive layout stays unchanged. */
     @media (min-width: 901px) {
       #firms-controls,
+      #fire-overlays-panel,
       #ais-panel,
       #weather-panel,
       #hazards-panel,
@@ -3033,8 +3034,6 @@
         <button id="btn-adsb" class="btn-toggle" onclick="toggleMapLayer('adsb')" title="Live aircraft"><i class="fa-solid fa-plane" style="color:#c084fc;"></i><span>Aircraft</span></button>
         <button id="btn-transport" class="btn-toggle" onclick="toggleMapLayer('transport')" title="Live public transport"><i class="fa-solid fa-bus" style="color:#f18500;"></i><span>Transport</span></button>
         <button id="btn-actambulance" class="btn-toggle" onclick="toggleMapLayer('actambulance')" title="ACT Ambulance responses"><i class="fa-solid fa-truck-medical" style="color:#ec4899;"></i><span>ACT Ambo</span></button>
-        <button id="btn-firebans" class="btn-toggle" onclick="toggleMapLayer('firebans')" title="Fire bans and permit areas (Tasmania)"><i class="fa-solid fa-ban" style="color:#60a5fa;"></i><span>Fire bans</span></button>
-        <button id="btn-saferplaces" class="btn-toggle" onclick="toggleMapLayer('saferplaces')" title="Nearby safer places: places of last resort in a bushfire (Tasmania)"><i class="fa-solid fa-person-shelter" style="color:#4ade80;"></i><span>Safer places</span></button>
       </div>
       <!-- Mobile settings backdrop -->
       <div class="settings-backdrop" id="settings-backdrop"></div>
@@ -3058,6 +3057,15 @@
           <input type="checkbox" id="chk-firms-noaa21" checked onchange="toggleFirmsSatellite('NOAA-21', this.checked)" style="accent-color:#f97316;width:14px;height:14px;"> VIIRS NOAA-21
         </label>
         <div id="firms-source-status" style="margin-top:8px;padding-top:6px;border-top:1px dashed rgba(148,163,184,0.18);font-size:10px;color:#94a3b8;line-height:1.5;"></div>
+      </div>
+      <!-- Fires overlays, for the mobile sidebar. Desktop has the same three
+           toggles in the floating Fires panel (FILTER_REGISTRY.rfs). -->
+      <div class="filter-panel" id="fire-overlays-panel">
+        <h4><i class="fa-solid fa-fire" style="color:#ef4444;"></i> Fires: also show</h4>
+        <label><input type="checkbox" id="chk-fire-bans" onchange="setFireOverlay('bans', this.checked)" style="accent-color:#60a5fa;"> Fire bans and permits</label>
+        <label><input type="checkbox" id="chk-fire-ratings" onchange="setFireOverlay('ratings', this.checked)" style="accent-color:#fedd3a;"> Fire danger ratings (NSW and ACT)</label>
+        <label><input type="checkbox" id="chk-fire-safer" onchange="setFireOverlay('safer', this.checked)" style="accent-color:#4ade80;"> Safer places (NSW and TAS)</label>
+        <div id="fire-overlays-info"></div>
       </div>
       <!-- Weather Panel -->
       <div class="weather-panel" id="weather-panel">
@@ -3411,6 +3419,7 @@
     
     // Panel -> button mapping for sidebar filter visibility (only show when layer enabled)
     const SIDEBAR_FILTER_MAP = [
+      { panel: 'fire-overlays-panel', btn: 'btn-rfs' },
       { panel: 'pager-panel', btn: 'btn-pager' },
       { panel: 'outages-panel', btn: 'btn-outages' },
       { panel: 'hazards-panel', btn: 'btn-hazards' },
@@ -3848,8 +3857,10 @@
       adsb:         () => { if (!_layerOn(adsbLayer)) toggleMapLayer('adsb'); },
       transport:    () => { if (!_layerOn(transportLayer)) toggleMapLayer('transport'); },
       actambulance: () => { if (!_layerOn(actAmbulanceLayer)) toggleMapLayer('actambulance'); },
-      firebans:     () => { if (!_layerOn(fireBansLayer)) toggleMapLayer('firebans'); },
-      saferplaces:  () => { if (!_layerOn(saferPlacesLayer)) toggleMapLayer('saferplaces'); },
+      // Overlays of the Fires layer, so each link turns Fires on with it.
+      firebans:     () => _fireOverlayLink('bans'),
+      firedanger:   () => _fireOverlayLink('ratings'),
+      saferplaces:  () => _fireOverlayLink('safer'),
       // Buttons that open a filter panel with the layer
       pager:        () => { if (!_layerOn(pagerLayer)) togglePagerPanel(); },
       outages:      () => { if (!_panelOpen('outages-panel')) toggleOutagesPanel(); },
@@ -3977,6 +3988,8 @@
       tas_alert_warnings: { data: null, timestamp: 0 },
       fire_bans: { data: null, timestamp: 0 },
       safer_places: { data: null, timestamp: 0 },
+      nsw_fire_danger: { data: null, timestamp: 0 },
+      nsw_safer_places: { data: null, timestamp: 0 },
       // Traffic data
       traffic_incidents: { data: null, timestamp: 0 },
       traffic_cameras: { data: null, timestamp: 0 },
@@ -4218,8 +4231,10 @@
     // localStorage persistence, so the default state IS whether it is added
     // here, and this one starts off (the site's default view is NSW).
     const actAmbulanceLayer = L.layerGroup();
-    // Standing areas and places rather than events, so both start off too.
+    // Overlays of the Fires layer, switched on in its filter panel. Standing
+    // areas and places rather than events, so all three start off.
     const fireBansLayer = L.layerGroup();
+    const fireRatingsLayer = L.layerGroup();
     const saferPlacesLayer = L.layerGroup();
     // Live Traffic feeds added alongside the original five. Council roads
     // and Works are large (≈500 and ≈2,000 pins), so they start off and
@@ -5130,9 +5145,7 @@
         ais: aisLayer,
         adsb: adsbLayer,
         transport: transportLayer,
-        actambulance: actAmbulanceLayer,
-        firebans: fireBansLayer,
-        saferplaces: saferPlacesLayer
+        actambulance: actAmbulanceLayer
       };
       const btnMap = {
         user: 'btn-user',
@@ -5148,9 +5161,7 @@
         ais: 'btn-ais',
         adsb: 'btn-adsb',
         transport: 'btn-transport',
-        actambulance: 'btn-actambulance',
-        firebans: 'btn-firebans',
-        saferplaces: 'btn-saferplaces'
+        actambulance: 'btn-actambulance'
       };
 
       const layer = layerMap[target];
@@ -5207,8 +5218,6 @@
         if (target === 'firms' && firmsLayer.getLayers().length === 0) loadFirmsHotspots();
         if (target === 'nswpsn' && nswpsnLayer.getLayers().length === 0) loadNswpsnData();
         if (target === 'actambulance' && actAmbulanceLayer.getLayers().length === 0) loadActAmbulanceData();
-        if (target === 'firebans' && fireBansLayer.getLayers().length === 0) loadFireBans();
-        if (target === 'saferplaces' && saferPlacesLayer.getLayers().length === 0) loadSaferPlaces();
         if (target === 'ais' && _aisVessels.length === 0) loadAisData();
         if (target === 'adsb') {
           if (_adsbAircraft.length === 0) loadAdsbData();
@@ -5294,10 +5303,14 @@
       // Council / Works / ACT Ambulance define FILTER_REGISTRY entries but
       // nothing ever registered a button for them, so their panels could
       // never be opened — the whole filter UI for those layers was dead.
-      for (const [key, lyr] of [['actambulance', actAmbulanceLayer], ['firebans', fireBansLayer], ['saferplaces', saferPlacesLayer]]) {
+      for (const [key, lyr] of [['actambulance', actAmbulanceLayer]]) {
         if (target !== key) continue;
         if (map.hasLayer(lyr)) addFilterButton(key);
         else removeFilterButton(key);
+      }
+      if (target === 'rfs') {
+        _syncFireOverlays();
+        updateSidebarFilterVisibility();
       }
       refreshMapAndList();
     }
@@ -11107,21 +11120,39 @@ function initPagerHoursFromStorage() {
       }
     }
 
-    // --- Fire bans and permit areas, and safer places (TasALERT) --------
-    // Red for a Total Fire Ban, blue for "a permit is needed", as
-    // TasALERT's own map has them.
-    const FIRE_BAN_COLOURS = { tfb: '#ef4444', permits_required: '#60a5fa' };
+    // --- Overlays of the Fires layer -----------------------------------
+    // Fire bans and permit areas, fire danger ratings, and safer places.
+    // Switched on in the Fires filter panel and shown only while Fires is on.
+    //
+    //   NSW and ACT  the RFS's 21 fire areas (a static outline file) coloured
+    //                from /api/v1/rfs/fdr, the feed /live reads. An area's `id`
+    //                is that feed's `region_number`.
+    //   TAS          TasALERT's council areas; it publishes no ratings.
+    const fireOverlayOn = { bans: false, ratings: false, safer: false };
+
+    // Red for a Total Fire Ban, blue for "a permit is needed", as TasALERT's
+    // own map has them. A ban that starts tomorrow is an outline in amber.
+    const FIRE_BAN_COLOURS = { tfb: '#ef4444', tfb_tomorrow: '#f59e0b', permits_required: '#60a5fa' };
     const fireBanColour = (kind) => FIRE_BAN_COLOURS[kind] || '#f59e0b';
+    // The national rating colours, as live.css has them.
+    const FIRE_RATINGS = {
+      CATASTROPHIC: { label: 'Catastrophic', colour: '#c0111f', text: '#f87171' }, // too dark to read as text
+      EXTREME:      { label: 'Extreme',      colour: '#f78100' },
+      HIGH:         { label: 'High',         colour: '#fedd3a' },
+      MODERATE:     { label: 'Moderate',     colour: '#64bf30' },
+    };
+    const NO_FIRE_RATING = { label: 'No rating', colour: '#94a3b8' };
+    const fireRating = (v) => FIRE_RATINGS[v] || NO_FIRE_RATING;
 
     /** A cached layer payload, refetched once stale; the old one if that fails. */
-    async function _cachedLayerData(key, path, ttl) {
+    async function _cachedLayerData(key, path, ttl, valid = (d) => Array.isArray(d.features)) {
       const slot = layerCache[key];
       if (slot.data && Date.now() - slot.timestamp < ttl) return slot.data;
       try {
         const res = await apiFetch(`${PROXY_BASE}${path}`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        if (!data || !Array.isArray(data.features)) throw new Error('no features array');
+        if (!data || !valid(data)) throw new Error('unexpected payload');
         layerCache[key] = { data, timestamp: Date.now() };
         return data;
       } catch (e) {
@@ -11130,57 +11161,265 @@ function initPagerHoursFromStorage() {
       }
     }
 
+    // The outlines change once in years, so they are a static file, fetched
+    // the first time an overlay needs them. ?v= because the fetch is
+    // force-cache: bump it when the file is rebuilt.
+    const NSW_FIRE_AREAS_URL = 'external-data/boundaries/nsw-fire-areas.geojson?v=1';
+    let _nswFireAreas = null;
+    async function _loadNswFireAreas() {
+      if (_nswFireAreas) return _nswFireAreas;
+      try {
+        const res = await fetch(NSW_FIRE_AREAS_URL, { cache: 'force-cache' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (!Array.isArray(data.features)) throw new Error('no features array');
+        _nswFireAreas = data.features;
+      } catch (e) {
+        console.error('NSW fire areas failed', e);
+      }
+      return _nswFireAreas;
+    }
+
+    /** The RFS ratings, or null when there are none fit to draw. The API keeps
+     *  serving its last good read through an RFS outage, and "today" in a read
+     *  from yesterday is the wrong day, so an old one is not used. */
+    const FIRE_DANGER_MAX_AGE_MS = 3 * 3600000;
+    function _nswFireDanger() {
+      const d = (layerCache.nsw_fire_danger.data || {}).data;
+      if (!d || !Array.isArray(d.ratings) || !d.ratings.length) return null;
+      const at = Date.parse(d.fetched_at);
+      return Date.now() - at < FIRE_DANGER_MAX_AGE_MS ? d.ratings : null;
+    }
+
+    /** Each NSW and ACT fire area with its rating record: [{ area, r }]. */
+    // Set once each has been asked for, so "loading" is not reported as a fault.
+    let _nswFireDangerTried = false;
+    let _tasFireBansTried = false;
+    async function _nswFireAreaRecords() {
+      const [areas] = await Promise.all([
+        _loadNswFireAreas(),
+        _cachedLayerData('nsw_fire_danger', '/api/v1/rfs/fdr', LAYER_CACHE_TTL,
+          (d) => !!d.data && Array.isArray(d.data.ratings)),
+      ]);
+      _nswFireDangerTried = true;
+      const byNumber = new Map((_nswFireDanger() || []).map((r) => [r.region_number, r]));
+      return (areas || [])
+        .map((area) => ({ area, r: byNumber.get(area.properties.id) }))
+        .filter((x) => x.r);
+    }
+
+    const _nswBanKind = (r) => (r.fire_ban_today ? 'tfb' : r.fire_ban_tomorrow ? 'tfb_tomorrow' : '');
+
+    /** One tooltip for an area whichever overlay it is hovered through: with
+     *  both on, the ban area lies over the rating one. */
+    function _nswFireAreaTooltip(r) {
+      const colour = r.fire_ban_today ? FIRE_BAN_COLOURS.tfb : fireRating(r.danger_today).colour;
+      const day = (label, danger, ban) => {
+        const f = fireRating(danger);
+        return _ttSection(label, '#94a3b8', '148,163,184',
+          `<div style="font-size:12px; color:#e2e8f0;"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${f.colour};margin-right:6px;"></span>${f.label}</div>`
+          + `<div style="font-size:11px; color:${ban ? '#f87171' : '#94a3b8'};">${ban ? 'Total Fire Ban' : 'No total fire ban'}</div>`);
+      };
+      const councils = (r.councils || []).join(', ');
+      return '<div style="min-width:180px; max-width:280px; white-space:normal;">'
+        + _ttHeader('fa-solid fa-fire', r.district, colour, '#94a3b833', '#cbd5e1', r.region_number === 8 ? 'ACT' : 'NSW')
+        + day('Today', r.danger_today, r.fire_ban_today)
+        + day('Tomorrow', r.danger_tomorrow, r.fire_ban_tomorrow)
+        + (councils ? `<div style="color:#94a3b8; font-size:11px;">${escapeHtml(councils)}</div>` : '')
+        + '</div>';
+    }
+
+    /** Areas go under every warning area and fire ground, ratings lowest. */
+    function _restackFireAreas() {
+      for (const layer of [fireBansLayer, fireRatingsLayer]) {
+        if (!map.hasLayer(layer)) continue;
+        layer.eachLayer((l) => { if (l.bringToBack) l.bringToBack(); });
+      }
+    }
+
     async function loadFireBans() {
-      const data = await _cachedLayerData('fire_bans', '/api/tas-alert/fire-bans', LAYER_CACHE_TTL);
-      if (!data) return;
+      const [tas, nsw] = await Promise.all([
+        _cachedLayerData('fire_bans', '/api/tas-alert/fire-bans', LAYER_CACHE_TTL),
+        _nswFireAreaRecords(),
+      ]);
+      _tasFireBansTried = true;
       fireBansLayer.clearLayers();
-      for (const f of data.features) {
+      const draw = (geometry, kind, tip) => {
+        const colour = fireBanColour(kind);
+        // Over the ratings a ban is a heavy outline: red on top of orange would
+        // read as Catastrophic.
+        const outline = kind.startsWith('tfb') && map.hasLayer(fireRatingsLayer);
+        L.geoJSON(geometry, {
+          style: {
+            color: colour, weight: outline ? 3 : kind === 'tfb_tomorrow' ? 1.5 : 1, fillColor: colour,
+            dashArray: kind === 'tfb_tomorrow' ? '5 4' : null,
+            fillOpacity: outline ? 0 : kind === 'tfb' ? 0.22 : kind === 'tfb_tomorrow' ? 0.05 : 0.1,
+          },
+        }).eachLayer((l) => l.bindTooltip(tip, { sticky: true, opacity: 0.95 }).addTo(fireBansLayer));
+      };
+      for (const f of (tas || {}).features || []) {
         const p = f.properties || {};
         const colour = fireBanColour(p.kind);
         const day = (iso) => {
           const d = new Date(iso);
           return iso && !isNaN(d.getTime()) ? d.toLocaleString() : '';
         };
-        const tip = '<div style="min-width:180px; max-width:280px;">'
+        draw(f, String(p.kind || ''), '<div style="min-width:180px; max-width:280px;">'
           + _ttHeader('fa-solid fa-ban', p.label || 'Fire restriction', colour, colour + '33', colour, p.state || '')
           + _ttSection('Council area', colour, '96,165,250', `<div style="color:#e2e8f0; font-size:12px;">${escapeHtml(p.title || '')}</div>`)
           + _ttSection('In force', '#94a3b8', '148,163,184',
             `<div style="color:#94a3b8; font-size:11px;">From ${escapeHtml(day(p.start) || 'an unstated date')}<br>${day(p.end) ? 'Until ' + escapeHtml(day(p.end)) : 'Until further notice'}</div>`)
-          + '</div>';
-        L.geoJSON(f, {
-          style: { color: colour, weight: 1, fillColor: colour, fillOpacity: p.kind === 'tfb' ? 0.22 : 0.1 },
-        }).eachLayer((l) => {
-          l.bindTooltip(tip, { sticky: true, opacity: 0.95 }).addTo(fireBansLayer);
-          // Under every warning area and fire ground.
-          if (map.hasLayer(l) && l.bringToBack) l.bringToBack();
-        });
+          + '</div>');
       }
-      refreshActiveFilterPanel();
+      for (const { area, r } of nsw) {
+        const kind = _nswBanKind(r);
+        if (kind) draw(area, kind, _nswFireAreaTooltip(r));
+      }
+      _restackFireAreas();
+      _refreshFireOverlayUi();
     }
 
+    async function loadFireRatings() {
+      const nsw = await _nswFireAreaRecords();
+      fireRatingsLayer.clearLayers();
+      for (const { area, r } of nsw) {
+        const rating = fireRating(r.danger_today);
+        L.geoJSON(area, {
+          style: {
+            color: rating.colour, weight: 1, fillColor: rating.colour,
+            fillOpacity: rating === NO_FIRE_RATING ? 0.06 : 0.22,
+          },
+        }).eachLayer((l) => l.bindTooltip(_nswFireAreaTooltip(r), { sticky: true, opacity: 0.95 }).addTo(fireRatingsLayer));
+      }
+      _restackFireAreas();
+      _refreshFireOverlayUi();
+    }
+
+    // About 1,300 places, so they are culled to the view and drawn as dots when
+    // zoomed out, like the hazard and roadwork pins.
+    let _saferPlaceEntries = [];
+    const _saferPlacesComplete = () => !!(layerCache.safer_places.data && layerCache.nsw_safer_places.data);
+    function _renderSaferPlacesVisible() {
+      if (!map.hasLayer(saferPlacesLayer)) return;
+      const bounds = _viewportCullBounds();
+      for (const m of _saferPlaceEntries) _lodMount(saferPlacesLayer, m, _cullEntryInView(m, bounds));
+    }
+    registerViewportCuller(_renderSaferPlacesVisible);
+
     async function loadSaferPlaces() {
-      const data = await _cachedLayerData('safer_places', '/api/tas-alert/safer-places', 3600000);
-      if (!data) return;
+      const lists = await Promise.all([
+        _cachedLayerData('safer_places', '/api/tas-alert/safer-places', 3600000),
+        _cachedLayerData('nsw_safer_places', '/api/rfs/safer-places', 3600000),
+      ]);
       saferPlacesLayer.clearLayers();
-      for (const f of data.features) {
+      _saferPlaceEntries = [];
+      const icon = L.divIcon({
+        className: 'custom-pin',
+        html: '<div style="background:linear-gradient(135deg, #4ade80, #15803d); width:18px; height:18px; border-radius:4px; border:2px solid #fff; display:flex; align-items:center; justify-content:center; font-size:9px; color:#fff;"><i class="fa-solid fa-person-shelter"></i></div>',
+        iconSize: [22, 22],
+        iconAnchor: [11, 11]
+      });
+      for (const f of lists.flatMap((d) => (d || {}).features || [])) {
         const [lon, lat] = (f.geometry || {}).coordinates || [];
         if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
         const p = f.properties || {};
-        const icon = L.divIcon({
-          className: 'custom-pin',
-          html: '<div style="background:linear-gradient(135deg, #4ade80, #15803d); width:18px; height:18px; border-radius:4px; border:2px solid #fff; display:flex; align-items:center; justify-content:center; font-size:9px; color:#fff;"><i class="fa-solid fa-person-shelter"></i></div>',
-          iconSize: [22, 22],
-          iconAnchor: [11, 11]
-        });
-        L.marker([lat, lon], { icon })
-          .bindTooltip('<div style="min-width:180px; max-width:280px;">'
-            + _ttHeader('fa-solid fa-person-shelter', p.title || 'Nearby safer place', '#4ade80', '#4ade8033', '#4ade80', p.state || '')
+        const marker = L.marker([lat, lon], { icon })
+          .bindTooltip('<div style="min-width:180px; max-width:280px; white-space:normal;">'
+            + _ttHeader('fa-solid fa-person-shelter', p.title || 'Safer place', '#4ade80', '#4ade8033', '#4ade80', p.state || '')
             + (p.address ? `<div style="color:#e2e8f0; font-size:12px; margin-bottom:6px;">${escapeHtml(p.address)}</div>` : '')
-            + '<div style="color:#94a3b8; font-size:11px;">Nearby safer place: a last resort if you cannot leave early or reach somewhere safer. It may not protect you from fire.</div></div>',
-            { direction: 'top', offset: [0, -10], opacity: 0.95 })
-          .addTo(saferPlacesLayer);
+            + (p.kind ? `<div style="color:#cbd5e1; font-size:11px; margin-bottom:6px;">${escapeHtml(p.kind)}</div>` : '')
+            + '<div style="color:#94a3b8; font-size:11px;">A last resort if you cannot leave early or reach somewhere safer. It may not protect you from fire.</div></div>',
+            { direction: 'top', offset: [0, -10], opacity: 0.95 });
+        _saferPlaceEntries.push({ marker, latlng: L.latLng(lat, lon), color: '#4ade80' });
       }
-      refreshActiveFilterPanel();
+      _renderSaferPlacesVisible();
+      _refreshFireOverlayUi();
+    }
+
+    const FIRE_OVERLAYS = [
+      { key: 'bans',    label: 'Fire bans',      icon: 'fa-ban',            colour: '#60a5fa', layer: fireBansLayer,    load: loadFireBans },
+      { key: 'ratings', label: 'Danger ratings', icon: 'fa-gauge-high',     colour: '#fedd3a', layer: fireRatingsLayer, load: loadFireRatings },
+      { key: 'safer',   label: 'Safer places',   icon: 'fa-person-shelter', colour: '#4ade80', layer: saferPlacesLayer, load: loadSaferPlaces },
+    ];
+
+    /** Mount each overlay that is ticked while Fires is on; unmount the rest. */
+    function _syncFireOverlays() {
+      for (const o of FIRE_OVERLAYS) {
+        const want = fireOverlayOn[o.key] && map.hasLayer(rfsLayer);
+        if (want === map.hasLayer(o.layer)) continue;
+        if (want) { map.addLayer(o.layer); o.load(); }
+        else map.removeLayer(o.layer);
+        // How a ban is drawn depends on whether the ratings are under it.
+        if (o.key === 'ratings' && map.hasLayer(fireBansLayer)) loadFireBans();
+      }
+      _refreshFireOverlayUi();
+    }
+    window.setFireOverlay = function (key, on) {
+      fireOverlayOn[key] = !!on;
+      _syncFireOverlays();
+    };
+    function _fireOverlayLink(key) {
+      if (!_layerOn(rfsLayer)) toggleMapLayer('rfs');
+      setFireOverlay(key, true);
+    }
+
+    function _fireOverlayPills() {
+      return FIRE_OVERLAYS.map((o) => _ffPillColored(fireOverlayOn[o.key], o.colour,
+        `<i class="fa-solid ${o.icon}"></i>`, o.label, `setFireOverlay('${o.key}', ${!fireOverlayOn[o.key]})`)).join('');
+    }
+
+    /** What the overlays that are on show: the key to their colours, with counts. */
+    function _fireOverlayInfo() {
+      const chip = (colour, text, ink = colour) => `<span class="floating-filter-pill" style="border-color:${colour}80;color:${ink};cursor:default;">${escapeHtml(text)}</span>`;
+      const note = (text) => `<div style="color:#94a3b8;font-size:11px;margin-top:6px;">${text}</div>`;
+      const nsw = _nswFireDanger();
+      const nswFault = _nswFireDangerTried && !nsw;
+      let h = '';
+      if (fireOverlayOn.bans) {
+        const counts = new Map();
+        const add = (kind, label) => {
+          const c = counts.get(kind) || { label, n: 0 };
+          c.n++;
+          counts.set(kind, c);
+        };
+        for (const r of nsw || []) {
+          const kind = _nswBanKind(r);
+          if (kind) add(kind, kind === 'tfb' ? 'Total Fire Ban' : 'Ban from tomorrow');
+        }
+        for (const f of (layerCache.fire_bans.data || {}).features || []) add(f.properties.kind, f.properties.label || f.properties.kind);
+        const chips = [...counts].map(([kind, { label, n }]) => chip(fireBanColour(kind), `${label} (${n})`)).join('');
+        h += '<div class="ff-section-label">Bans and permits by area</div>'
+          + (chips ? `<div class="floating-filter-pills">${chips}</div>` : nsw && layerCache.fire_bans.data ? note('None in force.') : '')
+          + note('NSW, ACT and Tasmania so far.');
+      }
+      if (fireOverlayOn.ratings && nsw) {
+        const chips = [...Object.values(FIRE_RATINGS), NO_FIRE_RATING]
+          .map((f) => [f, nsw.filter((r) => fireRating(r.danger_today) === f).length])
+          .filter(([, n]) => n)
+          .map(([f, n]) => chip(f.colour, `${f.label} (${n})`, f.text)).join('');
+        h += `<div class="ff-section-label">Fire danger today</div><div class="floating-filter-pills">${chips}</div>`
+          + note('NSW and ACT so far, from the RFS.');
+      }
+      if ((fireOverlayOn.bans || fireOverlayOn.ratings) && nswFault) {
+        h += note('<span style="color:#fbbf24;">The RFS bans and ratings are unavailable just now. This is not an all-clear.</span>');
+      }
+      if (fireOverlayOn.bans && _tasFireBansTried && !layerCache.fire_bans.data) {
+        h += note('<span style="color:#fbbf24;">Tasmania\'s fire bans are unavailable just now. This is not an all-clear.</span>');
+      }
+      if (fireOverlayOn.safer) {
+        const n = _saferPlaceEntries.length;
+        h += '<div class="ff-section-label">Safer places</div>'
+          + note(n ? `${n.toLocaleString()} places in NSW and Tasmania. A last resort if you cannot leave early.` : 'None loaded.');
+      }
+      return h;
+    }
+
+    /** Keep the desktop panel and the mobile sidebar's checkboxes in step. */
+    function _refreshFireOverlayUi() {
+      for (const o of FIRE_OVERLAYS) _ffSetCheckbox(`chk-fire-${o.key}`, fireOverlayOn[o.key]);
+      const info = document.getElementById('fire-overlays-info');
+      if (info) info.innerHTML = _fireOverlayInfo();
+      if (_activeFilterKey === 'rfs') refreshActiveFilterPanel();
     }
 
     // Pending -> en route -> on scene, matching the ESA status vocabulary.
@@ -12522,6 +12761,9 @@ function initPagerHoursFromStorage() {
           <h4><i class="fa-solid fa-fire" style="color:#ef4444;"></i> Fires</h4>
           <div class="ff-section-label">Alert level</div>
           <div class="floating-filter-pills">${alertPills}</div>
+          <div class="ff-section-label">Also show</div>
+          <div class="floating-filter-pills">${_fireOverlayPills()}</div>
+          ${_fireOverlayInfo()}
           ${sections || '<div class="ff-section-label">Agency</div><span style="font-size:10px;color:#64748b;">No incidents loaded</span>'}
         `;
       },
@@ -12717,45 +12959,6 @@ function initPagerHoursFromStorage() {
           <h4><i class="fa-solid fa-truck-medical" style="color:#ec4899;"></i> ACT Ambulance</h4>
           <div class="ff-section-label">Status</div>
           <div class="floating-filter-pills">${pills || '<span style="color:#94a3b8;font-size:11px;">No active responses</span>'}</div>
-        `;
-      },
-    };
-
-    FILTER_REGISTRY.firebans = {
-      icon: 'fa-ban',
-      label: 'Fire bans',
-      color: '#60a5fa',
-      render() {
-        const counts = new Map();
-        for (const f of (layerCache.fire_bans.data || {}).features || []) {
-          const p = f.properties || {};
-          const c = counts.get(p.kind) || { label: p.label || p.kind, n: 0 };
-          c.n++;
-          counts.set(p.kind, c);
-        }
-        const pills = [...counts].map(([kind, { label, n }]) => {
-          const c = fireBanColour(kind);
-          return `<span class="floating-filter-pill" style="border-color:${c}80;color:${c};cursor:default;">${escapeHtml(label)} (${n})</span>`;
-        }).join('');
-        return `
-          <h4><i class="fa-solid fa-ban" style="color:#60a5fa;"></i> Fire bans and permits</h4>
-          <div class="ff-section-label">Council areas</div>
-          <div class="floating-filter-pills">${pills || '<span style="color:#94a3b8;font-size:11px;">None in force</span>'}</div>
-          <div style="color:#94a3b8;font-size:11px;margin-top:8px;">Tasmania only so far, from TasALERT.</div>
-        `;
-      },
-    };
-
-    FILTER_REGISTRY.saferplaces = {
-      icon: 'fa-person-shelter',
-      label: 'Safer places',
-      color: '#4ade80',
-      render() {
-        const n = ((layerCache.safer_places.data || {}).features || []).length;
-        return `
-          <h4><i class="fa-solid fa-person-shelter" style="color:#4ade80;"></i> Nearby safer places</h4>
-          <div style="color:#cbd5e1;font-size:12px;">${n.toLocaleString()} places</div>
-          <div style="color:#94a3b8;font-size:11px;margin-top:8px;">Places of last resort if you cannot leave early. Tasmania only so far, from TasALERT.</div>
         `;
       },
     };
@@ -21216,8 +21419,11 @@ function initPagerHoursFromStorage() {
       // the layer self-heals if markers were ever lost.
       if (map.hasLayer(aisLayer)) redrawTasks.push(loadAisData());
       if (map.hasLayer(actAmbulanceLayer)) redrawTasks.push(loadActAmbulanceData());
-      // Safer places is a standing list: loaded when switched on, never redrawn.
+      // Safer places is a standing list: loaded when switched on, never redrawn
+      // (unless a state's list has not loaded yet).
       if (map.hasLayer(fireBansLayer)) redrawTasks.push(loadFireBans());
+      if (map.hasLayer(fireRatingsLayer)) redrawTasks.push(loadFireRatings());
+      if (map.hasLayer(saferPlacesLayer) && !_saferPlacesComplete()) redrawTasks.push(loadSaferPlaces());
 
       // Also refresh RFS data (always loaded)
       redrawTasks.push(loadAllData());
@@ -21896,8 +22102,6 @@ function initPagerHoursFromStorage() {
           ais: typeof aisLayer !== 'undefined' ? aisLayer : null,
           nswpsn: typeof nswpsnLayer !== 'undefined' ? nswpsnLayer : null,
           actambulance: typeof actAmbulanceLayer !== 'undefined' ? actAmbulanceLayer : null,
-          firebans: typeof fireBansLayer !== 'undefined' ? fireBansLayer : null,
-          saferplaces: typeof saferPlacesLayer !== 'undefined' ? saferPlacesLayer : null,
         };
         for (const [key, layer] of Object.entries(_layerByKey)) {
           if (layer && map.hasLayer(layer)) addFilterButton(key);

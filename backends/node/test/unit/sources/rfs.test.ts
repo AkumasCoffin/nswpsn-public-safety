@@ -286,3 +286,54 @@ describe('GET /api/rfs/fdr and /api/v1/rfs/fdr', () => {
   });
 });
 
+describe('rfs safer places', () => {
+  const place = (over: Record<string, unknown> = {}, geometry: unknown = { x: 148.5188, y: -34.30477 }) => ({
+    attributes: { nspid: '1', title: 'Murringo  Hall ', location: 'Cnr Murringo Gap Road, Murringo', suburb: 'Murringo', type: 'Building', ...over },
+    geometry,
+  });
+  beforeEach(() => fetchJsonMock.mockReset());
+
+  it('reads a place, falling back to the suburb, and drops one with no id, name or point', async () => {
+    const { parseRfsSaferPlaces } = await import('../../../src/sources/rfs.js');
+    const { features, more } = parseRfsSaferPlaces({
+      features: [place(), place({ nspid: '2', location: null }), place({ nspid: null }), place({ title: ' ' }), place({}, null)],
+    });
+    expect(more).toBe(false);
+    expect(features).toHaveLength(2);
+    expect(features[0]).toEqual({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [148.5188, -34.30477] },
+      properties: { id: 'nsw:1', title: 'Murringo Hall', address: 'Cnr Murringo Gap Road, Murringo', kind: 'Building', state: 'NSW', agency: 'NSW RFS' },
+    });
+    expect(features[1]!.properties.address).toBe('Murringo');
+  });
+
+  it('reads on while the service says there is more', async () => {
+    const { fetchRfsSaferPlaces } = await import('../../../src/sources/rfs.js');
+    fetchJsonMock.mockResolvedValueOnce({ features: [place()], exceededTransferLimit: true });
+    fetchJsonMock.mockResolvedValueOnce({ features: [place({ nspid: '2' })], exceededTransferLimit: false });
+    expect((await fetchRfsSaferPlaces()).count).toBe(2);
+    expect(fetchJsonMock.mock.calls.map(([url]) => new URL(url as string).searchParams.get('resultOffset'))).toEqual(['0', '2000']);
+  });
+
+  it('throws on an ArcGIS error, an empty list, or endless pages, so the last good list stays', async () => {
+    const { fetchRfsSaferPlaces } = await import('../../../src/sources/rfs.js');
+    fetchJsonMock.mockResolvedValueOnce({ error: { code: 400 } });
+    await expect(fetchRfsSaferPlaces()).rejects.toThrow(/no features array/);
+    fetchJsonMock.mockResolvedValueOnce({ features: [] });
+    await expect(fetchRfsSaferPlaces()).rejects.toThrow(/no places/);
+    fetchJsonMock.mockResolvedValue({ features: [place()], exceededTransferLimit: true });
+    await expect(fetchRfsSaferPlaces()).rejects.toThrow(/more pages/);
+  });
+});
+
+describe('the NSW fire area outlines the map colours', () => {
+  it('has the 21 areas of fdrToban.xml, each once', async () => {
+    const { readFileSync } = await import('node:fs');
+    const file = new URL('../../../../../external-data/boundaries/nsw-fire-areas.geojson', import.meta.url);
+    const { features } = JSON.parse(readFileSync(file, 'utf8')) as { features: Array<{ properties: { id: number; name: string } }> };
+    expect(features.map((f) => f.properties.id).sort((a, b) => a - b)).toEqual(Array.from({ length: 21 }, (_, i) => i + 1));
+    expect(features.find((f) => f.properties.id === 5)!.properties.name).toBe('Illawarra/Shoalhaven');
+    expect(features.find((f) => f.properties.id === 8)!.properties.name).toBe('ACT');
+  });
+});
