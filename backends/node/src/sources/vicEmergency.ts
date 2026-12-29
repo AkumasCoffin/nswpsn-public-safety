@@ -87,6 +87,19 @@ export function isInterstateRepublication(sourceOrg: string): boolean {
   return state !== 'VIC' && state !== 'AU';
 }
 
+/**
+ * Is this the day's fire danger rating or total fire ban, not an event?
+ *
+ * The CFA publishes both into the same feed as `incident` records ("Fire Danger
+ * Rating", status CATASTROPHIC), one for all the districts it covers. They are
+ * a forecast for an area: kept, each one is a fire on the map and in the logs
+ * and a CFA alert in Discord. vicFireDanger.ts reads them properly.
+ */
+export function isFireDangerNotice(props: Record<string, unknown>): boolean {
+  return /^cfa-fdr/i.test(asString(props['sourceFeed']))
+    || /^(fire danger rating|total fire ban)$/i.test(tidy(props['category2']));
+}
+
 export function vicLayerFor(props: Record<string, unknown>): VicLayer {
   const cap = (props['cap'] as Record<string, unknown> | undefined) ?? {};
   const text = [
@@ -228,7 +241,7 @@ export function toVicFeature(raw: unknown): VicFeature | null {
   const p = (f['properties'] as Record<string, unknown> | undefined) ?? {};
 
   const org = asString(p['sourceOrg']);
-  if (isInterstateRepublication(org)) return null;
+  if (isInterstateRepublication(org) || isFireDangerNotice(p)) return null;
 
   const geo = geometryOf(f['geometry']);
   if (!geo) return null;
@@ -289,6 +302,13 @@ export function toVicFeature(raw: unknown): VicFeature | null {
   };
 }
 
+/**
+ * The feed's `conditions` block, ratings and bans for every district by date,
+ * with when it was read. The backup for vicFireDanger.ts.
+ */
+let conditions: { conditions: unknown; at: number } | null = null;
+export const vicConditions = (): typeof conditions => conditions;
+
 /** Throws on upstream failure so the poller's backoff engages. */
 export async function fetchVicEmergency(): Promise<VicSnapshot> {
   const data = await fetchJson<unknown>(VIC_URL, {
@@ -300,6 +320,8 @@ export async function fetchVicEmergency(): Promise<VicSnapshot> {
   if (!items) {
     throw new Error('vic_emergency: feed returned no features array');
   }
+  const block = (root?.['properties'] as Record<string, unknown> | undefined)?.['conditions'];
+  if (block) conditions = { conditions: block, at: Date.now() };
   const features: VicFeature[] = [];
   const seen = new Set<string>();
   for (const item of items) {

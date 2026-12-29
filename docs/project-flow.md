@@ -256,7 +256,7 @@ exposed via `backends/node/src/api/*` + `src/api/v1/*`.
 | NSW RFS | `sources/rfs.ts` | Current, warnings, and watch-and-act. |
 | QLD | `sources/qldFire.ts` | QFES current + warnings. |
 | SA | `sources/saFire.ts` | CFS (`data.eso.sa.gov.au/feeds/prod/cfs_current_incidents.json`, nested, moved Dec 2026) and MFS (`/prod/mfs/criimson/`, flat). SA "Level 1-3" is the incident size, kept as `incidentLevel`; `alertLevel` comes only from the `category` of CFS warning messages; their `warning_type` is the call to action, kept as `action`. |
-| VIC | `sources/vicEmergency.ts` | VicEmergency (ambulance + fire + warnings). |
+| VIC | `sources/vicEmergency.ts` | VicEmergency (ambulance + fire + warnings). Its fire danger rating and total fire ban records are dropped, as they cover whole districts and are not incidents; `sources/vicFireDanger.ts` reads those from the CFA's forecast RSS, with VicEmergency's `conditions` block as the backup, for the map's Fire bans and danger overlay. |
 | WA | `sources/waEmergency.ts` | DFES feed. |
 | TAS | `sources/tasAlert.ts` | TasALERT: incidents and warnings in one 7 MB file, downloaded once for both; several warnings can be attached to one incident. Also its fire bans / permit areas and safer places, which are map layers and not archived. |
 | NT | `sources/ntFire.ts` | NT Fire. |

@@ -315,6 +315,8 @@ map.html  ──►  /api/rfs/incidents        (RFS fires)
                                          (site routes; overlays in the Fires filter panel)
           ──►  /api/v1/rfs/fdr           (NSW and ACT bans and danger ratings, joined on
                                           region_number to external-data/boundaries/nsw-fire-areas.geojson)
+          ──►  /api/vic-emergency/fire-danger  (the same for Victoria: site route, joined on
+                                          name to external-data/boundaries/vic-fire-districts.geojson)
           ──►  /api/v1/act-ambulance/incidents
           ──►  /api/v1/traffic/*         (seven hazard kinds; incidents, roadwork,
                                           flood and major events for NSW, QLD,

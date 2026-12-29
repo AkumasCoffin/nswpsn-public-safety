@@ -228,6 +228,18 @@ describe('toVicFeature', () => {
     expect(f.properties.title).toBe('Building Damage');
   });
 
+  it('drops the fire danger rating and total fire ban records, and keeps a real fire', () => {
+    // As published on 29 Dec 2026: CFA "incidents" covering whole districts.
+    for (const over of [
+      { sourceFeed: 'cfa-fdr', category2: 'Fire Danger Rating', status: 'CATASTROPHIC' },
+      { sourceFeed: 'cfa-fdrtfb', category2: 'Total Fire Ban', status: 'TOTAL FIRE BAN IN FORCE' },
+      { sourceFeed: 'renamed', category2: 'Fire Danger Rating' },
+    ]) {
+      expect(toVicFeature({ ...CFA_FIRE, properties: { ...CFA_FIRE.properties, ...over } })).toBeNull();
+    }
+    expect(toVicFeature(CFA_FIRE)).not.toBeNull();
+  });
+
   it('returns null without an id or a usable geometry', () => {
     expect(toVicFeature({ ...CFA_FIRE, properties: { ...CFA_FIRE.properties, id: '', sourceId: '' } })).toBeNull();
     expect(toVicFeature({ ...CFA_FIRE, geometry: { type: 'Point', coordinates: [] } })).toBeNull();

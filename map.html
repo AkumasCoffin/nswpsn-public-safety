@@ -4006,6 +4006,7 @@
       fire_bans: { data: null, timestamp: 0 },
       safer_places: { data: null, timestamp: 0 },
       nsw_fire_danger: { data: null, timestamp: 0 },
+      vic_fire_danger: { data: null, timestamp: 0 },
       nsw_safer_places: { data: null, timestamp: 0 },
       // Traffic data
       traffic_incidents: { data: null, timestamp: 0 },
@@ -10469,6 +10470,7 @@ function initPagerHoursFromStorage() {
     //                rating, with a heavy border where there is a ban, from
     //                /api/v1/rfs/fdr, the feed /live reads. An area's `id`
     //                is that feed's `region_number`.
+    //   VIC          the CFA's 9 districts, drawn the same way, joined on name.
     //   TAS          TasALERT's council areas; it publishes no ratings.
     const fireOverlayOn = { danger: false, safer: false };
 
@@ -10507,72 +10509,94 @@ function initPagerHoursFromStorage() {
     // the first time an overlay needs them. ?v= because the fetch is
     // force-cache: bump it when the file is rebuilt.
     const NSW_FIRE_AREAS_URL = 'external-data/boundaries/nsw-fire-areas.geojson?v=1';
-    let _nswFireAreas = null;
-    async function _loadNswFireAreas() {
-      if (_nswFireAreas) return _nswFireAreas;
+    const VIC_FIRE_DISTRICTS_URL = 'external-data/boundaries/vic-fire-districts.geojson?v=1';
+    const _fireOutlines = {}; // url → features, once loaded
+    async function _loadFireOutlines(url) {
+      if (_fireOutlines[url]) return _fireOutlines[url];
       try {
-        const res = await fetch(NSW_FIRE_AREAS_URL, { cache: 'force-cache' });
+        const res = await fetch(url, { cache: 'force-cache' });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (!Array.isArray(data.features)) throw new Error('no features array');
-        _nswFireAreas = data.features;
+        _fireOutlines[url] = data.features;
       } catch (e) {
-        console.error('NSW fire areas failed', e);
+        console.error(`${url} failed`, e);
       }
-      return _nswFireAreas;
+      return _fireOutlines[url] || [];
     }
 
-    /** The RFS ratings, or null when there are none fit to draw. The API keeps
+    /** A state's ratings, or null when there are none fit to draw. The API keeps
      *  serving its last good read through an RFS outage, and "today" in a read
      *  from yesterday is the wrong day, so an old one is not used. */
     const FIRE_DANGER_MAX_AGE_MS = 3 * 3600000;
-    function _nswFireDanger() {
-      const d = (layerCache.nsw_fire_danger.data || {}).data;
+    function _freshFireRatings(d) {
       if (!d || !Array.isArray(d.ratings) || !d.ratings.length) return null;
       const at = Date.parse(d.fetched_at);
       return Date.now() - at < FIRE_DANGER_MAX_AGE_MS ? d.ratings : null;
     }
 
-    /** Each NSW and ACT fire area with its rating record: [{ area, r }]. */
+    const _nswFireDanger = () => _freshFireRatings((layerCache.nsw_fire_danger.data || {}).data);
+    const _vicFireDanger = () => _freshFireRatings(layerCache.vic_fire_danger.data);
+
     // Set once each has been asked for, so "loading" is not reported as a fault.
     let _nswFireDangerTried = false;
+    let _vicFireDangerTried = false;
     let _tasFireBansTried = false;
+    /** Each NSW and ACT fire area with its rating record: [{ area, r }]. */
     async function _nswFireAreaRecords() {
       const [areas] = await Promise.all([
-        _loadNswFireAreas(),
+        _loadFireOutlines(NSW_FIRE_AREAS_URL),
         _cachedLayerData('nsw_fire_danger', '/api/v1/rfs/fdr', LAYER_CACHE_TTL,
           (d) => !!d.data && Array.isArray(d.data.ratings)),
       ]);
       _nswFireDangerTried = true;
       const byNumber = new Map((_nswFireDanger() || []).map((r) => [r.region_number, r]));
-      return (areas || [])
+      return areas
         .map((area) => ({ area, r: byNumber.get(area.properties.id) }))
         .filter((x) => x.r);
     }
 
-    const _nswBanKind = (r) => (r.fire_ban_today ? 'tfb' : r.fire_ban_tomorrow ? 'tfb_tomorrow' : '');
+    /** The same for Victoria's districts. */
+    async function _vicFireAreaRecords() {
+      const [areas] = await Promise.all([
+        _loadFireOutlines(VIC_FIRE_DISTRICTS_URL),
+        _cachedLayerData('vic_fire_danger', '/api/vic-emergency/fire-danger', LAYER_CACHE_TTL,
+          (d) => Array.isArray(d.ratings)),
+      ]);
+      _vicFireDangerTried = true;
+      const byName = new Map((_vicFireDanger() || []).map((r) => [r.district, r]));
+      return areas
+        .map((area) => ({ area, r: byName.get(area.properties.name) }))
+        .filter((x) => x.r);
+    }
+
+    const _fireBanKind = (r) => (r.fire_ban_today ? 'tfb' : r.fire_ban_tomorrow ? 'tfb_tomorrow' : '');
 
     /** The rating and the ban together, for today and tomorrow. */
-    function _nswFireAreaTooltip(r) {
+    function _fireAreaTooltip(r) {
       const f = (danger) => fireRating(danger);
       const today = f(r.danger_today), tomorrow = f(r.danger_tomorrow);
       const ban = r.fire_ban_today && r.fire_ban_tomorrow ? 'Total Fire Ban today and tomorrow'
         : r.fire_ban_today ? 'Total Fire Ban today' : r.fire_ban_tomorrow ? 'Total Fire Ban tomorrow' : '';
       return MapTip.tip({
         color: today.colour, icon: 'fa-fire', title: r.district,
-        kind: `Fire danger, ${r.region_number === 8 ? 'ACT' : 'NSW'}`,
+        kind: `Fire danger, ${r.state || (r.region_number === 8 ? 'ACT' : 'NSW')}`,
       }, [
         MapTip.card(today.colour, { label: 'Today', title: today.label }),
         MapTip.card(tomorrow.colour, { label: 'Tomorrow', title: tomorrow.label }),
-        ban ? MapTip.card('#ef4444', { icon: 'fa-ban', title: ban }) : MapTip.note('No total fire ban.'),
+        ban ? MapTip.card('#ef4444', { icon: 'fa-ban', title: ban })
+          // Victoria's feed can leave a ban unstated, which is not a "no".
+          : MapTip.note(r.fire_ban_today === false && r.fire_ban_tomorrow === false ? 'No total fire ban.'
+            : r.fire_ban_today === false ? 'No total fire ban today. Tomorrow is not stated yet.' : 'Fire ban status not stated.'),
         MapTip.rows([['Councils', (r.councils || []).join(', ')]]),
       ]);
     }
 
     async function loadFireDanger() {
-      const [tas, nsw] = await Promise.all([
+      const [tas, nsw, vic] = await Promise.all([
         _cachedLayerData('fire_bans', '/api/tas-alert/fire-bans', LAYER_CACHE_TTL),
         _nswFireAreaRecords(),
+        _vicFireAreaRecords(),
       ]);
       _tasFireBansTried = true;
       fireBansLayer.clearLayers();
@@ -10584,8 +10608,8 @@ function initPagerHoursFromStorage() {
       // Neighbours share a border, so the areas with a ban are drawn last and
       // theirs is the one that shows.
       const BAN_ORDER = ['', 'tfb_tomorrow', 'tfb'];
-      const areas = nsw
-        .map(({ area, r }) => ({ area, r, kind: _nswBanKind(r) }))
+      const areas = [...nsw, ...vic]
+        .map(({ area, r }) => ({ area, r, kind: _fireBanKind(r) }))
         .sort((a, b) => BAN_ORDER.indexOf(a.kind) - BAN_ORDER.indexOf(b.kind));
       for (const { area, r, kind } of areas) {
         const rating = fireRating(r.danger_today);
@@ -10597,7 +10621,7 @@ function initPagerHoursFromStorage() {
           dashArray: kind === 'tfb_tomorrow' ? '5 4' : null,
           fillColor: rating.colour,
           fillOpacity: rating === NO_FIRE_RATING ? 0.06 : 0.22,
-        }, _nswFireAreaTooltip(r));
+        }, _fireAreaTooltip(r));
       }
       for (const f of (tas || {}).features || []) {
         const p = f.properties || {};
@@ -10701,7 +10725,8 @@ function initPagerHoursFromStorage() {
       const chip = (colour, text, ink = colour) => `<span class="floating-filter-pill" style="border-color:${colour}80;color:${ink};cursor:default;">${escapeHtml(text)}</span>`;
       const note = (text) => `<div style="color:#94a3b8;font-size:11px;margin-top:6px;">${text}</div>`;
       const nsw = _nswFireDanger();
-      const nswFault = _nswFireDangerTried && !nsw;
+      const vic = _vicFireDanger();
+      const rated = [...(nsw || []), ...(vic || [])];
       let h = '';
       if (fireOverlayOn.danger) {
         const counts = new Map();
@@ -10710,25 +10735,28 @@ function initPagerHoursFromStorage() {
           c.n++;
           counts.set(kind, c);
         };
-        for (const r of nsw || []) {
-          const kind = _nswBanKind(r);
+        for (const r of rated) {
+          const kind = _fireBanKind(r);
           if (kind) add(kind, kind === 'tfb' ? 'Total Fire Ban' : 'Ban from tomorrow');
         }
         for (const f of (layerCache.fire_bans.data || {}).features || []) add(f.properties.kind, f.properties.label || f.properties.kind);
         const chips = [...counts].map(([kind, { label, n }]) => chip(fireBanColour(kind), `${label} (${n})`)).join('');
         h += '<div class="ff-section-label">Bans and permits by area</div>'
-          + (chips ? `<div class="floating-filter-pills">${chips}</div>` : nsw && layerCache.fire_bans.data ? note('None in force.') : '')
-          + note('NSW, ACT and Tasmania so far. A heavy border marks a NSW or ACT ban.');
+          + (chips ? `<div class="floating-filter-pills">${chips}</div>` : nsw && vic && layerCache.fire_bans.data ? note('None in force.') : '')
+          + note('NSW, ACT, Victoria and Tasmania so far. A heavy border marks a ban, except in Tasmania.');
       }
-      if (fireOverlayOn.danger && nsw) {
+      if (fireOverlayOn.danger && rated.length) {
         const chips = [...Object.values(FIRE_RATINGS), NO_FIRE_RATING]
-          .map((f) => [f, nsw.filter((r) => fireRating(r.danger_today) === f).length])
+          .map((f) => [f, rated.filter((r) => fireRating(r.danger_today) === f).length])
           .filter(([, n]) => n)
           .map(([f, n]) => chip(f.colour, `${f.label} (${n})`, f.text)).join('');
         h += `<div class="ff-section-label">Fire danger today</div><div class="floating-filter-pills">${chips}</div>`
-          + note('NSW and ACT so far, from the RFS.');
+          + note('NSW, ACT and Victoria so far, from the RFS and the CFA.');
       }
-      if (fireOverlayOn.danger && nswFault) {
+      if (fireOverlayOn.danger && _vicFireDangerTried && !vic) {
+        h += note('<span style="color:#fbbf24;">Victoria\'s bans and ratings are unavailable just now. This is not an all-clear.</span>');
+      }
+      if (fireOverlayOn.danger && _nswFireDangerTried && !nsw) {
         h += note('<span style="color:#fbbf24;">The RFS bans and ratings are unavailable just now. This is not an all-clear.</span>');
       }
       if (fireOverlayOn.danger && _tasFireBansTried && !layerCache.fire_bans.data) {

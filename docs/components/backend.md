@@ -622,7 +622,7 @@ feeds (`/api/news/…`) and IronSights' breach tracker (`/api/breaches`), which 
 (`liveCams`). The fire-tower image route stays public for the map's
 `<img src>`; the camera list it is reached from needs a credential. The
 per-agency fire incident and warning routes (`/api/rfs/{incidents,safer-places}`,
-`/api/qld-fire/{incidents,warnings}`, `/api/vic-emergency/events`,
+`/api/qld-fire/{incidents,warnings}`, `/api/vic-emergency/{events,fire-danger}`,
 `/api/nt-fire/incidents`, `/api/wa-emergency/{incidents,warnings}`,
 `/api/sa-fire/{cfs,mfs}`,
 `/api/tas-alert/{incidents,warnings,fire-bans,safer-places}`) are undeclared too and off `/api/v1/`: the map and
