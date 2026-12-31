@@ -107,6 +107,9 @@ func WriteConfigDB(dbPath string, cfg map[string]any) (err error) {
 	if err = writeDownstreams(tx, cfg["downstreams"]); err != nil {
 		return fmt.Errorf("downstreams: %w", err)
 	}
+	if err = writeOptions(tx, cfg["options"]); err != nil {
+		return fmt.Errorf("options: %w", err)
+	}
 
 	if err = tx.Commit(); err != nil {
 		return fmt.Errorf("commit: %w", err)
@@ -440,6 +443,37 @@ func writeDownstreams(tx *sql.Tx, v any) error {
 				"`order` = excluded.`order`, `systems` = excluded.`systems`, `url` = excluded.`url`",
 			id, asStr(r["apiKey"]), asBoolInt(r["disabled"]), asNullInt(r["order"]),
 			systemsJSON(r["systems"]), asStr(r["url"]),
+		); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// managedOptions are the rdio options the pushed config decides. Every other
+// option in the document is left alone: nodes have always run rdio's own
+// defaults for those (retention, audio conversion, ...), and starting to apply
+// the preset's values would change them all at once.
+var managedOptions = []string{"autoDetectPatches"}
+
+// writeOptions upserts the managed options into rdioScannerConfigs, one row per
+// option as "option.<key>" with a JSON value, which is how rdio's Options.Write
+// stores them. An option missing from the document, or not a boolean, is left
+// as it is. An rdio too old to know an option ignores its row.
+func writeOptions(tx *sql.Tx, v any) error {
+	opts, ok := v.(map[string]any)
+	if !ok || !tableExists(tx, "rdioScannerConfigs") {
+		return nil
+	}
+	for _, name := range managedOptions {
+		on, ok := opts[name].(bool)
+		if !ok {
+			continue
+		}
+		if _, err := tx.Exec(
+			"INSERT INTO `rdioScannerConfigs` (`key`, `val`) VALUES (?, ?) "+
+				"ON CONFLICT(`key`) DO UPDATE SET `val` = excluded.`val`",
+			"option."+name, strconv.FormatBool(on),
 		); err != nil {
 			return err
 		}

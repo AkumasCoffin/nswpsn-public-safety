@@ -439,6 +439,7 @@
     "afsSystems": "",
     "audioConversion": 2,
     "autoPopulate": false,
+    "autoDetectPatches": true,
     "branding": "NSWPSN Forcequit Node",
     "dimmerDelay": 500,
     "disableDuplicateDetection": false,

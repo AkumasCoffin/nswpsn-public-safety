@@ -123,6 +123,18 @@ function parsePatchMembers(raw: string | null): number[] {
 }
 
 /**
+ * Every talkgroup a patched upload went out on: the reported `patches` plus the
+ * call's own. rdio takes the call's own talkgroup out of `patches`, so a patch
+ * of two arrives naming one, and one is too few for mergeAutomaticPatch.
+ * Empty when the upload reports no patch.
+ */
+export function uploadPatchMembers(patches: string | null, talkgroup: number | null): number[] {
+  const members = parsePatchMembers(patches);
+  if (members.length === 0 || talkgroup === null || talkgroup <= 0) return members;
+  return members.includes(talkgroup) ? members : [talkgroup, ...members];
+}
+
+/**
  * NSW Police Force talkgroups, inclusive ranges. Their calls are never relayed
  * into central rdio.
  *
@@ -309,7 +321,10 @@ nodeIngestRouter.post('/api/node-ingest/call-upload', async (c) => {
       // deployment must resolve the real systemId and pass it.
       await mergeAutomaticPatch(
         node.id,
-        parsePatchMembers(formFirstString(form, 'patches')),
+        uploadPatchMembers(
+          formFirstString(form, 'patches'),
+          safeInt(formFirstString(form, 'talkgroup')),
+        ),
         startedAt,
         safeInt(formFirstString(form, 'source')),
       );

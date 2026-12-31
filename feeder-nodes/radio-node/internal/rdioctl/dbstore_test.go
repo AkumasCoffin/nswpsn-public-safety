@@ -481,3 +481,41 @@ func TestWriteConfigDB_KeylessApiKeysDoNotWipe(t *testing.T) {
 		t.Errorf("key-aaa was wiped by a keyless push")
 	}
 }
+
+// Only the managed options are written; the rest of the document's options stay
+// at whatever rdio has, and a config that does not mention one leaves it alone.
+func TestWriteConfigDB_ManagedOptions(t *testing.T) {
+	dbPath := newRdioDBFromSchema(t, append([]string{
+		"create table `rdioScannerConfigs` (`_id` integer primary key autoincrement, `key` varchar(255) not null unique, `val` text not null)",
+		"insert into `rdioScannerConfigs` (`key`, `val`) values ('option.autoDetectPatches', 'false'), ('option.pruneDays', '7')",
+	}, forkSchema...))
+	get := func(key string) string {
+		t.Helper()
+		db, err := sql.Open("sqlite", "file:"+dbPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		var v string
+		if err := db.QueryRow("select `val` from `rdioScannerConfigs` where `key` = ?", key).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	for _, tc := range []struct{ options, want string }{
+		{`{"autoDetectPatches": true, "pruneDays": 2}`, "true"},
+		{`{}`, "true"},
+		{`{"autoDetectPatches": "no"}`, "true"},
+		{`{"autoDetectPatches": false}`, "false"},
+	} {
+		if err := WriteConfigDB(dbPath, cfgFromJSON(t, `{"options": `+tc.options+`}`)); err != nil {
+			t.Fatalf("%s: %v", tc.options, err)
+		}
+		if got := get("option.autoDetectPatches"); got != tc.want {
+			t.Errorf("%s: autoDetectPatches = %s, want %s", tc.options, got, tc.want)
+		}
+	}
+	if got := get("option.pruneDays"); got != "7" {
+		t.Errorf("pruneDays = %s, want it untouched at 7", got)
+	}
+}

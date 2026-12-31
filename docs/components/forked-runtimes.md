@@ -67,11 +67,11 @@ served the `pager-agent` entry *as* its `agent` component, an ADS-B node gets
 
 ### Version comparison ignores pre-release suffixes
 
-The agent compares three numeric parts. `6.14.1-beta.7` therefore reads as
-`6.14.1`, and that is deliberate on both pinned entries:
+For its **own** update the agent compares three numeric parts and ignores any
+suffix. The two runtimes are not compared that way: a node installs whatever
+version is pinned as soon as the string differs from the one it has.
 
-- **`rdio`** — the suffix is ignored so `6.14.1-beta.7` wins over upstream
-  `6.13.1`.
+- **`rdio`** — so a later beta, or going back to an older one, is just a new pin.
 - **`sdrtrunk`** — the manifest version line is kept **independent of VCE's own
   version string**. VCE calls itself `0.6.2-alpha-N`; with suffixes ignored that
   would read as `0.6.2` and *lose* to the old fork's `0.6.10`, so the component
@@ -83,8 +83,8 @@ The agent compares three numeric parts. `6.14.1-beta.7` therefore reads as
 | Entry | Version | What the agent is served as its sha256 |
 |---|---|---|
 | `sdrtrunk` | `0.7.24` | the committed digests for `windows-amd64` and `linux-amd64` — the artifact is a GitHub release asset, so there is no local file to hash |
-| `rdio` | `6.14.1-beta.7` | the committed digests for `windows-amd64` and `linux-amd64`, same reason |
-| `agent` | `0.2.49` | computed at serve time from the `linux-amd64`, `linux-arm64` and `windows-amd64` binaries the deploy cross-builds into `<webroot>/downloads`. The committed values are empty and are never what is served |
+| `rdio` | `6.14.6-beta.7` | the committed digests for `windows-amd64` and `linux-amd64`, same reason |
+| `agent` | `0.2.50` | computed at serve time from the `linux-amd64`, `linux-arm64` and `windows-amd64` binaries the deploy cross-builds into `<webroot>/downloads`. The committed values are empty and are never what is served |
 | `pager-agent` | `0.1.30` | the same, for the two Linux builds |
 | `adsb-agent` | `0.1.21` | the same, for the two Linux builds |
 | `poll-agent` | `0.1.2` | the same, for `linux-amd64`, `linux-arm64` and `windows-amd64` |
@@ -96,12 +96,9 @@ radio node cannot run its components.
 **State of the two runtime pins (checked 2026-12-12).** The `node-runtime`
 release on `sdrtrunk-vce` was last rebuilt on 2026-11-29 and its published
 `linux-amd64` digest matches the one committed for `0.7.24`, so `0.7.24` already
-carries the latest `feature/node-control` work. The `rdio` pin is **behind the
-central instance**: nodes are pinned to `6.14.1-beta.7`, while the fork has since
-released `6.14.5` and its `dev-beta` is at `6.14.6-beta.3`. The manifest's own
-comment says nodes must run the same rdio as central; bumping it means attaching
-node builds of the newer version to a release and updating the version and both
-digests here.
+carries the latest `feature/node-control` work. The `rdio` pin moved to
+`6.14.6-beta.7`, the newest `dev-beta` pre-release, on 2026-12-31. Its two
+digests are the GitHub release assets', as downloaded.
 
 The installer is a separate path, because it has no node token and so cannot ask
 for the manifest at all. It verifies a fresh download against the published
@@ -338,9 +335,20 @@ From the fork's own `CHANGELOG.md` (6.14.1 onwards):
   the order they happened rather than the order they arrived, and configuration
   saves that only write the rows that changed.
 
+### Auto patch detection on nodes
+
+The preset's `options.autoDetectPatches` is on, so every radio node merges the
+same radio on two talkgroups into one patched call before it is forwarded. Radio
+agent 0.2.50+ writes it to rdio's `option.autoDetectPatches` row; it is the only
+option the agent writes, and the rest of the preset's `options` are not applied.
+The copy that arrives first keeps the call. A forwarded call lists the *other*
+talkgroups in `patches`, so the backend adds the call's own before merging.
+Nodes are not sent the patches declared on central.
+
 ### How a node's local rdio is wired
 
-`internal/configapply` PUTs a full config carrying stable per-agency API keys
+`internal/configapply` writes a full config straight into rdio's SQLite
+database, carrying stable per-agency API keys
 (`internal/keys`) and **exactly one downstream**, pointing at the agent's own
 localhost relay listener. That downstream is the entire mechanism by which audio
 leaves the local rdio.

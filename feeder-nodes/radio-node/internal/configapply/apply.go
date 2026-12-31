@@ -603,9 +603,17 @@ func rdioConfigSignature(rdioCfg map[string]any) string {
 	if err != nil {
 		return ""
 	}
-	sum := sha256.Sum256(body)
+	sum := sha256.Sum256(append([]byte(rdioWriterVersion), body...))
 	return hex.EncodeToString(sum[:])
 }
+
+// rdioWriterVersion is part of the signature so that an agent which writes more
+// of the SAME document than the last one did still bounces rdio once. Without
+// it, an older agent that already applied the document has recorded its
+// signature, and what the newer agent adds to the database would sit unread
+// until rdio next happened to restart. Bump it when WriteConfigDB writes
+// something new. "2": the managed options (autoDetectPatches).
+const rdioWriterVersion = "2:"
 
 func (d Deps) rdioSigPath() string {
 	return filepath.Join(d.DataDir, "rdio", "rdio-config.sig")

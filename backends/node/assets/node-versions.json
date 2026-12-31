@@ -1,7 +1,7 @@
 {
   "_comment": "Node self-update + component manifest. Everything is served as static files off the site webroot (NODE_DOWNLOADS_BASE, default https://ausaware.forcequit.xyz/downloads). Deploy builds the agent binaries there; the SDR-Trunk runtime (from the feature/node-control branch) and the rdio binary come from their own GitHub release assets, which is why those two need a hand-written sha256 here. The agents' sha256 values stay EMPTY in this file on purpose: the backend hashes whatever binary is present in the downloads dir at serve time (api/node-updates.ts), so what a node is served is never empty. An entry really served empty is one whose artifact nobody has published, and the agent skips it. Bumping a version here is therefore a DEPLOY to the online fleet, not a note for the next fresh install.",
   "agent": {
-    "version": "0.2.49",
+    "version": "0.2.50",
     "urls": {
       "windows-amd64": "https://ausaware.forcequit.xyz/downloads/nodeagent-windows-amd64.exe",
       "linux-amd64": "https://ausaware.forcequit.xyz/downloads/nodeagent-linux-amd64",
@@ -64,15 +64,15 @@
     }
   },
   "rdio": {
-    "_comment": "The operator's OWN fork (AkumasCoffin/rdio-scanner), not upstream \u2014 nodes must run the same rdio the central instance does, because that is where talkgroup PATCHES live (rdioScannerPatches, added after 6.13.1) and the backend reads them from central to group patched calls. The agent's 3-part numeric compare ignores the -beta.N suffix, so 6.14.1-beta.7 reads as 6.14.1 and wins over 6.13.1.",
-    "version": "6.14.1-beta.7",
+    "_comment": "The operator's OWN fork (AkumasCoffin/rdio-scanner), not upstream \u2014 nodes must run the same rdio the central instance does, because that is where talkgroup PATCHES live (rdioScannerPatches, added after 6.13.1) and the backend reads them from central to group patched calls. Nodes install whatever version string is pinned here when it differs from the one they have, so a later beta, or going back to an older one, is just a new pin. autoDetectPatches is set by the config push (radio-node/presets), and needs agent 0.2.50 or later.",
+    "version": "6.14.6-beta.7",
     "urls": {
-      "windows-amd64": "https://github.com/AkumasCoffin/rdio-scanner/releases/download/v6.14.1-beta.7/rdio-scanner-windows-amd64-v6.14.1-beta.7.exe",
-      "linux-amd64": "https://github.com/AkumasCoffin/rdio-scanner/releases/download/v6.14.1-beta.7/rdio-scanner-linux-amd64-v6.14.1-beta.7"
+      "windows-amd64": "https://github.com/AkumasCoffin/rdio-scanner/releases/download/v6.14.6-beta.7/rdio-scanner-windows-amd64-v6.14.6-beta.7.exe",
+      "linux-amd64": "https://github.com/AkumasCoffin/rdio-scanner/releases/download/v6.14.6-beta.7/rdio-scanner-linux-amd64-v6.14.6-beta.7"
     },
     "sha256": {
-      "windows-amd64": "e8b755fab2c253a17e6dc48abf47498f6c303cf1b33af3b11adf2be011f12f41",
-      "linux-amd64": "4ac3cdfe98163a03e70e979191ccd26d3ce982a54ef7b59c692ea9c20f99970d"
+      "windows-amd64": "69fb59043b84a975c39cc2e5ec1433e5f383f2780b71d29bd409514c5fdd4e63",
+      "linux-amd64": "594c7a6279960f3709f743c298bb39b6f3c9e92e5120d0224f4423350d708f23"
     }
   }
 }

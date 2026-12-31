@@ -37,7 +37,7 @@ vi.mock('../../../src/services/nodes/registry.js', async (orig) => {
   return { ...actual, bumpNodeCallStat };
 });
 
-import { isNswPfTalkgroup } from '../../../src/api/node-ingest.js';
+import { isNswPfTalkgroup, uploadPatchMembers } from '../../../src/api/node-ingest.js';
 
 describe('isNswPfTalkgroup', () => {
   it('covers every NSW PF range, ends included', () => {
@@ -107,5 +107,19 @@ describe('POST /api/node-ingest/call-upload: NSW PF', () => {
     expect(res.status).toBe(200);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(mergeAutomaticPatch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('uploadPatchMembers', () => {
+  it("adds the call's own talkgroup, which rdio leaves out of patches", () => {
+    expect(uploadPatchMembers('[30012]', 30015)).toEqual([30015, 30012]);
+    expect(uploadPatchMembers('[30012,30086]', 30015)).toEqual([30015, 30012, 30086]);
+  });
+  it('does not list it twice', () => {
+    expect(uploadPatchMembers('[30012,30015]', 30015)).toEqual([30012, 30015]);
+  });
+  it('stays empty for an unpatched call', () => {
+    expect(uploadPatchMembers('[]', 30015)).toEqual([]);
+    expect(uploadPatchMembers(null, 30015)).toEqual([]);
   });
 });

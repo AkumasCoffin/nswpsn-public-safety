@@ -21,6 +21,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased] — Fleet accounts
 
+### Changed (radio nodes)
+- **nodes:** rdio on radio nodes moves from `6.14.1-beta.7` to `6.14.6-beta.7`,
+  with auto patch detection on: the same radio on two talkgroups at once is sent
+  as one patched call. Calls with a radio ID reach central about 2.5 seconds
+  later for it. Radio agent `0.2.50` writes the setting.
+
+### Fixed (radio nodes)
+- **node-ingest:** a patch of two talkgroups is now merged into one call. rdio
+  leaves the call's own talkgroup out of the list, so it looked like one.
+
 ### Changed (map tooltips)
 - **map:** New tooltips on every layer, without the green glow: a header in the
   warning's or layer's colour, a grid of short facts, and tinted cards for
