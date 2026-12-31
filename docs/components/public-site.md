@@ -64,12 +64,12 @@ Consequences you have to work with:
 
 Worth calling out because it is the site's widest public surface and the only
 page that does not get its data from this backend. `feeds.html` holds no audio
-element and calls no AusAware API except `/api/heartbeat` (`feeds.html:164`).
+element and calls no AusAware API except `/api/heartbeat` (`feeds.html:215`).
 It links out to three services hosted alongside AusAware but served by
-something else: `radio.forcequit.xyz` (`feeds.html:106`), which is the
+something else: `radio.forcequit.xyz` (`feeds.html:140`), which is the
 **central rdio-scanner's own web UI** with live receptions, per-talkgroup
-search and playback; and `nsw-pager.forcequit.xyz` (`:116`) and
-`qld-pager.forcequit.xyz` (`:126`), the two Pagermon instances.
+search and playback; and `nsw-pager.forcequit.xyz` (`:162`) and
+`tas-pager.forcequit.xyz` (`:172`), the two Pagermon instances.
 
 Nothing in this repo gates those links, so radio audio is publicly listenable
 with no login — on a host this repo does not configure. See

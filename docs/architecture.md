@@ -385,15 +385,15 @@ entry in the map editor fixes its name too.
 
 **On `/feeds` — the audio itself, and this is the widest public surface of the
 lot.** `feeds.html` is a link page, not a player: it carries no audio element
-and calls no AusAware API except `/api/heartbeat` (`feeds.html:164`). It links
+and calls no AusAware API except `/api/heartbeat` (`feeds.html:215`). It links
 out to three services hosted alongside AusAware but **not served by this
 backend**:
 
 | Link (`feeds.html`) | What it is |
 |---|---|
-| `radio.forcequit.xyz` (`:106`) | the **central rdio-scanner's own web UI** — live P25 receptions with per-talkgroup search and playback |
-| `nsw-pager.forcequit.xyz` (`:116`) | the NSW Pagermon instance — live POCSAG messages |
-| `qld-pager.forcequit.xyz` (`:126`) | a second Pagermon for QFES paging |
+| `radio.forcequit.xyz` (`:140`) | the **central rdio-scanner's own web UI** — live P25 receptions with per-talkgroup search and playback |
+| `nsw-pager.forcequit.xyz` (`:162`) | the NSW Pagermon instance — live POCSAG messages |
+| `tas-pager.forcequit.xyz` (`:172`) | the Tasmanian Pagermon instance |
 
 So the audio a radio node uploaded is publicly listenable, with no login, on
 the central rdio's own interface. It does not pass through `backends/node` to
