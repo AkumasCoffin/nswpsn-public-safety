@@ -147,6 +147,10 @@ SDR-Trunk main class `io.github.dsheirer`, never the operator-configured command
 that could be something as generic as `java`, and matching it would SIGKILL
 unrelated JVMs belonging to other users.
 
+A leftover rdio is reaped the same way (agent 0.2.51+), matched by the agent's
+own `<data_dir>/components/rdio/` path, so an rdio-scanner the owner runs
+separately is never touched.
+
 The local rdio-scanner binds `127.0.0.1:17391` — listener page, admin API and
 upload on the same port (`main.go:58-62`). It never leaves loopback; the owner's
 network reaches its listener page through `internal/localweb` (see

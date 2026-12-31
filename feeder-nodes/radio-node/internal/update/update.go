@@ -221,6 +221,12 @@ func componentsRoot(dataDir string) string { return filepath.Join(dataDir, "comp
 // componentDir is <data_dir>/components/<name>.
 func componentDir(dataDir, name string) string { return filepath.Join(componentsRoot(dataDir), name) }
 
+// ComponentPathPrefix is what the command line of every managed install of name
+// starts with, whichever version it is: its directory plus the separator.
+func ComponentPathPrefix(dataDir, name string) string {
+	return componentDir(dataDir, name) + string(filepath.Separator)
+}
+
 // pointerPath is the "current" pointer file for a component.
 //
 // POINTER CHOICE: a small text file (current.txt) holding the active version

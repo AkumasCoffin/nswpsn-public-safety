@@ -365,6 +365,13 @@ func runAgent(ctx context.Context, configPath string) error {
 	if n := supervise.KillStale([]string{"io.github.dsheirer"}); n > 0 {
 		log.Printf("startup: reaped %d stale sdrtrunk process(es) before launch", n)
 	}
+	// The rdio survives the same way, and one left running holds its port, so
+	// the new one exits with "address already in use" until it crash-loops.
+	// Matched by the directory the agent installs rdio under, never by name: an
+	// rdio-scanner the owner runs themselves is not ours to kill.
+	if n := supervise.KillStale([]string{update.ComponentPathPrefix(cfg.DataDir, "rdio")}); n > 0 {
+		log.Printf("startup: reaped %d stale rdio process(es) before launch", n)
+	}
 
 	// Supervisor for external children.
 	sup := supervise.New(cfg.DataDir, map[string]agentcfg.ComponentCfg{

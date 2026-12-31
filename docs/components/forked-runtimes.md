@@ -84,7 +84,7 @@ version is pinned as soon as the string differs from the one it has.
 |---|---|---|
 | `sdrtrunk` | `0.7.24` | the committed digests for `windows-amd64` and `linux-amd64` — the artifact is a GitHub release asset, so there is no local file to hash |
 | `rdio` | `6.14.6-beta.7` | the committed digests for `windows-amd64` and `linux-amd64`, same reason |
-| `agent` | `0.2.50` | computed at serve time from the `linux-amd64`, `linux-arm64` and `windows-amd64` binaries the deploy cross-builds into `<webroot>/downloads`. The committed values are empty and are never what is served |
+| `agent` | `0.2.51` | computed at serve time from the `linux-amd64`, `linux-arm64` and `windows-amd64` binaries the deploy cross-builds into `<webroot>/downloads`. The committed values are empty and are never what is served |
 | `pager-agent` | `0.1.30` | the same, for the two Linux builds |
 | `adsb-agent` | `0.1.21` | the same, for the two Linux builds |
 | `poll-agent` | `0.1.2` | the same, for `linux-amd64`, `linux-arm64` and `windows-amd64` |

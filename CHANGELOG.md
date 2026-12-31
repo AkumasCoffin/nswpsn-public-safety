@@ -28,6 +28,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   later for it. Radio agent `0.2.50` writes the setting.
 
 ### Fixed (radio nodes)
+- **nodes:** after a Linux agent updated itself, the rdio it had been running
+  stayed up and held its port, so the new one failed with "address already in
+  use". Agent `0.2.51` stops a leftover rdio when it starts.
 - **node-ingest:** a patch of two talkgroups is now merged into one call. rdio
   leaves the call's own talkgroup out of the list, so it looked like one.
 
