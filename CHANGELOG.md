@@ -34,6 +34,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **node-ingest:** a patch of two talkgroups is now merged into one call. rdio
   leaves the call's own talkgroup out of the list, so it looked like one.
 
+### Changed (map cameras)
+- **map:** New look for the camera viewer, matching the alerts and fleet pages.
+  Pictures are no longer cropped and are sized so the whole grid fits the
+  screen. Enlarging a camera keeps the rest of its grid in a strip, with a way
+  back. Airport and fire tower cameras use the same view.
+- **map:** The "cameras selected" and "Add to grid" buttons are restyled to match.
+
+### Fixed (map cameras)
+- **map:** Taking a camera out of the grid now clears the outline on its pin,
+  adding one from the viewer outlines it, and a refresh no longer drops it.
+- **map:** An open camera starts updating again after the idle pause.
+
 ### Changed (map tooltips)
 - **map:** New tooltips on every layer, without the green glow: a header in the
   warning's or layer's colour, a grid of short facts, and tinted cards for

@@ -2405,183 +2405,114 @@
       border: none; border-radius: 50%; color: #cbd5e1; cursor: pointer;
     }
 
-    /* Fullscreen Camera Viewer */
+    /* Camera viewer: one camera, a grid of picked ones, or one enlarged with
+       the rest beside it. Buttons and pills are the site's own (styles.css). */
     .camera-fullscreen-overlay {
-      position: fixed;
-      top: 0; left: 0; right: 0; bottom: 0;
-      background: rgba(0, 0, 0, 0.92);
-      z-index: 9999;
-      display: none;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      backdrop-filter: blur(8px);
+      position: fixed; inset: 0; z-index: 9999; box-sizing: border-box;
+      display: none; flex-direction: column; gap: 14px; padding: 16px;
+      background: radial-gradient(circle at 20% 0, #0f172a, #020617 55%); color: var(--text-main);
+      font-family: 'Inter', system-ui, -apple-system, sans-serif; font-size: 13px; line-height: 1.4;
       animation: fadeIn 0.2s ease;
     }
     @keyframes fadeIn {
       from { opacity: 0; }
       to { opacity: 1; }
     }
-    .camera-fullscreen-overlay.open {
-      display: flex;
+    .camera-fullscreen-overlay.open { display: flex; }
+    .camera-fullscreen-overlay button, .camera-selection-badge button { font-family: inherit; cursor: pointer; }
+    .camera-fullscreen-overlay button:focus-visible, .camera-selection-badge button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .camera-fullscreen-overlay [hidden] { display: none; }
+
+    .cam-bar {
+      flex: none; display: flex; align-items: center; gap: 14px; padding: 12px 16px;
+      border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
+      background: radial-gradient(circle at 0 0, rgba(249, 115, 22, 0.16), transparent 40%), var(--bg-elevated);
     }
-    .camera-fullscreen-header {
-      position: absolute;
-      top: 0; left: 0; right: 0;
-      padding: 16px 24px;
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      background: linear-gradient(to bottom, rgba(0,0,0,0.8), transparent);
+    .cam-icon {
+      flex: none; width: 42px; height: 42px; box-sizing: border-box; border-radius: 12px; display: grid; place-items: center;
+      background: var(--accent-soft); color: var(--accent); border: 1px solid rgba(249, 115, 22, 0.45); font-size: 17px;
     }
-    .camera-fullscreen-info {
-      color: #fff;
-      flex: 1;
-      min-width: 0;
+    .cam-bar-text { flex: 1; min-width: 0; }
+    .cam-bar h2 { margin: 0; font-size: 18px; line-height: 1.25; font-weight: 600; color: #fff; overflow-wrap: anywhere; }
+    .cam-sub { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 2px; color: var(--text-muted); }
+    .cam-sub i { margin-right: 5px; font-size: 12px; color: var(--text-soft); }
+    .cam-actions { flex: none; display: flex; align-items: center; gap: 8px; }
+    .cam-btn { box-sizing: border-box; height: 38px; padding: 0 15px; gap: 8px; white-space: nowrap; flex: none; }
+    .cam-btn.is-icon { width: 38px; padding: 0; }
+
+    .cam-body { flex: 1; min-height: 0; }
+    .cam-message { height: 100%; display: flex; align-items: center; justify-content: center; gap: 12px; color: var(--text-muted); font-size: 14px; }
+
+    /* Grid. fitCameraGrid() sets --w so every tile fits the screen. */
+    .cam-grid { height: 100%; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-content: safe center; overflow-y: auto; }
+    .cam-tile { box-sizing: border-box; width: var(--w, 320px); background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); overflow: hidden; }
+    .cam-open { position: relative; display: block; width: 100%; padding: 0; border: 0; background: #020617; aspect-ratio: var(--r, 1.3333); overflow: hidden; }
+    .camera-fullscreen-overlay .cam-open:focus-visible { outline-offset: -3px; }
+    .cam-open img { display: block; width: 100%; height: 100%; object-fit: contain; }
+    .cam-cap { box-sizing: border-box; display: flex; align-items: center; gap: 8px; height: 54px; padding: 0 8px 0 13px; border-top: 1px solid rgba(148, 163, 184, 0.18); }
+    .cam-cap > div { flex: 1; min-width: 0; }
+    .cam-cap b { display: block; font-size: 13.5px; line-height: 1.35; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cam-cap small { display: block; font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cam-cap button { flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--text-muted); font-size: 14px; }
+    .cam-cap .cam-add { background: rgba(255, 255, 255, 0.08); color: var(--text-main); }
+    .cam-tile .cam-cap .cam-add.is-in { background: var(--accent); color: #fff; }
+    @media (hover: hover) {
+      .cam-tile:hover { border-color: rgba(249, 115, 22, 0.6); }
+      .cam-tile:hover .cam-cap { background: rgba(249, 115, 22, 0.07); }
+      .cam-tile:hover .cam-cap button { background: rgba(255, 255, 255, 0.08); color: #fff; }
+      .cam-tile .cam-cap button:hover { background: rgba(255, 255, 255, 0.18); }
     }
-    .camera-fullscreen-title {
-      font-size: 1.25rem;
-      font-weight: 700;
-      margin: 0 0 4px 0;
-      display: flex;
-      align-items: center;
-      gap: 10px;
+
+    /* One camera, with the rest of its grid in a strip. */
+    .cam-focus { height: 100%; display: flex; gap: 14px; }
+    .cam-main {
+      position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; container-type: size;
+      border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: #070a10; overflow: hidden;
     }
-    .camera-fullscreen-title i {
-      color: #8b5cf6;
+    .cam-main img { display: block; width: min(100cqw, calc(100cqh * var(--r, 1.3333))); aspect-ratio: var(--r, 1.3333); object-fit: contain; background: #020617; }
+    .cam-strip { flex: none; width: min(330px, 30%); display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+    .cam-strip button { flex: none; box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; padding: 7px; text-align: left; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-elevated); color: #fff; }
+    .cam-strip button:hover { border-color: rgba(249, 115, 22, 0.6); }
+    .cam-strip button[aria-current="true"] { border-color: var(--accent); background: rgba(249, 115, 22, 0.09); }
+    .camera-fullscreen-overlay .cam-strip button:focus-visible { outline-offset: -2px; }
+    .cam-strip img { flex: none; width: 116px; height: 78px; object-fit: cover; border-radius: 7px; background: #020617; }
+    .cam-strip span { min-width: 0; font-size: 13.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+    .cam-strip small { display: block; font-size: 12px; font-weight: 400; color: var(--text-muted); }
+    .img-retry-msg { position: absolute; inset: auto 0 12px; text-align: center; color: #cbd5e1; font-size: 12px; }
+
+    @media (max-width: 1000px) {
+      .cam-strip img { width: 76px; height: 54px; }
+      .cam-strip span { font-size: 12px; }
+      .cam-strip small { display: none; }
     }
-    .camera-fullscreen-meta {
-      font-size: 0.85rem;
-      color: #94a3b8;
-      display: flex;
-      gap: 16px;
-      flex-wrap: wrap;
+    @media (max-height: 480px) {
+      .camera-fullscreen-overlay { padding: 8px; gap: 8px; }
+      .cam-bar { padding: 6px 10px; }
     }
-    .camera-fullscreen-meta span {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .camera-fullscreen-close {
-      background: rgba(255,255,255,0.1);
-      border: 1px solid rgba(255,255,255,0.2);
-      color: #fff;
-      width: 44px;
-      height: 44px;
-      border-radius: 50%;
-      font-size: 1.5rem;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: all 0.2s;
-      flex-shrink: 0;
-    }
-    /* "Add to grid" toggle in the single-camera fullscreen — the touch-friendly
-       way to build a multi-cam selection (desktop uses Ctrl+Click on pins). */
-    .camera-fs-add {
-      background: rgba(139, 92, 246, 0.85); color: #fff; border: none;
-      border-radius: 10px; padding: 10px 16px; min-height: 40px;
-      font-size: 0.85rem; font-weight: 600; cursor: pointer; white-space: nowrap;
-      display: inline-flex; align-items: center; gap: 6px; margin-right: 10px; flex-shrink: 0;
-    }
-    .camera-fs-add.active { background: rgba(34, 197, 94, 0.85); }
-    .camera-fullscreen-overlay.grid-mode #camera-fs-add { display: none; }
-    /* ✕ on a grid tile to drop it from the selection (mobile, no Ctrl+Click).
-       Styled as a neutral ghost icon that only goes red on hover, so it sits
-       as a matched pair with the expand button rather than shouting in red. */
-    .camera-grid-item-remove {
-      background: rgba(148, 163, 184, 0.12); color: #cbd5e1;
-      border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 7px;
-      width: 28px; height: 28px; min-width: 28px; cursor: pointer; font-size: 0.72rem;
-      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
-      transition: all 0.15s;
-    }
-    .camera-grid-item-remove:hover {
-      background: rgba(239, 68, 68, 0.9); border-color: #ef4444; color: #fff;
-    }
-    .camera-fullscreen-close:hover {
-      background: rgba(239, 68, 68, 0.8);
-      border-color: #ef4444;
-      transform: scale(1.1);
-    }
-    .camera-fullscreen-content {
-      max-width: 95vw;
-      max-height: 80vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-    .camera-fullscreen-img {
-      max-width: 100%;
-      max-height: 75vh;
-      border-radius: 12px;
-      box-shadow: 0 20px 60px rgba(0,0,0,0.5);
-      border: 2px solid rgba(139, 92, 246, 0.4);
-    }
-    .camera-fullscreen-footer {
-      position: absolute;
-      bottom: 0; left: 0; right: 0;
-      padding: 16px 24px;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      gap: 12px;
-      background: linear-gradient(to top, rgba(0,0,0,0.8), transparent);
-    }
-    .camera-fullscreen-status {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      color: #22c55e;
-      font-size: 0.85rem;
-      font-weight: 600;
-    }
-    .camera-fullscreen-status .pulse-dot {
-      width: 8px;
-      height: 8px;
-      background: #22c55e;
-      border-radius: 50%;
-      animation: pulse-dot 1.5s infinite;
-    }
-    @keyframes pulse-dot {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.5; transform: scale(1.2); }
-    }
-    .camera-fullscreen-hint {
-      color: #64748b;
-      font-size: 0.8rem;
-    }
-    
-    @media (max-width: 768px) {
-      .camera-fullscreen-header {
-        padding: 12px 16px;
-        flex-direction: column-reverse;
-        gap: 12px;
-        align-items: stretch;
-      }
-      .camera-fullscreen-close {
-        align-self: flex-end;
-        width: 44px;
-        height: 44px;
-        font-size: 1.2rem;
-      }
-      .camera-fullscreen-title {
-        font-size: 1rem;
-      }
-      .camera-fullscreen-meta {
-        font-size: 0.75rem;
-        gap: 10px;
-      }
-      .camera-fullscreen-img {
-        max-height: 60vh;
-        border-radius: 8px;
-      }
-      .camera-fullscreen-footer {
-        padding: 12px 16px;
-        flex-direction: column;
-        gap: 6px;
-      }
+    @media (max-width: 700px) {
+      .camera-fullscreen-overlay { padding: 10px; gap: 10px; }
+      .cam-bar { padding: 11px; gap: 10px; }
+      .cam-bar h2 { font-size: 16px; }
+      .cam-live, .cam-btn .cam-wide, .cam-desk, .cam-cap small { display: none; }
+      .cam-btn { height: 42px; padding: 0 13px; }
+      .cam-btn.is-icon { width: 42px; }
+      /* With "Add to grid" showing, it takes its own row so the name has room. */
+      .cam-bar:has(#camera-fs-add:not([hidden])) { flex-wrap: wrap; align-items: flex-start; }
+      .cam-bar:has(#camera-fs-add:not([hidden])) .cam-icon { display: none; }
+      .cam-bar:has(#camera-fs-add:not([hidden])) .cam-actions { display: contents; }
+      #camera-fs-add { order: 1; flex: 1 0 100%; }
+      .cam-grid { gap: 8px; justify-content: flex-start; align-content: flex-start; }
+      .cam-cap { height: auto; min-height: 42px; padding: 0 2px 0 9px; gap: 2px; }
+      .cam-cap b, .cam-strip span { white-space: normal; font-size: 11px; line-height: 1.3; font-weight: 500; text-wrap: balance; color: var(--text-main); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+      .cam-cap button { width: 36px; height: 36px; font-size: 12px; }
+      .cam-focus { flex-direction: column; gap: 10px; }
+      .cam-focus.has-strip { overflow-y: auto; }
+      .cam-focus.has-strip .cam-main { flex: none; container-type: inline-size; }
+      .cam-focus.has-strip .cam-main img { width: 100%; }
+      .cam-strip { width: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; }
+      .cam-strip button { display: block; padding: 0; overflow: hidden; }
+      .cam-strip img { width: 100%; height: auto; aspect-ratio: 4 / 3; border-radius: 0; }
+      .cam-strip span { margin: 4px 6px 5px; }
     }
     
     /* Multi-camera selection */
@@ -2649,181 +2580,23 @@
        filter (would flip the line colours) nor swallow map clicks. */
     .leaflet-gl-layer { filter: none !important; pointer-events: none; }
     
+    /* Picked cameras, waiting on the map to be opened as a grid. */
     .camera-selection-badge {
-      position: fixed;
-      bottom: 100px;
-      right: 20px;
-      z-index: 900;
-      background: linear-gradient(135deg, #8b5cf6, #7c3aed);
-      color: #fff;
-      padding: 12px 20px;
-      border-radius: 50px;
-      font-weight: 700;
-      font-size: 0.9rem;
-      cursor: pointer;
-      display: none;
-      align-items: center;
-      gap: 10px;
-      box-shadow: 0 4px 20px rgba(139, 92, 246, 0.5);
-      border: 2px solid rgba(255,255,255,0.2);
-      transition: all 0.2s;
+      position: fixed; bottom: 100px; right: 20px; z-index: 900; box-sizing: border-box;
+      display: none; align-items: center; gap: 12px; padding: 9px;
+      border: 1px solid var(--border-subtle); border-radius: var(--radius-md);
+      background: radial-gradient(circle at 0 0, rgba(249, 115, 22, 0.14), transparent 55%), var(--bg-elevated);
+      box-shadow: var(--shadow-soft); color: #fff;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif; font-size: 13.5px; line-height: 1.4;
     }
-    .camera-selection-badge:hover {
-      transform: scale(1.05);
-      box-shadow: 0 6px 30px rgba(139, 92, 246, 0.7);
+    .camera-selection-badge.visible { display: flex; }
+    .camera-selection-badge b { display: block; font-weight: 600; }
+    .camera-selection-badge small { display: block; font-size: 12px; color: var(--text-muted); }
+    .camera-selection-badge .cam-actions { gap: 6px; margin-left: auto; }
+    @media (max-width: 900px) {
+      .camera-selection-badge { bottom: 80px; right: 10px; }
     }
-    .camera-selection-badge.visible {
-      display: flex;
-    }
-    .camera-selection-count {
-      background: #fff;
-      color: #7c3aed;
-      width: 28px;
-      height: 28px;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 800;
-    }
-    .camera-selection-clear {
-      background: rgba(255,255,255,0.2);
-      border: none;
-      color: #fff;
-      width: 24px;
-      height: 24px;
-      border-radius: 50%;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 12px;
-      margin-left: 4px;
-    }
-    .camera-selection-clear:hover {
-      background: rgba(239, 68, 68, 0.8);
-    }
-    
-    /* Camera grid view */
-    .camera-fullscreen-overlay.grid-mode {
-      overflow-y: auto;
-      align-items: stretch;
-      justify-content: flex-start;
-    }
-    .camera-fullscreen-overlay.grid-mode .camera-fullscreen-header {
-      position: sticky;
-      top: 0;
-      z-index: 10;
-      background: linear-gradient(to bottom, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.9) 60%, transparent 100%);
-    }
-    .camera-fullscreen-overlay.grid-mode .camera-fullscreen-footer {
-      position: sticky;
-      bottom: 0;
-      z-index: 10;
-      background: linear-gradient(to top, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.9) 60%, transparent 100%);
-    }
-    .camera-fullscreen-overlay.grid-mode .camera-fullscreen-content {
-      flex: 1;
-      max-width: 100%;
-      max-height: none;
-      align-items: stretch;
-    }
-    .camera-fullscreen-overlay.grid-mode .camera-grid-content {
-      padding-top: 16px;
-      padding-bottom: 16px;
-    }
-    .camera-grid-content {
-      display: grid;
-      gap: 16px;
-      padding: 24px;
-      width: 100%;
-      box-sizing: border-box;
-      min-height: min-content;
-    }
-    .camera-grid-content.grid-2 { grid-template-columns: repeat(2, 1fr); max-width: 1400px; margin: 0 auto; }
-    .camera-grid-content.grid-3 { grid-template-columns: repeat(3, 1fr); max-width: 1800px; margin: 0 auto; }
-    .camera-grid-content.grid-4 { grid-template-columns: repeat(2, 1fr); max-width: 1600px; margin: 0 auto; }
-    .camera-grid-content.grid-many { grid-template-columns: repeat(4, 1fr); max-width: 100%; margin: 0 auto; padding: 16px; gap: 12px; }
-    
-    .camera-grid-item {
-      background: rgba(30, 41, 59, 0.9);
-      border-radius: 12px;
-      overflow: hidden;
-      border: 1px solid rgba(139, 92, 246, 0.3);
-      transition: all 0.2s;
-      display: flex;
-      flex-direction: column;
-    }
-    .camera-grid-item:hover {
-      border-color: #8b5cf6;
-      transform: scale(1.02);
-      box-shadow: 0 8px 30px rgba(139, 92, 246, 0.3);
-    }
-    .camera-grid-item-header {
-      padding: 9px 12px;
-      background: linear-gradient(180deg, rgba(15,23,42,0.96), rgba(15,23,42,0.78));
-      border-bottom: 1px solid rgba(139,92,246,0.18);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-shrink: 0;
-      gap: 8px;
-    }
-    .camera-grid-item-title {
-      color: #f1f5f9;
-      font-weight: 600;
-      font-size: 0.78rem;
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      line-height: 1.3;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .camera-grid-item-title i { color: #8b5cf6; flex-shrink: 0; }
-    .camera-grid-item-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-    .camera-grid-item-info {
-      flex: 1;
-      min-width: 0;
-    }
-    .camera-grid-item-meta {
-      color: #94a3b8;
-      font-size: 0.65rem;
-    }
-    .camera-grid-item-expand {
-      background: rgba(148, 163, 184, 0.12);
-      border: 1px solid rgba(148, 163, 184, 0.2);
-      color: #cbd5e1;
-      width: 28px; height: 28px; min-width: 28px; padding: 0;
-      border-radius: 7px;
-      cursor: pointer;
-      font-size: 0.72rem;
-      transition: all 0.15s;
-      flex-shrink: 0;
-      display: inline-flex; align-items: center; justify-content: center;
-    }
-    .camera-grid-item-expand:hover {
-      background: rgba(139, 92, 246, 0.9);
-      border-color: #8b5cf6;
-      color: #fff;
-    }
-    .camera-grid-item-select {
-      background: rgba(139, 92, 246, 0.3);
-      border: 1px solid rgba(139, 92, 246, 0.5);
-      color: #c4b5fd;
-      padding: 4px 8px;
-      border-radius: 6px;
-      cursor: pointer;
-      font-size: 0.7rem;
-      transition: all 0.2s;
-      flex-shrink: 0;
-    }
-    .camera-grid-item-select:hover {
-      background: #8b5cf6;
-      color: #fff;
-      transform: scale(1.1);
-    }
+
     @keyframes toastIn {
       from { opacity: 0; transform: translateX(-50%) translateY(20px); }
       to { opacity: 1; transform: translateX(-50%) translateY(0); }
@@ -2836,82 +2609,38 @@
       0%, 100% { opacity: 1; }
       50% { opacity: 0.4; }
     }
-    .camera-grid-live-img {
-      transition: opacity 0.3s ease;
-    }
-    .camera-grid-item-img-wrapper {
-      position: relative;
-      width: 100%;
-      padding-top: 56.25%; /* 16:9 aspect ratio */
-      overflow: hidden;
-      background: #1e293b;
-    }
-    .camera-grid-item-img {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      cursor: pointer;
-    }
-    
-    @media (max-width: 1400px) {
-      .camera-grid-content.grid-many { grid-template-columns: repeat(3, 1fr); }
-    }
-    @media (max-width: 1000px) {
-      .camera-grid-content.grid-many { grid-template-columns: repeat(2, 1fr); }
-    }
-    @media (max-width: 900px) {
-      .camera-grid-content.grid-2,
-      .camera-grid-content.grid-3,
-      .camera-grid-content.grid-4 { grid-template-columns: 1fr; }
-      .camera-grid-content.grid-many { grid-template-columns: 1fr; }
-      .camera-selection-badge { bottom: 80px; right: 10px; padding: 10px 16px; font-size: 0.8rem; }
-    }
-  
   </style>
   <script src="js/auth-common.js?v=3"></script>
   <script src="js/api-session.js?v=1"></script>
 </head>
 <body>
-  <!-- Camera Selection Badge -->
-  <div class="camera-selection-badge" id="camera-selection-badge" onclick="openCameraGrid()">
-    <span class="camera-selection-count" id="camera-selection-count">0</span>
-    <span>cameras selected</span>
-    <span style="color:#c4b5fd; font-size:0.75rem;">(tap to view)</span>
-    <button class="camera-selection-clear" onclick="event.stopPropagation(); clearCameraSelection();" title="Clear selection">
-      <i class="fa-solid fa-xmark"></i>
-    </button>
+  <!-- Picked cameras -->
+  <div class="camera-selection-badge" id="camera-selection-badge">
+    <span class="cam-icon" aria-hidden="true"><i class="fa-solid fa-video"></i></span>
+    <div><b id="camera-selection-count">0 cameras</b><small>in your grid</small></div>
+    <div class="cam-actions">
+      <button type="button" class="btn btn-primary cam-btn" id="camera-selection-open" onclick="openCameraGrid()">View grid</button>
+      <button type="button" class="btn btn-secondary cam-btn is-icon" onclick="clearCameraSelection()" title="Clear picked cameras" aria-label="Clear picked cameras"><i class="fa-solid fa-xmark"></i></button>
+    </div>
   </div>
 
-  <!-- Fullscreen Camera Viewer Overlay -->
-  <div class="camera-fullscreen-overlay" id="camera-fullscreen">
-    <div class="camera-fullscreen-header">
-      <div class="camera-fullscreen-info">
-        <h2 class="camera-fullscreen-title"><i class="fa-solid fa-video"></i> <span id="camera-fs-title">Traffic Camera</span></h2>
-        <div class="camera-fullscreen-meta">
-          <span id="camera-fs-view"></span>
-          <span id="camera-fs-direction"></span>
-          <span id="camera-fs-region"></span>
-        </div>
+  <!-- Camera viewer: single, grid, or enlarged with a strip -->
+  <div class="camera-fullscreen-overlay" id="camera-fullscreen" role="dialog" aria-modal="true" aria-labelledby="camera-fs-title">
+    <div class="cam-bar">
+      <button type="button" class="btn btn-secondary cam-btn is-icon" id="camera-fs-back" onclick="backToCameraGrid()" title="Back to the grid" aria-label="Back to the grid" hidden><i class="fa-solid fa-arrow-left"></i></button>
+      <span class="cam-icon" id="camera-fs-icon" aria-hidden="true"><i class="fa-solid fa-video"></i></span>
+      <div class="cam-bar-text">
+        <h2 id="camera-fs-title">Traffic Camera</h2>
+        <div class="cam-sub" id="camera-fs-sub"></div>
       </div>
-      <button class="camera-fs-add" id="camera-fs-add" onclick="toggleCurrentCameraInGrid()">
-        <i class="fa-solid fa-plus"></i> Add to grid
-      </button>
-      <button class="camera-fullscreen-close" onclick="closeCameraFullscreen()" title="Close (Esc)">
-        <i class="fa-solid fa-xmark"></i>
-      </button>
-    </div>
-    <div class="camera-fullscreen-content" id="camera-fs-content">
-      <img class="camera-fullscreen-img" id="camera-fs-img" src="" alt="Traffic Camera">
-    </div>
-    <div class="camera-fullscreen-footer">
-      <div class="camera-fullscreen-status" id="camera-fs-status">
-        <i class="fa-solid fa-circle" style="color:#22c55e; font-size:8px; animation: pulse 1s infinite;"></i> Live · Auto-refreshing
+      <div class="cam-actions">
+        <span class="pill pill-green cam-live">Live</span>
+        <button type="button" class="btn cam-btn" id="camera-fs-add" onclick="toggleCurrentCameraInGrid()">Add to grid</button>
+        <button type="button" class="btn btn-danger cam-btn" id="camera-fs-clear" onclick="clearCameraSelection(); closeCameraFullscreen();" hidden><span>Clear<span class="cam-wide"> all</span></span></button>
+        <button type="button" class="btn btn-secondary cam-btn is-icon" id="camera-fs-close" onclick="closeCameraFullscreen()" title="Close (Esc)" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
       </div>
-      <span class="camera-fullscreen-hint">Click anywhere or press Esc to close</span>
     </div>
+    <div class="cam-body" id="camera-fs-content"></div>
   </div>
 
   <div class="mobile-header">
@@ -4245,6 +3974,7 @@
     transportLayer.addLayer(transportAutoTracksLayer);
     transportLayer.addLayer(transportStopsLayer);
     const camerasLayer = L.layerGroup();
+    camerasLayer.on('add', () => markPickedCameraPins()); // pins are rebuilt when the layer comes back on
     // ACT Ambulance responses. Not .addTo(map) — layer visibility has no
     // localStorage persistence, so the default state IS whether it is added
     // here, and this one starts off (the site's default view is NSW).
@@ -4437,12 +4167,17 @@
       }
     }
     
-    // Fullscreen camera viewer
+    // ---------- Camera viewer ----------
+    // Shows one camera, a grid, or one camera enlarged with the rest of its
+    // grid in a strip. Picked cameras, airports and fire towers all use the
+    // same grid; camView says which set is open.
     let currentCameraData = null;
     let cameraFullscreenRefreshInterval = null;
-    let selectedCameras = []; // Multi-select array
-    let cameraMarkerMap = new Map(); // Map camera ID to marker element
-    let isGridView = false;
+    let selectedCameras = []; // Cameras picked for the grid, keyed by imageUrl
+    let camView = null;       // { kind, title, sub, cams } while a grid is open
+    let camOpenSeq = 0;       // Bumped on open and close, so a late airport answer is dropped
+
+    const CAM_ICONS = { selection: 'fa-video', airport: 'fa-plane', tower: 'fa-tower-observation' };
     
     // Turn a raw camera region code (SYD_SOUTH, REG_NORTH) into a readable
     // label ("Sydney South", "Regional North"). Leaves already-friendly strings
@@ -4455,457 +4190,295 @@
         .join(' ');
     }
 
-    function openCameraFullscreen(cameraProps) {
-      isGridView = false;
-      currentCameraData = cameraProps;
+    const camBust = (url) => url + (url.includes('?') ? '&' : '?') + '_t=' + Date.now();
+    const isCameraPicked = (url) => selectedCameras.some(c => c.imageUrl === url);
+
+    // src is a picture already on screen; without one a fresh copy is fetched.
+    function camImg(cam, src, attrs) {
+      return `<img data-base-url="${escapeHtml(cam.imageUrl)}" data-retry-count="0" src="${escapeHtml(src || camBust(cam.imageUrl))}" alt="${escapeHtml(cam.title || 'Camera')}" ${attrs || ''}>`;
+    }
+
+    // Swap the viewer's contents and bar. Nothing here fetches a camera list.
+    function showCameraViewer(mode, { kind, title, sub, html }) {
       const overlay = document.getElementById('camera-fullscreen');
-      const content = document.getElementById('camera-fs-content');
-      
-      // Reset to single view layout
-      overlay.classList.remove('grid-mode');
-      content.className = 'camera-fullscreen-content';
-      content.innerHTML = `<img class="camera-fullscreen-img" id="camera-fs-img" src="" alt="Traffic Camera">`;
-      
-      const img = document.getElementById('camera-fs-img');
-      const title = document.getElementById('camera-fs-title');
-      const view = document.getElementById('camera-fs-view');
-      const direction = document.getElementById('camera-fs-direction');
-      const region = document.getElementById('camera-fs-region');
-      
-      // Set camera info
-      title.textContent = cameraProps.title || 'Traffic Camera';
-      view.innerHTML = cameraProps.view ? `<i class="fa-solid fa-eye"></i> ${escapeHtml(cameraProps.view)}` : '';
-      direction.innerHTML = cameraProps.direction ? `<i class="fa-solid fa-compass"></i> ${escapeHtml(cameraProps.direction)}` : '';
-      region.innerHTML = cameraProps.region ? `<i class="fa-solid fa-location-dot"></i> ${escapeHtml(prettyRegion(cameraProps.region))}` : '';
-      
-      // Set image with cache buster
-      if (cameraProps.imageUrl) {
-        const imgUrl = cameraProps.imageUrl + (cameraProps.imageUrl.includes('?') ? '&' : '?') + '_t=' + Date.now();
-        img.src = imgUrl;
-        img.dataset.baseUrl = cameraProps.imageUrl;
-      }
-      
-      // Show overlay
+      const inSet = !!camView;
+      const icon = document.getElementById('camera-fs-icon');
+      icon.innerHTML = `<i class="fa-solid ${CAM_ICONS[kind] || 'fa-video'}"></i>`;
+      icon.hidden = mode === 'single' && inSet;
+      document.getElementById('camera-fs-title').textContent = title;
+      // sub is [icon, text, desktopOnly] per fact; the refresh time always joins them.
+      document.getElementById('camera-fs-sub').innerHTML = [...sub, ['fa-clock', '', mode === 'single' && inSet]]
+        .filter(([ic, text]) => text || ic === 'fa-clock')
+        .map(([ic, text, desk]) => `<span class="${desk ? 'cam-desk ' : ''}${ic === 'fa-clock' ? 'cam-status' : ''}">${ic ? `<i class="fa-solid ${ic}" aria-hidden="true"></i>` : ''}<span>${escapeHtml(text)}</span></span>`).join('');
+      updateRefreshIndicator(true);
+      document.getElementById('camera-fs-back').hidden = !(mode === 'single' && inSet);
+      document.getElementById('camera-fs-add').hidden = mode !== 'single' || (inSet && camView.kind === 'selection');
+      document.getElementById('camera-fs-clear').hidden = !(mode === 'grid' && inSet && camView.kind === 'selection');
+      document.getElementById('camera-fs-content').innerHTML = html;
+      const wasOpen = overlay.classList.contains('open');
       overlay.classList.add('open');
       document.body.style.overflow = 'hidden';
-      // Reflect whether this camera is already in the grid selection.
-      updateGridAddButton();
+      if (!wasOpen) document.getElementById('camera-fs-close').focus({ preventScroll: true });
+    }
 
-      // Start fullscreen refresh interval
+    // Opened from a pin, a camera stands alone.
+    function openCameraFullscreen(cameraProps) {
+      camOpenSeq++;
+      camView = null;
+      showSingleCamera(cameraProps, cameraProps.source === 'centralwatch' ? 'tower' : 'selection');
       startFullscreenRefresh();
+    }
+
+    function showSingleCamera(cam, kind, srcs) {
+      currentCameraData = cam;
+      const cams = camView ? camView.cams : [];
+      const at = cams.indexOf(cam);
+      const where = ['fa-location-dot', prettyRegion(cam.region)];
+      const sub = camView
+        ? [cam.region ? where : ['', cam.view], ['', `${at + 1} of ${cams.length}`]]
+        : [['fa-eye', cam.view || MapTip.direction(cam.direction)], where];
+      const strip = cams.length > 1
+        ? `<div class="cam-strip">${cams.map((c, i) => `
+            <button type="button" data-cam-open="${i}"${i === at ? ' aria-current="true"' : ''}>
+              ${camImg(c, srcs && srcs.get(c.imageUrl))}<span>${escapeHtml((camView.kind === 'airport' && c.label) || c.title || 'Camera')}<small>${escapeHtml(c.region ? prettyRegion(c.region) : (c.view || ''))}</small></span>
+            </button>`).join('')}</div>`
+        : '';
+      showCameraViewer('single', {
+        kind, title: cam.title || 'Traffic Camera', sub,
+        html: `<div class="cam-focus${strip ? ' has-strip' : ''}"><div class="cam-main">${
+          cam.imageUrl ? camImg(cam, srcs && srcs.get(cam.imageUrl), 'id="camera-fs-img"') : '<div class="cam-message">No picture from this camera.</div>'
+        }</div>${strip}</div>`,
+      });
+      updateGridAddButton();
+      const on = document.querySelector('#camera-fs-content [aria-current="true"]');
+      if (on) on.scrollIntoView({ block: 'nearest' });
+    }
+
+    // Pictures already loaded, so moving between the grid and one camera
+    // doesn't blank them or download them again.
+    function loadedCameraSrcs() {
+      const srcs = new Map();
+      document.querySelectorAll('#camera-fs-content img[data-base-url]').forEach(img => {
+        if (img.complete && img.naturalWidth) srcs.set(img.dataset.baseUrl, img.src);
+      });
+      return srcs;
+    }
+
+    function openCameraFromGrid(i) {
+      const cam = camView && camView.cams[i];
+      if (cam) showSingleCamera(cam, camView.kind, loadedCameraSrcs());
+    }
+
+    function backToCameraGrid() {
+      if (camView) showCameraGrid(loadedCameraSrcs());
     }
     
     function openCameraGrid() {
       if (selectedCameras.length === 0) return;
-      
-      isGridView = true;
-      const overlay = document.getElementById('camera-fullscreen');
-      const content = document.getElementById('camera-fs-content');
-      const title = document.getElementById('camera-fs-title');
-      const view = document.getElementById('camera-fs-view');
-      const direction = document.getElementById('camera-fs-direction');
-      const region = document.getElementById('camera-fs-region');
-      
-      // Enable grid mode on overlay for proper scrolling
-      overlay.classList.add('grid-mode');
-      
-      // Set header for grid view
-      title.textContent = `${selectedCameras.length} Cameras`;
-      view.innerHTML = '<i class="fa-solid fa-grip"></i> Grid View';
-      direction.innerHTML = '';
-      region.innerHTML = isMobile
-        ? '<span style="color:#22c55e;">Tap ✕ on a tile to remove</span>'
-        : '<span style="color:#22c55e;">Ctrl+Click pins to modify selection</span>';
-      
-      // Determine grid class based on count
-      let gridClass = 'camera-grid-content';
-      if (selectedCameras.length === 2) gridClass += ' grid-2';
-      else if (selectedCameras.length === 3) gridClass += ' grid-3';
-      else if (selectedCameras.length === 4) gridClass += ' grid-4';
-      else gridClass += ' grid-many';
-      
-      // Build grid HTML
-      let gridHtml = '';
-      selectedCameras.forEach((cam, idx) => {
-        const imgUrl = cam.imageUrl + (cam.imageUrl.includes('?') ? '&' : '?') + '_t=' + Date.now();
-        gridHtml += `
-          <div class="camera-grid-item">
-            <div class="camera-grid-item-header">
-              <div class="camera-grid-item-info">
-                <div class="camera-grid-item-title"><i class="fa-solid fa-video"></i> <span>${escapeHtml(cam.title || 'Camera')}</span></div>
-                <div class="camera-grid-item-meta">${escapeHtml(cam.region ? prettyRegion(cam.region) : (cam.view || ''))}</div>
-              </div>
-              <button class="camera-grid-item-expand" onclick="openCameraFullscreen(selectedCameras[${idx}])">
-                <i class="fa-solid fa-expand"></i>
-              </button>
-              <button class="camera-grid-item-remove" onclick="removeCameraFromGrid(${idx})" title="Remove from grid">
-                <i class="fa-solid fa-xmark"></i>
-              </button>
-            </div>
-            <div class="camera-grid-item-img-wrapper" onclick="openCameraFullscreen(selectedCameras[${idx}])">
-              <img class="camera-grid-item-img camera-grid-live-img" 
-                   data-base-url="${escapeHtml(cam.imageUrl)}" 
-                   src="${escapeHtml(imgUrl)}" 
-                   alt="${escapeHtml(cam.title || 'Camera')}">
-            </div>
-          </div>
-        `;
-      });
-      
-      content.className = gridClass;
-      content.innerHTML = gridHtml;
-      
-      // Show overlay
-      overlay.classList.add('open');
-      document.body.style.overflow = 'hidden';
-      
-      // Start grid refresh
+      camOpenSeq++;
+      camView = { kind: 'selection', cams: selectedCameras.slice() };
+      showCameraGrid();
       startFullscreenRefresh();
     }
-    
-    // Open airport camera with all available angles (N/E/S/W)
-    let currentAirportCameras = []; // Store airport camera angles for grid view
-    
+
+    function showCameraGrid(srcs) {
+      currentCameraData = null;
+      const { kind, cams } = camView;
+      const picked = kind === 'selection';
+      const html = cams.map((cam, i) => {
+        // Fire tower pictures come through a slow queue, so they load one at a time.
+        const src = srcs && srcs.get(cam.imageUrl);
+        const wait = kind === 'tower' && !src && i > 0;
+        return `
+          <div class="cam-tile">
+            <button type="button" class="cam-open" data-cam-open="${i}" aria-label="Enlarge ${escapeHtml(cam.title || 'camera')}">${
+              wait ? camImg(cam, 'data:,', `data-wait="${i * 500}" style="opacity:0"`) : camImg(cam, src)}</button>
+            <div class="cam-cap">
+              <div><b title="${escapeHtml(cam.title || 'Camera')}">${escapeHtml((!picked && cam.label) || cam.title || 'Camera')}</b><small>${escapeHtml(cam.region ? prettyRegion(cam.region) : (cam.view || ''))}</small></div>
+              ${picked
+                ? `<button type="button" data-cam-remove="${i}" title="Remove from grid" aria-label="Remove ${escapeHtml(cam.title || 'camera')} from grid"><i class="fa-solid fa-xmark"></i></button>`
+                : `<button type="button" class="cam-add" data-cam-pick="${i}"></button>`}
+            </div>
+          </div>`;
+      }).join('');
+      showCameraViewer('grid', {
+        kind,
+        title: picked ? cameraCount(cams.length) : camView.title,
+        sub: picked ? [['fa-expand', `${isMobile ? 'Tap' : 'Click'} a camera to enlarge it`, true]] : camView.sub,
+        html: `<div class="cam-grid">${html}</div>`,
+      });
+      document.querySelectorAll('#camera-fs-content [data-cam-pick]').forEach(updatePickButton);
+      document.querySelectorAll('#camera-fs-content img[data-wait]').forEach(img => {
+        const ms = Number(img.dataset.wait);
+        delete img.dataset.wait;
+        setTimeout(() => { if (img.isConnected && img.src === 'data:,') img.src = camBust(img.dataset.baseUrl); }, ms);
+      });
+      fitCameraGrid();
+    }
+
+    const cameraCount = (n) => `${n} ${n === 1 ? 'camera' : 'cameras'}`;
+
+    // Biggest tile width that gets every tile on screen without scrolling.
+    // Once that would be too small to read, tiles hold a minimum and scroll.
+    function fitCameraGrid() {
+      const grid = document.querySelector('#camera-fs-content .cam-grid');
+      if (!grid) return;
+      // Shape tiles to what the cameras send (4:3 for most, wider for some).
+      const ratios = [...grid.querySelectorAll('img')].filter(i => i.naturalWidth > 1)
+        .map(i => i.naturalWidth / i.naturalHeight).sort((a, b) => a - b);
+      const r = ratios.length ? Math.min(1.9, Math.max(1.2, ratios[ratios.length >> 1])) : 4 / 3;
+      const n = grid.children.length;
+      const phone = window.innerWidth <= 700;
+      const gap = phone ? 8 : 12, cap = 54 + 2; // caption and borders
+      const W = grid.offsetWidth, H = grid.offsetHeight;
+      const widthFor = (cols) => Math.floor((W - gap * (cols - 1)) / cols);
+      let best = 0, bestScore = 0, side = 0;
+      if (phone) {
+        best = widthFor(n > 2 ? 2 : 1);
+      } else {
+        for (let cols = 1; cols <= n; cols++) {
+          const rows = Math.ceil(n / cols);
+          const tileH = (H - gap * (rows - 1)) / rows;
+          const w = Math.min(widthFor(cols), Math.floor((tileH - cap) * r));
+          // Near enough in size, a fuller last row looks better (4 as 2x2, not 3+1).
+          const score = w * (1 - 0.1 * (rows * cols - n) / cols);
+          if (score > bestScore) {
+            bestScore = score;
+            best = w;
+            side = Math.max(0, Math.floor((W - cols * w - gap * (cols - 1)) / 2)); // holds the row to cols
+          }
+        }
+        const MIN = 260;
+        if (best < MIN) {
+          side = 0;
+          // Leave room for the scrollbar.
+          const cols = Math.max(1, Math.floor((W - 16 + gap) / (MIN + gap)));
+          best = Math.floor((W - 16 - gap * (cols - 1)) / cols);
+        }
+      }
+      grid.style.padding = `0 ${side}px`;
+      grid.style.setProperty('--r', r);
+      grid.style.setProperty('--w', best + 'px');
+    }
+    window.addEventListener('resize', fitCameraGrid);
+
+    // Airport: one pin, a camera for each direction
     async function openAirportCameraGrid(airportProps) {
-      const overlay = document.getElementById('camera-fullscreen');
-      const content = document.getElementById('camera-fs-content');
-      const title = document.getElementById('camera-fs-title');
-      const view = document.getElementById('camera-fs-view');
-      const direction = document.getElementById('camera-fs-direction');
-      const region = document.getElementById('camera-fs-region');
+      const seq = ++camOpenSeq;
+      const title = airportProps.title || 'Airport Camera';
+      const where = airportProps.state_full || '';
+      stopFullscreenRefresh();
+      currentCameraData = null;
+      camView = { kind: 'airport', title, sub: [['fa-location-dot', where]], cams: [] };
+      showCameraViewer('grid', {
+        kind: 'airport', title, sub: camView.sub,
+        html: '<div class="cam-message"><i class="fa-solid fa-spinner fa-spin"></i> Loading cameras</div>',
+      });
       
-      // Show loading state
-      overlay.classList.add('grid-mode');
-      overlay.classList.add('open');
-      document.body.style.overflow = 'hidden';
-      
-      title.innerHTML = `<i class="fa-solid fa-plane"></i> ${escapeHtml(airportProps.title || 'Airport Camera')}`;
-      view.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Loading cameras...';
-      direction.innerHTML = '';
-      region.innerHTML = airportProps.state_full ? `<i class="fa-solid fa-location-dot"></i> ${escapeHtml(airportProps.state_full)}` : '';
-      content.className = 'camera-fullscreen-content';
-      content.innerHTML = '<div style="display:flex; align-items:center; justify-content:center; height:100%; color:#94a3b8;"><i class="fa-solid fa-spinner fa-spin" style="font-size:2rem; margin-right:12px;"></i> Loading camera angles...</div>';
-      
+      let cams = [];
       try {
-        // Fetch all camera angles from the API
         const res = await apiFetch(`${PROXY_BASE}/api/aviation/cameras/${encodeURIComponent(airportProps.name)}`);
         const data = await res.json();
-        
-        if (data && data.cameras && data.cameras.length > 0) {
-          isGridView = true;
-          currentAirportCameras = data.cameras.map(cam => ({
-            ...cam,
-            title: `${data.title} - ${cam.direction}`,
-            airportTitle: data.title,
-            state: data.state
-          }));
-          
-          // Update header
-          view.innerHTML = `<i class="fa-solid fa-grip"></i> ${data.cameras.length} Camera Angles`;
-          direction.innerHTML = `<span class="pill" style="background:#06b6d4; color:#fff; padding:2px 10px; border-radius:12px; font-size:11px;">✈️ Weather Camera</span>`;
-          
-          // Build grid - airport cameras are usually 4 (N/E/S/W), perfect for 2x2
-          let gridClass = 'camera-grid-content';
-          if (data.cameras.length === 2) gridClass += ' grid-2';
-          else if (data.cameras.length === 3) gridClass += ' grid-3';
-          else if (data.cameras.length === 4) gridClass += ' grid-4';
-          else gridClass += ' grid-many';
-          
-          let gridHtml = '';
-          data.cameras.forEach((cam, idx) => {
-            const imgUrl = cam.imageUrl + (cam.imageUrl.includes('?') ? '&' : '?') + '_t=' + Date.now();
-            const compassIcon = {
-              'North': 'fa-arrow-up',
-              'East': 'fa-arrow-right',
-              'South': 'fa-arrow-down',
-              'West': 'fa-arrow-left'
-            }[cam.direction] || 'fa-compass';
-            
-            gridHtml += `
-              <div class="camera-grid-item airport-camera-grid-item" data-airport-idx="${idx}" style="border-color: rgba(6, 182, 212, 0.3);">
-                <div class="camera-grid-item-header" style="background: rgba(6, 182, 212, 0.15);">
-                  <div class="camera-grid-item-info">
-                    <div class="camera-grid-item-title"><i class="fa-solid ${compassIcon}" style="color:#06b6d4;"></i> ${escapeHtml(cam.direction)} <span style="color:#94a3b8; font-weight:400;">(${cam.angle}°)</span></div>
-                    <div class="camera-grid-item-meta">${cam.timestamp ? escapeHtml(cam.timestamp) : ''}</div>
-                  </div>
-                  <button class="camera-grid-item-expand" onclick="openSingleAirportCamera(${idx})" style="background:rgba(6, 182, 212, 0.2);">
-                    <i class="fa-solid fa-expand"></i>
-                  </button>
-                  <button class="camera-grid-item-select" onclick="addAirportCameraToSelection(${idx}); event.stopPropagation();" style="background:rgba(139, 92, 246, 0.3); margin-left:4px;" title="Add to multi-view selection">
-                    <i class="fa-solid fa-plus"></i>
-                  </button>
-                </div>
-                <div class="camera-grid-item-img-wrapper" onclick="handleAirportCameraClick(event, ${idx})">
-                  <img class="camera-grid-item-img camera-grid-live-img" 
-                       data-base-url="${escapeHtml(cam.imageUrl)}" 
-                       src="${escapeHtml(imgUrl)}" 
-                       alt="${escapeHtml(cam.direction)} view">
-                </div>
-              </div>
-            `;
-          });
-          
-          content.className = gridClass;
-          content.innerHTML = gridHtml;
-          
-          // Add hint about Ctrl+Click
-          region.innerHTML = `${airportProps.state_full ? `<i class="fa-solid fa-location-dot"></i> ${escapeHtml(airportProps.state_full)} · ` : ''}<span style="color:#a78bfa;">Ctrl+Click or + to add to multi-view</span>`;
-          
-          // Start refresh
-          startFullscreenRefresh();
-        } else {
-          // No multiple angles available, fall back to single view
-          closeCameraFullscreen();
-          openCameraFullscreen({
-            ...airportProps,
-            view: airportProps.state_full || '',
-            direction: '✈️ Airport Weather Camera',
-            region: airportProps.state || ''
-          });
-        }
+        cams = ((data && data.cameras) || []).filter(c => c.imageUrl).map(cam => ({
+          title: `${data.title || title}, ${cam.direction}${cam.angle ? ` (${cam.angle}°)` : ''}`,
+          label: `${cam.direction}${cam.angle ? ` (${cam.angle}°)` : ''}`, // inside its own airport
+          imageUrl: cam.imageUrl,
+          view: cam.timestamp || '',
+          source: 'airservices_australia',
+        }));
       } catch (e) {
         console.error('Failed to load airport camera angles:', e);
-        // Fall back to single view on error
-        closeCameraFullscreen();
-        openCameraFullscreen({
-          ...airportProps,
-          view: airportProps.state_full || '',
-          direction: '✈️ Airport Weather Camera',
-          region: airportProps.state || ''
-        });
       }
-    }
-    
-    function openSingleAirportCamera(idx) {
-      if (!currentAirportCameras[idx]) return;
-      const cam = currentAirportCameras[idx];
-      openCameraFullscreen({
-        title: cam.title,
-        imageUrl: cam.imageUrl,
-        view: cam.timestamp || '',
-        direction: `🧭 ${cam.direction} (${cam.angle}°)`,
-        region: cam.state || ''
-      });
-    }
-    
-    // Handle click on airport camera grid item - Ctrl+Click to add to selection
-    function handleAirportCameraClick(event, idx) {
-      if (event.ctrlKey || event.metaKey) {
-        addAirportCameraToSelection(idx);
+      // Closed, or another camera opened, while the list was loading.
+      if (seq !== camOpenSeq) return;
+      if (!cams.length) {
+        camView = null;
+        showSingleCamera({ ...airportProps, view: where, direction: '', region: '' }, 'airport');
       } else {
-        openSingleAirportCamera(idx);
+        camView.cams = cams;
+        camView.sub.push(['fa-video', cameraCount(cams.length)]);
+        showCameraGrid();
       }
-    }
-    
-    // Add an airport camera angle to the multi-view selection
-    function addAirportCameraToSelection(idx) {
-      if (!currentAirportCameras[idx]) return;
-      const cam = currentAirportCameras[idx];
-      
-      // Build a camera props object compatible with the main selection system
-      const cameraProps = {
-        id: `airport_${cam.airportTitle}_${cam.direction}`.replace(/\s+/g, '_'),
-        title: cam.title,
-        imageUrl: cam.imageUrl,
-        view: cam.timestamp || '',
-        direction: `🧭 ${cam.direction} (${cam.angle}°)`,
-        region: cam.state || '',
-        source: 'airservices_australia'
-      };
-      
-      // Check if already in selection
-      const existingIdx = selectedCameras.findIndex(c => c.id === cameraProps.id);
-      if (existingIdx >= 0) {
-        // Already selected - show feedback
-        showToast(`${cam.direction} view already in selection`, 'info');
-        return;
-      }
-      
-      // Add to selection
-      selectedCameras.push(cameraProps);
-      updateSelectionBadge();
-      
-      // Visual feedback
-      const gridItem = document.querySelector(`.airport-camera-grid-item[data-airport-idx="${idx}"]`);
-      if (gridItem) {
-        gridItem.style.boxShadow = '0 0 20px rgba(139, 92, 246, 0.6)';
-        gridItem.style.borderColor = '#8b5cf6';
-        setTimeout(() => {
-          gridItem.style.boxShadow = '';
-          gridItem.style.borderColor = 'rgba(6, 182, 212, 0.3)';
-        }, 500);
-      }
-      
-      showToast(`Added ${cam.title} to multi-view (${selectedCameras.length} cameras)`, 'success');
-    }
-    
-    // Central Watch fire tower camera grid view
-    let currentCentralWatchCameras = [];
-    
-    function openCentralWatchGrid(siteProps) {
-      const overlay = document.getElementById('camera-fullscreen');
-      const content = document.getElementById('camera-fs-content');
-      const title = document.getElementById('camera-fs-title');
-      const view = document.getElementById('camera-fs-view');
-      const direction = document.getElementById('camera-fs-direction');
-      const region = document.getElementById('camera-fs-region');
-      
-      // Show grid view
-      overlay.classList.add('grid-mode');
-      overlay.classList.add('open');
-      document.body.style.overflow = 'hidden';
-      isGridView = true;
-      
-      currentCentralWatchCameras = siteProps.cameras || [];
-      
-      title.innerHTML = `<i class="fa-solid fa-tower-observation" style="color:#f97316;"></i> ${escapeHtml(siteProps.title || 'Fire Watch Tower')}`;
-      view.innerHTML = `<i class="fa-solid fa-grip"></i> ${currentCentralWatchCameras.length} Cameras`;
-      direction.innerHTML = `<span class="pill" style="background:#f97316; color:#fff; padding:2px 10px; border-radius:12px; font-size:11px;">🔥 Central Watch</span>`;
-      region.innerHTML = `${siteProps.view ? `<i class="fa-solid fa-location-dot"></i> ${escapeHtml(siteProps.view)}` : ''}${siteProps.altitude ? ` · ⛰️ ${siteProps.altitude}m` : ''} <span style="color:#fdba74; margin-left:8px;">Ctrl+Click or + to add to multi-view</span>`;
-      
-      // Build grid
-      let gridClass = 'camera-grid-content';
-      if (currentCentralWatchCameras.length === 2) gridClass += ' grid-2';
-      else if (currentCentralWatchCameras.length === 3) gridClass += ' grid-3';
-      else if (currentCentralWatchCameras.length === 4) gridClass += ' grid-4';
-      else gridClass += ' grid-many';
-      
-      let gridHtml = '';
-      currentCentralWatchCameras.forEach((cam, idx) => {
-        const imgUrl = cam.imageUrl + (cam.imageUrl.includes('?') ? '&' : '?') + '_t=' + Date.now();
-        const cameraType = cam.name.includes('Sentry') ? 'Sentry' : (cam.name.includes('Guard') ? 'Guard' : 'Camera');
-        const typeIcon = cameraType === 'Sentry' ? 'fa-eye' : 'fa-video';
-        
-        gridHtml += `
-          <div class="camera-grid-item centralwatch-camera-grid-item" data-cw-idx="${idx}" style="border-color: rgba(249, 115, 22, 0.3);">
-            <div class="camera-grid-item-header" style="background: rgba(249, 115, 22, 0.15);">
-              <div class="camera-grid-item-info">
-                <div class="camera-grid-item-title"><i class="fa-solid ${typeIcon}" style="color:#f97316;"></i> ${escapeHtml(cam.name)}</div>
-                <div class="camera-grid-item-meta">${escapeHtml(cameraType)} Camera</div>
-              </div>
-              <button class="camera-grid-item-expand" onclick="openSingleCentralWatchCamera(${idx})" style="background:rgba(249, 115, 22, 0.2);">
-                <i class="fa-solid fa-expand"></i>
-              </button>
-              <button class="camera-grid-item-select" onclick="addCentralWatchCameraToSelection(${idx}); event.stopPropagation();" style="background:rgba(139, 92, 246, 0.3); margin-left:4px;" title="Add to multi-view selection">
-                <i class="fa-solid fa-plus"></i>
-              </button>
-            </div>
-            <div class="camera-grid-item-img-wrapper" onclick="handleCentralWatchCameraClick(event, ${idx})">
-              <img class="camera-grid-item-img camera-grid-live-img" 
-                   data-base-url="${escapeHtml(cam.imageUrl)}" 
-                   data-lazy-src="${escapeHtml(imgUrl)}" 
-                   src="" 
-                   alt="${escapeHtml(cam.name)}"
-                   style="background:#1e293b;"
-                   data-retry-count="0"
-                   onload="
-                     this.style.opacity = '1';
-                     this.dataset.retryCount = '0';
-                     var retryMsg = this.parentElement && this.parentElement.querySelector('.img-retry-msg');
-                     if (retryMsg) retryMsg.remove();
-                   "
-                   onerror="
-                     if (!this.src || this.src === window.location.href) return;
-                     var retries = parseInt(this.dataset.retryCount || '0');
-                     if (retries < 5) {
-                       this.dataset.retryCount = retries + 1;
-                       var img = this;
-                       img.style.opacity = '0.3';
-                       setTimeout(function() {
-                         var base = img.dataset.baseUrl || img.dataset.lazySrc;
-                         if (base) img.src = base + (base.includes('?') ? '&' : '?') + '_t=' + Date.now();
-                       }, 3000 * (retries + 1));
-                     } else {
-                       this.style.opacity = '0.15';
-                       if (!this.nextElementSibling || !this.nextElementSibling.classList.contains('img-retry-msg')) {
-                         var msg = document.createElement('div');
-                         msg.className = 'img-retry-msg';
-                         msg.style.cssText = 'position:absolute;bottom:8px;left:0;right:0;text-align:center;color:#94a3b8;font-size:12px;';
-                         msg.textContent = 'Loading...';
-                         this.parentElement.style.position = 'relative';
-                         this.parentElement.appendChild(msg);
-                       }
-                     }
-                   ">
-            </div>
-          </div>
-        `;
-      });
-      
-      content.className = gridClass;
-      content.innerHTML = gridHtml;
-      
-      // Stagger image loads - 500ms apart to avoid flooding the backend queue
-      const lazyImgs = content.querySelectorAll('img[data-lazy-src]');
-      lazyImgs.forEach((img, i) => {
-        setTimeout(() => {
-          if (img.dataset.lazySrc) {
-            img.src = img.dataset.lazySrc;
-            delete img.dataset.lazySrc;
-          }
-        }, i * 500);
-      });
-      
-      // Start refresh
       startFullscreenRefresh();
     }
     
-    function openSingleCentralWatchCamera(idx) {
-      if (!currentCentralWatchCameras[idx]) return;
-      const cam = currentCentralWatchCameras[idx];
-      openCameraFullscreen({
-        title: cam.name,
-        imageUrl: cam.imageUrl,
-        view: 'Central Watch Fire Tower',
-        direction: cam.name.includes('Sentry') ? '👁️ Sentry Camera' : '📹 Guard Camera',
-        region: '',
-        source: 'centralwatch'
-      });
-    }
-    
-    function handleCentralWatchCameraClick(event, idx) {
-      if (event.ctrlKey || event.metaKey) {
-        addCentralWatchCameraToSelection(idx);
-      } else {
-        openSingleCentralWatchCamera(idx);
-      }
-    }
-    
-    function addCentralWatchCameraToSelection(idx) {
-      if (!currentCentralWatchCameras[idx]) return;
-      const cam = currentCentralWatchCameras[idx];
-      
-      const cameraProps = {
-        id: `centralwatch_${cam.id}`,
+    // Central Watch fire tower: every camera at one site
+    function openCentralWatchGrid(siteProps) {
+      const cams = (siteProps.cameras || []).map(cam => ({
         title: cam.name,
         imageUrl: cam.imageUrl,
         view: 'Central Watch',
-        direction: cam.name.includes('Sentry') ? '👁️ Sentry' : '📹 Guard',
-        region: '',
-        source: 'centralwatch'
+        source: 'centralwatch',
+      }));
+      if (!cams.length) return;
+      camOpenSeq++;
+      camView = {
+        kind: 'tower',
+        title: siteProps.title || 'Fire Watch Tower',
+        sub: [['fa-location-dot', siteProps.view], ['fa-mountain', siteProps.altitude ? `${siteProps.altitude} m` : ''], ['fa-video', `${cameraCount(cams.length)} from Central Watch`]],
+        cams,
       };
-      
-      const existingIdx = selectedCameras.findIndex(c => c.id === cameraProps.id);
-      if (existingIdx >= 0) {
-        showToast(`${cam.name} already in selection`, 'info');
-        return;
-      }
-      
-      selectedCameras.push(cameraProps);
-      updateSelectionBadge();
-      
-      const gridItem = document.querySelector(`.centralwatch-camera-grid-item[data-cw-idx="${idx}"]`);
-      if (gridItem) {
-        gridItem.style.boxShadow = '0 0 20px rgba(139, 92, 246, 0.6)';
-        gridItem.style.borderColor = '#8b5cf6';
-        setTimeout(() => {
-          gridItem.style.boxShadow = '';
-          gridItem.style.borderColor = 'rgba(249, 115, 22, 0.3)';
-        }, 500);
-      }
-      
-      showToast(`Added ${cam.name} to multi-view (${selectedCameras.length} cameras)`, 'success');
+      showCameraGrid();
+      startFullscreenRefresh();
     }
+
+    (function wireCameraViewer() {
+      const overlay = document.getElementById('camera-fullscreen');
+      const content = document.getElementById('camera-fs-content');
+      const pick = (i) => {
+        const cam = camView && camView.cams[i];
+        if (!cam) return;
+        const added = toggleCameraSelection(cam);
+        updatePickButton(content.querySelector(`[data-cam-pick="${i}"]`));
+        showToast(added ? `Added. ${cameraCount(selectedCameras.length)} in your grid` : 'Removed from your grid', added ? 'success' : 'info');
+      };
+      overlay.addEventListener('click', (e) => {
+        const open = e.target.closest('[data-cam-open]');
+        const remove = e.target.closest('[data-cam-remove]');
+        const add = e.target.closest('[data-cam-pick]');
+        if (remove) return removeCameraFromGrid(remove);
+        if (add) return pick(Number(add.dataset.camPick));
+        if (open) {
+          const i = Number(open.dataset.camOpen);
+          const ctrl = (e.ctrlKey || e.metaKey) && open.classList.contains('cam-open');
+          if (ctrl && camView && camView.kind !== 'selection') return pick(i);
+          return openCameraFromGrid(i);
+        }
+        // A click on the empty background steps back, like Esc.
+        if (e.target.matches('.cam-focus, .cam-main, .cam-grid, .cam-body')) stepOutOfCameraViewer();
+      });
+      // load and error don't bubble, so catch them on the way down.
+      content.addEventListener('load', (e) => {
+        const img = e.target;
+        if (!img.matches || !img.matches('img[data-base-url]')) return;
+        img.style.opacity = '1';
+        img.dataset.retryCount = '0';
+        const msg = img.parentElement.querySelector('.img-retry-msg');
+        if (msg) msg.remove();
+        if (img.id === 'camera-fs-img') img.style.setProperty('--r', img.naturalWidth / img.naturalHeight || 4 / 3);
+        else if (camView && !currentCameraData) fitCameraGrid();
+      }, true);
+      content.addEventListener('error', (e) => {
+        const img = e.target;
+        if (!img.matches || !img.matches('img[data-base-url]') || img.src === 'data:,') return;
+        const tries = Number(img.dataset.retryCount || 0);
+        img.style.opacity = '0.3';
+        if (tries >= 5) {
+          img.style.opacity = '0';
+          if (!img.parentElement.querySelector('.img-retry-msg')) {
+            const msg = document.createElement('div');
+            msg.className = 'img-retry-msg';
+            msg.textContent = 'No picture right now';
+            if (!img.closest('.cam-strip')) img.after(msg);
+          }
+          return;
+        }
+        img.dataset.retryCount = tries + 1;
+        // A blob: picture can only fail because its copy was freed, so retry at once.
+        setTimeout(() => { if (img.isConnected) img.src = camBust(img.dataset.baseUrl); },
+          img.src.startsWith('blob:') ? 0 : 3000 * (tries + 1));
+      }, true);
+    })();
     
     // Simple toast notification
     function showToast(message, type = 'info') {
@@ -4946,129 +4519,128 @@
       }, 2000);
     }
     
+    // Every picture in the viewer was just loaded by whoever calls this.
     function startFullscreenRefresh() {
-      if (cameraFullscreenRefreshInterval) clearInterval(cameraFullscreenRefreshInterval);
-      
-      function doRefresh() {
-        if (isGridView) {
-          document.querySelectorAll('.camera-grid-live-img').forEach(img => {
-            const baseUrl = img.dataset.baseUrl;
-            if (baseUrl) refreshImageNoCache(img, baseUrl);
-          });
-        } else if (currentCameraData && currentCameraData.imageUrl) {
-          const img = document.getElementById('camera-fs-img');
-          if (img) refreshImageNoCache(img, currentCameraData.imageUrl);
-        }
+      stopFullscreenRefresh();
+      updateRefreshIndicator();
+      cameraFullscreenRefreshInterval = setInterval(() => {
+        document.querySelectorAll('#camera-fs-content img[data-base-url]').forEach(img => {
+          if (img.src !== 'data:,') refreshImageNoCache(img, img.dataset.baseUrl);
+        });
         updateRefreshIndicator();
-      }
-      
-      doRefresh(); // Immediate refresh (fullscreen single + multi-camera grid)
-      cameraFullscreenRefreshInterval = setInterval(doRefresh, 15000);
+      }, 15000);
+    }
+
+    function stopFullscreenRefresh() {
+      if (cameraFullscreenRefreshInterval) clearInterval(cameraFullscreenRefreshInterval);
+      cameraFullscreenRefreshInterval = null;
     }
     
-    function updateRefreshIndicator() {
-      const statusEl = document.getElementById('camera-fs-status');
-      if (statusEl) {
-        const now = new Date();
-        statusEl.innerHTML = `<i class="fa-solid fa-circle" style="color:#22c55e; font-size:8px; animation: pulse 1s infinite;"></i> Live · Updated ${now.toLocaleTimeString()}`;
-      }
+    let camRefreshedAt = null;
+    function updateRefreshIndicator(redraw) {
+      if (!redraw || !camRefreshedAt) camRefreshedAt = new Date();
+      const el = document.querySelector('#camera-fs-sub .cam-status > span');
+      if (el) el.textContent = `Updated ${camRefreshedAt.toLocaleTimeString()}`;
     }
     
     function closeCameraFullscreen() {
-      const overlay = document.getElementById('camera-fullscreen');
-      overlay.classList.remove('open');
-      overlay.classList.remove('grid-mode');
+      camOpenSeq++;
+      document.getElementById('camera-fullscreen').classList.remove('open');
+      document.getElementById('camera-fs-content').innerHTML = '';
       document.body.style.overflow = '';
       currentCameraData = null;
-      isGridView = false;
-      
-      // Stop fullscreen refresh
-      if (cameraFullscreenRefreshInterval) {
-        clearInterval(cameraFullscreenRefreshInterval);
-        cameraFullscreenRefreshInterval = null;
-      }
-    }
-    
-    // Camera multi-select functions
-    function toggleCameraSelection(cameraProps, marker) {
-      const camId = cameraProps.imageUrl; // Use imageUrl as unique ID
-      const idx = selectedCameras.findIndex(c => c.imageUrl === camId);
-      const selected = idx < 0;
-      if (idx >= 0) selectedCameras.splice(idx, 1);
-      else selectedCameras.push(cameraProps);
-      // Update the pin outline only when we have the marker — desktop Ctrl+Click
-      // passes it; the mobile fullscreen "Add to grid" button does not.
-      const el = marker && marker.getElement && marker.getElement();
-      const dot = el && el.querySelector('div');
-      if (dot) dot.classList.toggle('camera-pin-selected', selected);
-      updateSelectionBadge();
-      return selected;
+      camView = null;
+      stopFullscreenRefresh();
     }
 
-    // Mobile-friendly multi-select: toggle the camera shown in the single
-    // fullscreen into/out of the grid selection (replaces desktop Ctrl+Click).
+    // From an enlarged camera back to its grid, and from there to the map.
+    function stepOutOfCameraViewer() {
+      if (camView && currentCameraData) backToCameraGrid();
+      else closeCameraFullscreen();
+    }
+    
+    // Camera multi-select functions. Returns whether it is now picked.
+    function toggleCameraSelection(cameraProps) {
+      if (!cameraProps.imageUrl) { showToast('No picture from this camera', 'info'); return false; }
+      const idx = selectedCameras.findIndex(c => c.imageUrl === cameraProps.imageUrl);
+      if (idx >= 0) selectedCameras.splice(idx, 1);
+      else selectedCameras.push(cameraProps);
+      updateSelectionBadge();
+      return idx < 0;
+    }
+
+    // "Add to grid" on a single camera, for touch screens with no Ctrl+Click.
     function toggleCurrentCameraInGrid() {
       if (!currentCameraData) return;
-      toggleCameraSelection(currentCameraData, null);
+      toggleCameraSelection(currentCameraData);
       updateGridAddButton();
     }
     function updateGridAddButton() {
       const btn = document.getElementById('camera-fs-add');
-      if (!btn) return;
-      const inGrid = !!currentCameraData &&
-        selectedCameras.some(c => c.imageUrl === currentCameraData.imageUrl);
-      btn.classList.toggle('active', inGrid);
+      const inGrid = !!currentCameraData && isCameraPicked(currentCameraData.imageUrl);
+      btn.classList.toggle('btn-primary', !inGrid);
+      btn.classList.toggle('btn-secondary', inGrid);
+      btn.title = inGrid ? 'Remove from grid' : '';
       btn.innerHTML = inGrid
         ? '<i class="fa-solid fa-check"></i> In grid'
         : '<i class="fa-solid fa-plus"></i> Add to grid';
     }
-    // Remove one camera from the grid (mobile ✕ on a grid tile).
-    function removeCameraFromGrid(idx) {
-      const cam = selectedCameras[idx];
+    // The + on an airport or fire tower tile.
+    function updatePickButton(btn) {
+      if (!btn || !camView) return;
+      const cam = camView.cams[Number(btn.dataset.camPick)];
+      const on = isCameraPicked(cam.imageUrl);
+      btn.classList.toggle('is-in', on);
+      btn.title = on ? 'Remove from grid' : 'Add to grid';
+      btn.setAttribute('aria-label', `${btn.title}: ${cam.title}`);
+      btn.innerHTML = `<i class="fa-solid ${on ? 'fa-check' : 'fa-plus'}"></i>`;
+    }
+    // ✕ on a tile. Only that tile goes, so the other pictures stay put.
+    function removeCameraFromGrid(btn) {
+      const cam = camView && camView.cams[Number(btn.dataset.camRemove)];
       if (!cam) return;
-      toggleCameraSelection(cam, null);
-      if (selectedCameras.length === 0) { closeCameraFullscreen(); return; }
-      openCameraGrid();
+      if (isCameraPicked(cam.imageUrl)) toggleCameraSelection(cam);
+      camView.cams = selectedCameras.slice();
+      if (!camView.cams.length) { closeCameraFullscreen(); return; }
+      btn.closest('.cam-tile').remove();
+      document.querySelectorAll('#camera-fs-content .cam-tile').forEach((tile, i) => {
+        tile.querySelector('[data-cam-open]').dataset.camOpen = i;
+        tile.querySelector('[data-cam-remove]').dataset.camRemove = i;
+      });
+      document.getElementById('camera-fs-title').textContent = cameraCount(camView.cams.length);
+      fitCameraGrid();
     }
     
     function clearCameraSelection() {
       selectedCameras = [];
-      // Remove visual selection from all pins
-      document.querySelectorAll('.camera-pin-selected').forEach(el => {
-        el.classList.remove('camera-pin-selected');
-      });
       updateSelectionBadge();
     }
     
     function updateSelectionBadge() {
-      const badge = document.getElementById('camera-selection-badge');
-      const count = document.getElementById('camera-selection-count');
-      
-      if (selectedCameras.length > 0) {
-        badge.classList.add('visible');
-        count.textContent = selectedCameras.length;
-      } else {
-        badge.classList.remove('visible');
-      }
+      const n = selectedCameras.length;
+      document.getElementById('camera-selection-badge').classList.toggle('visible', n > 0);
+      document.getElementById('camera-selection-count').textContent = cameraCount(n);
+      markPickedCameraPins();
+    }
+
+    // Outline the pins whose cameras are picked. Worked out from the pick list
+    // each time, since pins are redrawn on refresh and can be picked from, or
+    // dropped in, the viewer.
+    function markPickedCameraPins() {
+      const picked = new Set(selectedCameras.map(c => c.imageUrl));
+      Object.values(cameraSubLayers).forEach(layer => layer.eachLayer(marker => {
+        const el = marker.getElement && marker.getElement();
+        const dot = el && el.querySelector('div');
+        if (dot) dot.classList.toggle('camera-pin-selected', (marker._camUrls || []).some(u => picked.has(u)));
+      }));
     }
     
-    // Close on Escape key, Enter to open grid
+    // Esc steps back, Enter on the map opens the grid
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        closeCameraFullscreen();
-      }
-      if (e.key === 'Enter' && selectedCameras.length > 0 && !document.getElementById('camera-fullscreen').classList.contains('open')) {
-        openCameraGrid();
-      }
-    });
-    
-    // Close on overlay background click
-    document.getElementById('camera-fullscreen').addEventListener('click', (e) => {
-      if (e.target.classList.contains('camera-fullscreen-overlay') || 
-          e.target.classList.contains('camera-fullscreen-content') ||
-          e.target.classList.contains('camera-grid-content')) {
-        closeCameraFullscreen();
-      }
+      const open = document.getElementById('camera-fullscreen').classList.contains('open');
+      if (e.key === 'Escape' && open) stepOutOfCameraViewer();
+      const busy = e.target.closest && e.target.closest('input, textarea, select, button, a, [contenteditable], [role="button"]');
+      if (e.key === 'Enter' && !open && !busy) openCameraGrid();
     });
     
     let radarLayer = null;  // Rain radar tile layer
@@ -9014,10 +8586,7 @@ function initPagerHoursFromStorage() {
           stopMapHeartbeat();
           // Only alive while a camera is fullscreen; walking away from one
           // otherwise leaves it refreshing every 15s.
-          if (cameraFullscreenRefreshInterval) {
-            clearInterval(cameraFullscreenRefreshInterval);
-            cameraFullscreenRefreshInterval = null;
-          }
+          stopFullscreenRefresh();
           sendMapHeartbeat('close');
         } else {
           const was = _pausedTimers || {};
@@ -9028,6 +8597,7 @@ function initPagerHoursFromStorage() {
           if (was.adsb)      startAdsbRefresh();
           if (was.transport) startTransportRefresh();
           if (was.camera)    startCameraRefresh();
+          if (document.getElementById('camera-fullscreen').classList.contains('open')) startFullscreenRefresh();
           if (was.radar)     startLiveMode();
           // Pull fresh data now rather than waiting out the first interval.
           if (was.data) refreshActiveLayersData();
@@ -9220,6 +8790,7 @@ function initPagerHoursFromStorage() {
       if (subLayer) {
         if (checked) {
           camerasLayer.addLayer(subLayer);
+          markPickedCameraPins();
         } else {
           camerasLayer.removeLayer(subLayer);
         }
@@ -18763,6 +18334,7 @@ function initPagerHoursFromStorage() {
           iconAnchor: [13, 13]
         });
         const marker = L.marker([lat, lon], { icon }).addTo(subLayer);
+        marker._camUrls = [props.imageUrl];
 
         const tooltip = () => MapTip.tip({
           color: style.color, icon: style.icon, title: props.title || style.fallbackTitle,
@@ -18790,7 +18362,7 @@ function initPagerHoursFromStorage() {
         // Click to open fullscreen viewer, Ctrl+Click to select
         marker.on('click', (e) => {
           if (e.originalEvent.ctrlKey || e.originalEvent.metaKey) {
-            toggleCameraSelection(props, marker);
+            toggleCameraSelection(props);
           } else {
             openCameraFullscreen(props);
           }
@@ -18879,6 +18451,7 @@ function initPagerHoursFromStorage() {
               iconAnchor: [13, 13]
             });
             const marker = L.marker([lat, lon], { icon }).addTo(cameraSubLayers.aviation);
+            marker._camUrls = [props.imageUrl];
             
             const tooltip = () => MapTip.tip({
               color: '#22d3ee', icon: 'fa-plane', title: props.title || 'Airport camera',
@@ -18898,7 +18471,7 @@ function initPagerHoursFromStorage() {
             marker.on('click', (e) => {
               if (e.originalEvent.ctrlKey || e.originalEvent.metaKey) {
                 // Multi-select mode
-                toggleCameraSelection(props, marker);
+                toggleCameraSelection(props);
               } else {
                 // Open grid view with all camera angles for this airport
                 openAirportCameraGrid(props);
@@ -18952,6 +18525,7 @@ function initPagerHoursFromStorage() {
             iconAnchor: [13, 13]
           });
           const marker = L.marker([lat, lon], { icon }).addTo(cameraSubLayers.firetower);
+          marker._camUrls = site.cameras.map(c => c.imageUrl);
           
           // Use first camera's image for tooltip preview
           const previewCamera = site.cameras[0];
@@ -18984,7 +18558,7 @@ function initPagerHoursFromStorage() {
           // Click to open fullscreen/grid viewer, Ctrl+Click to select
           marker.on('click', (e) => {
             if (e.originalEvent.ctrlKey || e.originalEvent.metaKey) {
-              toggleCameraSelection(props, marker);
+              toggleCameraSelection(props);
             } else if (site.cameras.length > 1) {
               // Open grid view for multi-camera sites
               openCentralWatchGrid(props);
@@ -19002,6 +18576,7 @@ function initPagerHoursFromStorage() {
           camerasLayer.addLayer(cameraSubLayers[type]);
         }
       });
+      markPickedCameraPins();
       
       console.log(`Loaded ${trafficCount} NSW traffic + ${qldCount} QLD traffic + ${qldFloodCount} QLD flood + ${aviationCount} airport weather + ${centralwatchCount} fire tower cameras`);
     }
