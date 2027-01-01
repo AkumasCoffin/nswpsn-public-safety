@@ -347,9 +347,9 @@ describe('user routes', () => {
 
     it('mints inside the transaction with the granted limit/expiry, links the key, returns the plaintext once', async () => {
       resultQueue = [
-        { rows: [REQUEST({ status: 'approved', rate_limit_per_min: 30, expires_at: '2027-01-01T00:00:00.000Z' })] },
+        { rows: [REQUEST({ status: 'approved', rate_limit_per_min: 30, expires_at: '2099-01-01T00:00:00.000Z' })] },
         { rows: [{ n: '0' }] },
-        { rows: [KEY({ rate_limit_per_min: 30, expires_at: '2027-01-01T00:00:00.000Z' })] }, // INSERT api_keys RETURNING
+        { rows: [KEY({ rate_limit_per_min: 30, expires_at: '2099-01-01T00:00:00.000Z' })] }, // INSERT api_keys RETURNING
         { rows: [] },                                                                      // link request
       ];
       const res = await makeApp().request('/api/api-keys/requests/5/claim', { method: 'POST' });
