@@ -62,8 +62,8 @@ Public Safety Network — it is not the network.
           ┌─────────────────────────────────────────────────────┐
           │                 External sources                    │
           │ RFS fires · BOM weather · TfNSW roads · power DNOs  │
-          │ FIRMS satellite · ADS-B upstreams · CentralWatch    │
-          │ fire towers · AnyTrip transport · news feeds · …    │
+          │ FIRMS satellite · ADS-B upstreams · AnyTrip         │
+          │ transport · news feeds · …                          │
           └───────────────────┬─────────────────────────────────┘
                               │ poller (src/services/poller.ts)
      ┌────────────┐           ▼           ┌─────────────────────┐
@@ -287,9 +287,9 @@ exposed via `backends/node/src/api/*` + `src/api/v1/*`.
 - `sources/weather*.ts` read the self-hosted Open-Meteo at
   10.1.0.135:8081 (prod `.env` only). Models are pinned (BOM dead in
   mirror); UV only via CAMS; flood stays public and paced.
-- Fire tower images come through `sources/centralwatch.ts` using a
-  per-camera POST `/view-token` → `x-wt-token` header + 15 s-aligned ts.
-  Upstream anti-scraping may break it again.
+- Fire tower cameras (`sources/centralwatch.ts`) are **off** and not on the
+  map: Central Watch's terms ban automated collection and republishing without
+  a Partner API licence. `CENTRALWATCH_ENABLED` must stay unset without one.
 
 **News + aviation + marine:** `sources/{news,aviation,beach,saRoads,…}.ts`.
 
@@ -316,7 +316,7 @@ Each source implements the registration pattern in
    - `/api/v1/outages` (unified).
    - `/api/v1/history` (archive reads by feed × window).
    - Per-category endpoints for anything not in v1 yet (traffic kinds,
-     centralwatch imagery, adsb snapshot, …).
+     adsb snapshot, …).
 5. **Rendering.** Each dataset is drawn as a Leaflet layer; the pin
    colour encodes **state** (alert level / status), the icon encodes
    **category**. No glow effects.

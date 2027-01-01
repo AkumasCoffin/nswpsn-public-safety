@@ -362,11 +362,11 @@ const Schema = z.object({
   // returns an empty FeatureCollection.
   MAP_KEY: z.string().optional(),
 
-  // Kill switch for the centralwatch Playwright browser worker. When
-  // true, the worker doesn't init, the JSON refresh loop is skipped,
-  // and the image batch loop stays idle. Reads use the last-good JSON
-  // file. Mirrors python's _playwright_available short-circuit.
-  CENTRALWATCH_DISABLED: z
+  // Central Watch fire-tower cameras. Off: their terms don't allow automated
+  // collection or republishing without a Partner API licence
+  // (comms@watchtowers.io). While off, nothing contacts them and the camera
+  // and site lists answer empty. The modules read process.env themselves.
+  CENTRALWATCH_ENABLED: z
     .enum(['true', 'false'])
     .default('false')
     .transform((s) => s === 'true'),

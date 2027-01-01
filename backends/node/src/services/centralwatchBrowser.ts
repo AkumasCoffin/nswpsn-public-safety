@@ -21,8 +21,8 @@
  * before using the worker; everything degrades gracefully (the route
  * keeps serving the placeholder SVG, the JSON refresh loop simply skips).
  *
- * Disable kill switch: setting CENTRALWATCH_DISABLED=true in env makes
- * `init()` skip the launch entirely.
+ * Off by default: unless CENTRALWATCH_ENABLED=true is set in env, `init()`
+ * skips the launch entirely.
  */
 import { log } from '../lib/log.js';
 
@@ -138,13 +138,13 @@ class CentralwatchBrowser {
   }
 
   isDisabled(): boolean {
-    return process.env['CENTRALWATCH_DISABLED'] === 'true';
+    return process.env['CENTRALWATCH_ENABLED'] !== 'true';
   }
 
   async init(): Promise<void> {
     if (this.initPromise) return this.initPromise;
     if (this.isDisabled()) {
-      log.warn('centralwatch browser disabled via CENTRALWATCH_DISABLED=true');
+      log.warn('centralwatch browser off (CENTRALWATCH_ENABLED is not true)');
       return;
     }
     this.initStarted = true;

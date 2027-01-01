@@ -3,7 +3,9 @@
  * in a controlled JSON payload without touching the real backends/data
  * tree.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
+
+afterAll(() => vi.unstubAllEnvs());
 
 const stat = vi.fn();
 const readFile = vi.fn();
@@ -59,6 +61,7 @@ const FIXTURE = JSON.stringify({
 
 describe('centralwatch source', () => {
   beforeEach(async () => {
+    vi.stubEnv('CENTRALWATCH_ENABLED', 'true');
     stat.mockReset();
     readFile.mockReset();
     const mod = await import('../../../src/sources/centralwatch.js');
@@ -101,6 +104,18 @@ describe('centralwatch source', () => {
     if (!s) throw new Error('no site');
     expect(s.cameras.length).toBe(1);
     expect(s.cameras[0]?.id).toBe('cam-1');
+  });
+
+  it('is off unless enabled: no cameras or sites, even with a file on disk', async () => {
+    vi.stubEnv('CENTRALWATCH_ENABLED', undefined);
+    stat.mockResolvedValue({ mtimeMs: 1 });
+    readFile.mockResolvedValue(FIXTURE);
+    const { getCentralwatchCameras, getCentralwatchSites } = await import(
+      '../../../src/sources/centralwatch.js'
+    );
+    expect(await getCentralwatchCameras()).toEqual([]);
+    expect(await getCentralwatchSites()).toEqual([]);
+    expect(readFile).not.toHaveBeenCalled();
   });
 
   it('returns empty list when JSON file is missing', async () => {

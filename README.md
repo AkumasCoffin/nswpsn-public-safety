@@ -132,8 +132,8 @@ source_registry. Feature flags (e.g. `AUSGRID_DISABLED`) can drop entries.
 | Community editors | Manually added incidents | 60s |
 
 Plus layers that are not registry sources: AnyTrip and official TfNSW
-GTFS-Realtime public transport (`src/sources/tfnsw.ts`), MarineTraffic AIS,
-Central Watch cameras (both via a headless Chromium worker), and news RSS.
+GTFS-Realtime public transport (`src/sources/tfnsw.ts`), MarineTraffic AIS
+(via a headless Chromium worker), and news RSS.
 
 And the part no public API provides: **off-air radio and pager traffic**, from
 the feeder-node fleet.

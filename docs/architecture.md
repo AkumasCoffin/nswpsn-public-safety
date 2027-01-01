@@ -182,11 +182,11 @@ list with each cadence is in the
   `/api/transport/*` is deliberately excluded from the cacheable-path list: that
   middleware ignores query strings, so a CDN would cross-serve one viewport's
   vehicles to every viewport.
-- **MarineTraffic** and **Central Watch** — both need a real browser session, so
-  each parks a Playwright Chromium tab (`src/services/marinetrafficBrowser.ts`,
-  `src/services/centralwatchBrowser.ts`). Both have kill switches
-  (`MARINETRAFFIC_DISABLED`, `CENTRALWATCH_DISABLED`) so a host without Chromium
-  still boots and serves last-good JSON.
+- **MarineTraffic** — needs a real browser session, so it parks a Playwright
+  Chromium tab (`src/services/marinetrafficBrowser.ts`). Kill switch
+  `MARINETRAFFIC_DISABLED`; a host without Chromium still boots.
+- **Central Watch** fire-tower cameras — off by default and not on the map, as
+  their terms need a licence for automated use (`CENTRALWATCH_ENABLED`).
 - **Essential Energy** — Cloudflare refuses plain requests, so
   `src/services/essentialBrowser.ts` loads the public outage page once every
   5 minutes in a headed Chromium (under its own Xvfb when `DISPLAY` is unset)

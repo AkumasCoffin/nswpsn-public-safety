@@ -221,8 +221,8 @@ export async function runBatchOnce(): Promise<{
 
 export function startCentralwatchImageBatchLoop(): void {
   if (batchTimer) return;
-  if (process.env['CENTRALWATCH_DISABLED'] === 'true') {
-    log.info('centralwatch image batch loop disabled via env');
+  if (process.env['CENTRALWATCH_ENABLED'] !== 'true') {
+    log.info('centralwatch image batch loop off (CENTRALWATCH_ENABLED is not true)');
     return;
   }
   stopRequested = false;

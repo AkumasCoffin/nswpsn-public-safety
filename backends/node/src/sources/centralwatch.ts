@@ -9,8 +9,12 @@
  * roster is near-static — new sites land once every few weeks at most — so
  * we don't burn the Vercel WAF budget on more frequent polls. The file
  * readers below stay backwards-compatible — when the writer is disabled
- * (no Playwright / CENTRALWATCH_DISABLED=true), the readers still serve
- * the last-good JSON file so deploys without chromium keep working.
+ * (no Playwright), the readers still serve the last-good JSON file so
+ * deploys without chromium keep working.
+ *
+ * Off by default: unless CENTRALWATCH_ENABLED=true, nothing is fetched and
+ * the readers answer empty. Central Watch's terms need a Partner API licence
+ * for automated collection and republishing.
  *
  * Mirrors python `_refresh_centralwatch_data` and `_update_centralwatch_json`
  * (external_api_proxy.py:8321-8438).
@@ -165,6 +169,8 @@ async function loadFromDisk(): Promise<CacheEntry | null> {
 }
 
 export async function getCentralwatchCameras(): Promise<CentralwatchCamera[]> {
+  // The last-good file may still be on disk; don't publish it while off.
+  if (process.env['CENTRALWATCH_ENABLED'] !== 'true') return [];
   if (cache && Date.now() - cache.loadedAt < REFRESH_INTERVAL_MS) {
     return cache.cameras;
   }
@@ -391,8 +397,8 @@ export async function refreshCentralwatchJson(): Promise<boolean> {
 
 export function startCentralwatchRefreshLoop(): void {
   if (refreshTimer) return;
-  if (process.env['CENTRALWATCH_DISABLED'] === 'true') {
-    log.info('centralwatch refresh loop disabled via env');
+  if (process.env['CENTRALWATCH_ENABLED'] !== 'true') {
+    log.info('centralwatch refresh loop off (CENTRALWATCH_ENABLED is not true)');
     return;
   }
   const tick = async (): Promise<void> => {

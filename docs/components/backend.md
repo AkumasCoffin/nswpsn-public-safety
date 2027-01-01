@@ -309,14 +309,16 @@ report on day eight. The map asks for `?hours=168` explicitly.
   Deliberately **not** in the cacheable-path list — that middleware ignores
   query strings, so a CDN would cross-serve one viewport's vehicles to every
   viewport.
-- **MarineTraffic**, **Central Watch** — each parks a Playwright Chromium tab
-  (`src/services/marinetrafficBrowser.ts`, `centralwatchBrowser.ts`). Kill
-  switches: `MARINETRAFFIC_DISABLED`, `CENTRALWATCH_DISABLED`. A host without
-  Chromium still boots and serves last-good JSON. Central Watch's camera list
-  is read with a plain request first (the browser is only a fallback); the
-  images need the browser, because they sit behind Vercel's checkpoint. When
-  a solve fails, the log line says which page the browser landed on
-  (`landing` and `afterPrewarm`: URL, title and the start of its text).
+- **MarineTraffic** — parks a Playwright Chromium tab
+  (`src/services/marinetrafficBrowser.ts`). Kill switch:
+  `MARINETRAFFIC_DISABLED`. A host without Chromium still boots.
+- **Central Watch** (fire-tower cameras) — **off by default since Jan 2027**
+  and no longer on the map. Their [terms](https://centralwatch.watchtowers.io/au/terms)
+  ban automated collection of images and camera data, and republishing either,
+  without a Partner API licence (comms@watchtowers.io). Unless
+  `CENTRALWATCH_ENABLED=true`, nothing contacts them and
+  `/api/centralwatch/{cameras,sites}` answer empty lists. Don't turn it on
+  without a licence.
 - **Essential Energy** — `src/sources/essential.ts` reads the JSON feeds behind
   Essential's outage map (`/api/outagedata/current` and `/future`); the old
   KML files were retired in Dec 2026. Suburbs come from the nearest entry in
@@ -741,7 +743,7 @@ settings with zod once at startup, prints a flat list of problems and exits if
 anything required is missing or malformed. It is **not** the only reader. About
 28 other modules read their own optional switches straight from
 `process.env` — among them the per-source kill switches (`AUSGRID_DISABLED`,
-`CENTRALWATCH_DISABLED`, `MARINETRAFFIC_DISABLED`, and `<NAME>_DISABLED` for each
+`MARINETRAFFIC_DISABLED`, and `<NAME>_DISABLED` for each
 interstate distributor in `sources/outages/common.ts`), `DATA_RETENTION_DAYS`,
 `PG_POOL_MAX`, `CORS_ALLOWED_ORIGINS`, the `DASHBOARD_*` settings and
 `RDIO_PROMPT_HOURLY` in `services/llm.ts`. Those are not validated at boot; a
@@ -794,7 +796,7 @@ which is a different condition entirely.
 
 Kill switches that stay off while the credential remains configured:
 `ADSB_DISABLED`, `ADSB_HISTORY_IMPORT` (on by default), `TRANSPORT_DISABLED`, `TFNSW_DISABLED`,
-`TFNSW_POSITIONS_DISABLED` (on by default), `CENTRALWATCH_DISABLED`,
+`TFNSW_POSITIONS_DISABLED` (on by default), `CENTRALWATCH_ENABLED` (off by default),
 `MARINETRAFFIC_DISABLED`, `ESSENTIAL_BROWSER_DISABLED`, `CF_TRANSFORMS_DISABLED`,
 `TRANSCRIPT_ALERTS_ENABLED` (off by default), `WIRE_PUBLIC` (off by default).
 

@@ -21,6 +21,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased] — Fleet accounts
 
+### Removed (fire tower cameras)
+- **map:** The Central Watch fire tower cameras are off the map and the data
+  sources page. Their terms don't allow automated collection or republishing
+  without a licence.
+- **centralwatch:** the server no longer contacts Central Watch unless
+  `CENTRALWATCH_ENABLED=true`, which replaces `CENTRALWATCH_DISABLED`. While
+  off, its camera and site lists are empty.
+
 ### Changed (radio nodes)
 - **nodes:** rdio on radio nodes moves from `6.14.1-beta.7` to `6.14.6-beta.7`,
   with auto patch detection on: the same radio on two talkgroups at once is sent
@@ -38,7 +46,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **map:** New look for the camera viewer, matching the alerts and fleet pages.
   Pictures are no longer cropped and are sized so the whole grid fits the
   screen. Enlarging a camera keeps the rest of its grid in a strip, with a way
-  back. Airport and fire tower cameras use the same view.
+  back. Airport cameras use the same view.
 - **map:** The "cameras selected" and "Add to grid" buttons are restyled to match.
 
 ### Fixed (map cameras)

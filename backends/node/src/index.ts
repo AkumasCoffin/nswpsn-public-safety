@@ -228,15 +228,14 @@ async function preflight(): Promise<void> {
 
   // Centralwatch: kick the Playwright worker init off (non-blocking;
   // the loops below no-op until it reports ready) then start the
-  // refresh + image batch loops. Honour CENTRALWATCH_DISABLED so a
-  // deploy without chromium can still serve the last-good JSON via
-  // /api/centralwatch/cameras.
-  if (!config.CENTRALWATCH_DISABLED) {
+  // refresh + image batch loops. Off unless CENTRALWATCH_ENABLED=true:
+  // their terms need a licence for this (see config.ts).
+  if (config.CENTRALWATCH_ENABLED) {
     void centralwatchBrowser.init();
     startCentralwatchRefreshLoop();
     startCentralwatchImageBatchLoop();
   } else {
-    log.info('centralwatch disabled (CENTRALWATCH_DISABLED=true)');
+    log.info('centralwatch off (CENTRALWATCH_ENABLED is not true)');
   }
 
   // MarineTraffic: separate Playwright tab parked on their AIS map page so

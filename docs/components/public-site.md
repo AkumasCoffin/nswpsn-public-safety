@@ -331,8 +331,7 @@ map.html  ──►  /api/rfs/incidents        (RFS fires)
           ──►  /api/adsb/receivers       (node status — never on /api/v1/)
           ──►  /api/v1/transport/*       (public transport)
           ──►  /api/aviation/cameras, /api/v1/marinetraffic/*
-          ──►  /api/{centralwatch/cameras,qld/cameras,qld/flood-cameras}
-          ──►  /api/centralwatch/image/:id  (public, for <img src>)
+          ──►  /api/{qld/cameras,qld/flood-cameras}
           ──►  /api/v1/{beachwatch,beachsafe,beachsafe/beach/:slug}
           ──►  /api/v1/weather/{current,radar,point,grid/manifest,grid}
           ──►  /api/boundaries/:kind     (boundary overlays — site-only, not /api/v1/)

@@ -2829,7 +2829,6 @@
         <label><input type="checkbox" id="chk-cam-qld" checked onchange="toggleCameraFilter('qld', this.checked)"><span class="filter-dot" style="background:#8b5cf6;"></span> Traffic Cameras (QLD)</label>
         <label><input type="checkbox" id="chk-cam-qldflood" checked onchange="toggleCameraFilter('qldflood', this.checked)"><span class="filter-dot" style="background:#3b82f6;"></span> Flood Cameras (QLD)</label>
         <label><input type="checkbox" id="chk-cam-aviation" checked onchange="toggleCameraFilter('aviation', this.checked)"><span class="filter-dot" style="background:#06b6d4;"></span> Airport Weather</label>
-        <label><input type="checkbox" id="chk-cam-firetower" checked onchange="toggleCameraFilter('firetower', this.checked)"><span class="filter-dot" style="background:#f97316;"></span> Fire Towers</label>
       </div>
 
       <!-- Pager Settings Panel -->
@@ -3746,8 +3745,6 @@
       traffic_flood: { data: null, timestamp: 0 },
       // Aviation
       aviation_cameras: { data: null, timestamp: 0 },
-      // Central Watch fire tower cameras
-      centralwatch_cameras: { data: null, timestamp: 0 },
       // Beaches
       beachwatch: { data: null, timestamp: 0 },
       beachsafe: { data: null, timestamp: 0 },
@@ -3929,8 +3926,7 @@
       traffic: true,
       qld: true,
       qldflood: true,
-      aviation: true,
-      firetower: true
+      aviation: true
     };
     let cameraSubLayers = {};
     
@@ -4122,8 +4118,8 @@
     // there the fetch rejects and the frame would silently freeze at
     // whatever loaded first. On failure we mark the element and fall back
     // to a plain cache-busted src, which needs no CORS at all — the query
-    // param alone defeats the cache. Hosts that DO allow CORS (the
-    // Central Watch proxy) keep the blob path and its no-store guarantee.
+    // param alone defeats the cache. Hosts that DO allow CORS keep the
+    // blob path and its no-store guarantee.
     function refreshImageNoCache(img, baseUrl) {
       const url = baseUrl + (baseUrl.includes('?') ? '&' : '?') + '_t=' + Date.now();
       const swapSrc = () => {
@@ -4169,7 +4165,7 @@
     
     // ---------- Camera viewer ----------
     // Shows one camera, a grid, or one camera enlarged with the rest of its
-    // grid in a strip. Picked cameras, airports and fire towers all use the
+    // grid in a strip. Picked cameras and airports use the
     // same grid; camView says which set is open.
     let currentCameraData = null;
     let cameraFullscreenRefreshInterval = null;
@@ -4177,7 +4173,7 @@
     let camView = null;       // { kind, title, sub, cams } while a grid is open
     let camOpenSeq = 0;       // Bumped on open and close, so a late airport answer is dropped
 
-    const CAM_ICONS = { selection: 'fa-video', airport: 'fa-plane', tower: 'fa-tower-observation' };
+    const CAM_ICONS = { selection: 'fa-video', airport: 'fa-plane' };
     
     // Turn a raw camera region code (SYD_SOUTH, REG_NORTH) into a readable
     // label ("Sydney South", "Regional North"). Leaves already-friendly strings
@@ -4225,7 +4221,7 @@
     function openCameraFullscreen(cameraProps) {
       camOpenSeq++;
       camView = null;
-      showSingleCamera(cameraProps, cameraProps.source === 'centralwatch' ? 'tower' : 'selection');
+      showSingleCamera(cameraProps, 'selection');
       startFullscreenRefresh();
     }
 
@@ -4286,13 +4282,10 @@
       const { kind, cams } = camView;
       const picked = kind === 'selection';
       const html = cams.map((cam, i) => {
-        // Fire tower pictures come through a slow queue, so they load one at a time.
         const src = srcs && srcs.get(cam.imageUrl);
-        const wait = kind === 'tower' && !src && i > 0;
         return `
           <div class="cam-tile">
-            <button type="button" class="cam-open" data-cam-open="${i}" aria-label="Enlarge ${escapeHtml(cam.title || 'camera')}">${
-              wait ? camImg(cam, 'data:,', `data-wait="${i * 500}" style="opacity:0"`) : camImg(cam, src)}</button>
+            <button type="button" class="cam-open" data-cam-open="${i}" aria-label="Enlarge ${escapeHtml(cam.title || 'camera')}">${camImg(cam, src)}</button>
             <div class="cam-cap">
               <div><b title="${escapeHtml(cam.title || 'Camera')}">${escapeHtml((!picked && cam.label) || cam.title || 'Camera')}</b><small>${escapeHtml(cam.region ? prettyRegion(cam.region) : (cam.view || ''))}</small></div>
               ${picked
@@ -4308,11 +4301,6 @@
         html: `<div class="cam-grid">${html}</div>`,
       });
       document.querySelectorAll('#camera-fs-content [data-cam-pick]').forEach(updatePickButton);
-      document.querySelectorAll('#camera-fs-content img[data-wait]').forEach(img => {
-        const ms = Number(img.dataset.wait);
-        delete img.dataset.wait;
-        setTimeout(() => { if (img.isConnected && img.src === 'data:,') img.src = camBust(img.dataset.baseUrl); }, ms);
-      });
       fitCameraGrid();
     }
 
@@ -4402,26 +4390,6 @@
       startFullscreenRefresh();
     }
     
-    // Central Watch fire tower: every camera at one site
-    function openCentralWatchGrid(siteProps) {
-      const cams = (siteProps.cameras || []).map(cam => ({
-        title: cam.name,
-        imageUrl: cam.imageUrl,
-        view: 'Central Watch',
-        source: 'centralwatch',
-      }));
-      if (!cams.length) return;
-      camOpenSeq++;
-      camView = {
-        kind: 'tower',
-        title: siteProps.title || 'Fire Watch Tower',
-        sub: [['fa-location-dot', siteProps.view], ['fa-mountain', siteProps.altitude ? `${siteProps.altitude} m` : ''], ['fa-video', `${cameraCount(cams.length)} from Central Watch`]],
-        cams,
-      };
-      showCameraGrid();
-      startFullscreenRefresh();
-    }
-
     (function wireCameraViewer() {
       const overlay = document.getElementById('camera-fullscreen');
       const content = document.getElementById('camera-fs-content');
@@ -4585,7 +4553,7 @@
         ? '<i class="fa-solid fa-check"></i> In grid'
         : '<i class="fa-solid fa-plus"></i> Add to grid';
     }
-    // The + on an airport or fire tower tile.
+    // The + on an airport tile.
     function updatePickButton(btn) {
       if (!btn || !camView) return;
       const cam = camView.cams[Number(btn.dataset.camPick)];
@@ -11075,7 +11043,7 @@ function initPagerHoursFromStorage() {
       },
     };
 
-    // Cameras (Traffic / Airport Weather / Fire Towers).
+    // Cameras (Traffic / Airport Weather).
     window.toggleCameraPill = function (key) {
       cameraFilters[key] = !cameraFilters[key];
       _ffSetCheckbox(`chk-cam-${key}`, cameraFilters[key]);
@@ -11092,7 +11060,6 @@ function initPagerHoursFromStorage() {
           { key: 'qld',       label: 'Traffic (QLD)' },
           { key: 'qldflood',  label: 'Flood (QLD)' },
           { key: 'aviation',  label: 'Airport Weather' },
-          { key: 'firetower', label: 'Fire Towers' },
         ];
         const pills = items.map((it) =>
           _ffPill(cameraFilters[it.key], it.label, `toggleCameraPill('${it.key}')`)
@@ -18298,7 +18265,7 @@ function initPagerHoursFromStorage() {
       }
     }
 
-    // Traffic Cameras + Airport Weather Cameras + Central Watch Fire Tower Cameras
+    // Traffic Cameras + Airport Weather Cameras
     // Per-jurisdiction look for the roadside camera layers. Same marker
     // shape throughout; only the colour, glyph and label change.
     const CAMERA_CLICK_NOTE = MapTip.note('Click for full screen. Ctrl+click to pick several.');
@@ -18380,47 +18347,40 @@ function initPagerHoursFromStorage() {
         traffic: L.layerGroup(),
         qld: L.layerGroup(),
         qldflood: L.layerGroup(),
-        aviation: L.layerGroup(),
-        firetower: L.layerGroup()
+        aviation: L.layerGroup()
       };
       
       // Use cached data if available, otherwise fetch
-      let trafficRes, aviationRes, centralwatchRes, qldRes, qldFloodRes;
+      let trafficRes, aviationRes, qldRes, qldFloodRes;
       const trafficCached = layerCache.traffic_cameras;
       const qldCached = layerCache.qld_cameras;
       const qldFloodCached = layerCache.qld_flood_cameras;
       const aviationCached = layerCache.aviation_cameras;
-      const centralwatchCached = layerCache.centralwatch_cameras;
       const now = Date.now();
       
       const needTraffic = !trafficCached.data || (now - trafficCached.timestamp) >= LAYER_CACHE_TTL;
       const needQld = !qldCached.data || (now - qldCached.timestamp) >= LAYER_CACHE_TTL;
       const needQldFlood = !qldFloodCached.data || (now - qldFloodCached.timestamp) >= LAYER_CACHE_TTL;
       const needAviation = !aviationCached.data || (now - aviationCached.timestamp) >= LAYER_CACHE_TTL;
-      const needCentralwatch = !centralwatchCached.data || (now - centralwatchCached.timestamp) >= LAYER_CACHE_TTL;
       
-      if (needTraffic || needQld || needQldFlood || needAviation || needCentralwatch) {
+      if (needTraffic || needQld || needQldFlood || needAviation) {
         const fetches = await Promise.all([
           needTraffic ? apiFetch(`${PROXY_BASE}/api/traffic/cameras`).then(r => r.json()).catch(() => ({ features: [] })) : Promise.resolve(trafficCached.data),
           needAviation ? apiFetch(`${PROXY_BASE}/api/aviation/cameras`).then(r => r.json()).catch(() => ({ features: [] })) : Promise.resolve(aviationCached.data),
-          needCentralwatch ? apiFetch(`${PROXY_BASE}/api/centralwatch/cameras`).then(r => r.json()).catch(() => []) : Promise.resolve(centralwatchCached.data),
           needQld ? apiFetch(`${PROXY_BASE}/api/qld/cameras`).then(r => r.json()).catch(() => ({ features: [] })) : Promise.resolve(qldCached.data),
           needQldFlood ? apiFetch(`${PROXY_BASE}/api/qld/flood-cameras`).then(r => r.json()).catch(() => ({ features: [] })) : Promise.resolve(qldFloodCached.data)
         ]);
         trafficRes = fetches[0];
         aviationRes = fetches[1];
-        centralwatchRes = fetches[2];
-        qldRes = fetches[3];
-        qldFloodRes = fetches[4];
+        qldRes = fetches[2];
+        qldFloodRes = fetches[3];
         if (needQld) layerCache.qld_cameras = { data: qldRes, timestamp: now };
         if (needQldFlood) layerCache.qld_flood_cameras = { data: qldFloodRes, timestamp: now };
         if (needTraffic) layerCache.traffic_cameras = { data: trafficRes, timestamp: now };
         if (needAviation) layerCache.aviation_cameras = { data: aviationRes, timestamp: now };
-        if (needCentralwatch) layerCache.centralwatch_cameras = { data: centralwatchRes, timestamp: now };
       } else {
         trafficRes = trafficCached.data;
         aviationRes = aviationCached.data;
-        centralwatchRes = centralwatchCached.data;
         qldRes = qldCached.data;
         qldFloodRes = qldFloodCached.data;
       }
@@ -18482,94 +18442,6 @@ function initPagerHoursFromStorage() {
         });
       }
       
-      // Process Central Watch fire tower cameras - group by site
-      let centralwatchCount = 0;
-      if (centralwatchRes && Array.isArray(centralwatchRes)) {
-        // Group cameras by siteId
-        const siteGroups = {};
-        centralwatchRes.forEach(camera => {
-          if (camera.latitude && camera.longitude) {
-            const siteId = camera.siteId || camera.id;
-            if (!siteGroups[siteId]) {
-              siteGroups[siteId] = {
-                siteName: camera.siteName,
-                latitude: camera.latitude,
-                longitude: camera.longitude,
-                altitude: camera.altitude,
-                state: camera.state,
-                cameras: []
-              };
-            }
-            // Images served through backend proxy (backend solves Vercel challenge)
-            siteGroups[siteId].cameras.push({
-              id: camera.id,
-              name: camera.name,
-              imageUrl: `${PROXY_BASE}${camera.imageUrl || '/api/centralwatch/image/' + camera.id}`,
-              time: camera.time
-            });
-          }
-        });
-        
-        // Create one marker per site
-        Object.entries(siteGroups).forEach(([siteId, site]) => {
-          const lat = Number(site.latitude);
-          const lon = Number(site.longitude);
-          if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
-          const cameraCount = site.cameras.length;
-          
-          // Orange/fire color scheme for fire watch tower cameras
-          const icon = L.divIcon({
-            className: 'custom-pin',
-            html: `<div style="background:linear-gradient(135deg, #f97316, #ea580c); width:22px; height:22px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 10px #f97316; display:flex; align-items:center; justify-content:center; font-size:11px; color:#fff;"><i class="fa-solid fa-tower-observation"></i></div>`,
-            iconSize: [26, 26],
-            iconAnchor: [13, 13]
-          });
-          const marker = L.marker([lat, lon], { icon }).addTo(cameraSubLayers.firetower);
-          marker._camUrls = site.cameras.map(c => c.imageUrl);
-          
-          // Use first camera's image for tooltip preview
-          const previewCamera = site.cameras[0];
-          const tooltip = () => MapTip.tip({
-            color: '#f97316', icon: 'fa-tower-observation', title: site.siteName || 'Fire watch tower',
-            kind: ['Fire tower camera', MapTip.clean(site.state)].filter(Boolean).join(', '),
-          }, [
-            MapTip.image(previewCamera.imageUrl, { live: true }),
-            MapTip.rows([['Elevation', site.altitude ? `${site.altitude} m` : ''], ['Source', 'Central Watch']]),
-            cameraCount > 1 ? MapTip.note(`Click to see all ${cameraCount} cameras.`) : CAMERA_CLICK_NOTE,
-          ]);
-
-          marker.bindTooltip(tooltip, {
-            direction: 'top',
-            offset: [0, -12],
-            opacity: 0.95
-          });
-          
-          // Prepare props for fullscreen viewer
-          const props = {
-            title: site.siteName || 'Fire Watch Tower',
-            view: site.state || '',
-            region: 'Central Watch',
-            imageUrl: previewCamera.imageUrl,
-            altitude: site.altitude,
-            source: 'centralwatch',
-            cameras: site.cameras  // Include all cameras for grid view
-          };
-          
-          // Click to open fullscreen/grid viewer, Ctrl+Click to select
-          marker.on('click', (e) => {
-            if (e.originalEvent.ctrlKey || e.originalEvent.metaKey) {
-              toggleCameraSelection(props);
-            } else if (site.cameras.length > 1) {
-              // Open grid view for multi-camera sites
-              openCentralWatchGrid(props);
-            } else {
-              openCameraFullscreen(props);
-            }
-          });
-          centralwatchCount++;
-        });
-      }
-      
       // Add sub-layers to main layer based on filter state
       Object.keys(cameraSubLayers).forEach(type => {
         if (cameraFilters[type]) {
@@ -18578,7 +18450,7 @@ function initPagerHoursFromStorage() {
       });
       markPickedCameraPins();
       
-      console.log(`Loaded ${trafficCount} NSW traffic + ${qldCount} QLD traffic + ${qldFloodCount} QLD flood + ${aviationCount} airport weather + ${centralwatchCount} fire tower cameras`);
+      console.log(`Loaded ${trafficCount} NSW traffic + ${qldCount} QLD traffic + ${qldFloodCount} QLD flood + ${aviationCount} airport weather cameras`);
     }
 
     // ==================== BEACHES LAYER (Beachwatch + BeachSafe merged) ====================
